@@ -22,3 +22,11 @@ html{scroll-behavior:smooth;scroll-padding-top:88px;background:var(--paper)}body
 .share-cover-copy{min-width:0;position:relative;z-index:1}
 .share-cover-copy h1{max-width:none;width:100%;min-width:0;margin:var(--space-lg) 0;font-size:48px;line-height:1.12;letter-spacing:-.04em;overflow-wrap:anywhere}
 .share-cover-art{position:relative;min-width:0;height:440px;display:flex;align-items:center;justify-content:flex-end}
+
+/* Customer entry: one public link to the deployed GAS demo, kept beside the local calculator. */
+.hero-actions{flex-wrap:wrap;row-gap:var(--space-sm)}
+.entry-note{display:flex;align-items:flex-start;gap:var(--space-xs);max-width:46ch;margin-top:20px;color:var(--motion-tone-05);font-size:.79rem;line-height:1.55}
+.entry-note>span:first-child{flex:none;color:var(--teal);font-weight:900}
+.entry-note b{color:var(--white);font-weight:900}
+@media(max-width:700px){.entry-note{margin-top:var(--space-md);font-size:.73rem}}
+@media(max-width:480px){.hero-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-sm);margin-top:var(--space-lg)}.hero-actions .button{width:100%;justify-content:space-between;padding-inline:20px}.hero-actions .text-link{justify-self:start}}
