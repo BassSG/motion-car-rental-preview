@@ -2,117 +2,90 @@
 <html lang="th">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#102c3c">
-  <meta name="description" content="MOTION CAR RENTAL — ตัวอย่างแอปเช่ารถขับเองบนโทรศัพท์และคอมพิวเตอร์ พร้อมพรีวิวข้อมูลสมมติ">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="MOTION — เช่ารถในแบบของคุณ">
-  <meta property="og:description" content="พรีวิวประสบการณ์เช่ารถขับเอง ระบบจองและติดตามสถานะที่ออกแบบสำหรับทุกหน้าจอ">
-  <meta property="og:image" content="https://basssg.github.io/motion-car-rental-preview/assets/cover-1200x630.png">
-  <title>MOTION — เช่ารถในแบบของคุณ</title>
+  <meta name="description" content="MOTION CAR RENTAL — ระบบจองรถเดโมบน Google Apps Script เปิดใช้งานผ่าน GitHub Pages">
+  <title>MOTION — ระบบจองรถ (เดโม)</title>
   <link rel="icon" type="image/svg+xml" href="assets/app-icon.svg">
-  <link rel="stylesheet" href="assets/tokens.css">
-  <link rel="stylesheet" href="assets/base.css">
-  <link rel="stylesheet" href="assets/site.css">
-  <script defer src="assets/site.js"></script>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="MOTION — ระบบจองรถ (เดโม)">
+  <meta property="og:description" content="ค้นรถ ดูราคา และทดลองจองด้วยข้อมูลสมมติบนระบบเดโม MOTION">
+  <meta property="og:image" content="https://basssg.github.io/motion-car-rental-preview/assets/cover-1200x630.png">
+  <style>
+    :root {
+      --ink: #102c3c;
+      --paper: #f4f6f8;
+      --muted: #536675;
+      --accent: #20a99b;
+      --line: #dbe4e8;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      height: 100vh;
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: Tahoma, "Noto Sans Thai", ui-sans-serif, sans-serif;
+    }
+    .app-frame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      border: 0;
+      background: #fff;
+    }
+    .app-fallback {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 3px 7px;
+      margin: 0;
+      padding: 7px 14px calc(7px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      background: var(--paper);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+      text-align: center;
+    }
+    .app-fallback a {
+      color: #0a6158;
+      font-weight: 700;
+      text-underline-offset: 3px;
+      white-space: nowrap;
+    }
+    .app-fallback a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+    @media (max-width: 480px) {
+      .app-fallback {
+        padding-inline: 10px;
+        font-size: 11px;
+      }
+    }
+  </style>
 </head>
 <body>
-  <a class="skip-link" href="#main">ข้ามไปยังเนื้อหาหลัก</a>
-  <header class="topbar">
-    <a class="brand" href="#top" aria-label="MOTION หน้าแรก">
-      <span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M5 23h5l3-7c.8-1.8 2.2-2.7 4.3-2.7h9.9c2.2 0 3.7.9 4.8 2.8l2.9 5.2 2.1 1.1c1 .5 1.5 1.3 1.5 2.5v2h-3.7a5 5 0 0 0-9.8 0h-8.7a5 5 0 0 0-9.8 0H5z"/><path d="M14 18h14"/><circle cx="13.9" cy="27" r="2.1"/><circle cx="30.2" cy="27" r="2.1"/></svg></span>
-      <span class="brand-word"><b>MOTION</b><small>Car rental</small></span>
-    </a>
-    <nav class="nav" aria-label="เมนูหลัก">
-      <a href="#experience">ประสบการณ์</a>
-      <a href="#screens">หน้าจอแอป</a>
-      <a href="#preview">ลองพรีวิว</a>
-    </nav>
-    <a class="nav-cta" href="#preview">ลองดูตัวอย่าง </a>
-  </header>
-
-  <main id="main">
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <h1 id="hero-title">ออกเดินทาง<br>ในจังหวะของคุณ</h1>
-        <p class="hero-lead">ค้นหารถ ดูราคาและเงินประกันให้ชัดก่อนจอง แล้วติดตามทุกขั้นตอนในที่เดียว ออกแบบให้ใช้ง่ายทั้งบนโทรศัพท์และคอมพิวเตอร์</p>
-        <div class="hero-actions">
-          <a class="button button-light hero-entry" href="https://script.google.com/macros/s/AKfycbwlp6wmomt-Jt0NuvOCaE5fBeC766ZfwWEuk-fnKagDkfx_P49-zACtf33cb9EDiyst/exec">เข้าใช้ระบบจอง <span aria-hidden="true">→</span></a>
-          <a class="text-link" href="#preview">ลองคำนวณตัวอย่าง </a>
-        </div>
-        <p class="entry-note"><span aria-hidden="true">ⓘ</span><span>ปุ่มนี้เปิด<b>ระบบเดโม</b> ต้องลงชื่อด้วยบัญชี Google — ข้อมูลทั้งหมดเป็นตัวอย่าง</span></p>
-        <p class="demo-note"> เว็บนี้เป็น showcase ข้อมูลและการคำนวณเป็นตัวอย่าง</p>
-      </div>
-      <div class="hero-art" aria-label="ตัวอย่างหน้าจอแอปบนคอมพิวเตอร์และโทรศัพท์">
-        <div class="hero-orbit orbit-one" aria-hidden="true"></div><div class="hero-orbit orbit-two" aria-hidden="true"></div>
-        <figure class="device desktop-device">
-          
-          <img src="assets/app-search-desktop.png" alt="หน้าค้นหารถบนคอมพิวเตอร์ แสดงรายการรถและราคาเช่าตัวอย่าง" width="1440" height="900">
-        </figure>
-        <figure class="device phone-device">
-          
-          <img src="assets/app-status-mobile.png" alt="หน้าติดตามสถานะตัวอย่างบนโทรศัพท์" width="390" height="844">
-        </figure>
-        <div class="hero-caption"><span class="caption-mark" aria-hidden="true">M</span><span><b>หนึ่งระบบ หลายหน้าจอ</b><small>ค้นหา , จอง , ติดตาม</small></span></div>
-      </div>
-    </section>
-
-    <section class="intro section-wrap" id="experience" aria-labelledby="experience-title">
-      <div class="intro-grid">
-        <h2 id="experience-title">ทุกตัวเลือก<br>อยู่ตรงหน้า</h2>
-        <div class="intro-copy"><p class="lead">ดูค่าเช่าและเงินประกันแยกกัน เลือกความคุ้มครอง และตรวจสถานะการจองได้จากหน้าจอเดียว</p><p>ตัวอย่างนี้ยกโครงสร้างประสบการณ์จาก MOTION รุ่น GAS มาให้ดูในเว็บสาธิต โดยใช้ข้อมูลจำลองเท่านั้น</p></div>
-      </div>
-      <div class="feature-grid" aria-label="จุดเด่นของตัวอย่างแอป">
-        <article class="feature"><h3>ราคาอ่านง่าย</h3><p>เห็นช่วงเช่า ค่าบริการ และเงินประกันแยกเป็นคนละรายการ</p><span class="feature-rule" aria-hidden="true"></span></article>
-        <article class="feature"><h3>เหมาะกับทุกจอ</h3><p>ปรับพื้นที่และลำดับเนื้อหาให้เหมาะกับโทรศัพท์และเดสก์ท็อป</p><span class="feature-rule" aria-hidden="true"></span></article>
-        <article class="feature"><h3>ติดตามเป็นขั้นตอน</h3><p>หน้าตัวอย่างสำหรับดูสถานะการจองและข้อมูลรับและคืนรถ</p><span class="feature-rule" aria-hidden="true"></span></article>
-      </div>
-    </section>
-
-    <section class="screens section-wrap" id="screens" aria-labelledby="screens-title">
-      <div class="section-head"><div><h2 id="screens-title">หน้าจอที่ใช้<br>ได้จริงในทุกวัน</h2><p class="section-lead">ภาพจากแอปที่รันใน local mock ของ source ชุดนี้ ไม่ได้มาจาก GAS live</p></div><a class="text-link" href="#preview">ลองข้อมูลตัวอย่าง <span aria-hidden="true">↘</span></a></div>
-      <div class="screen-grid">
-        <figure class="screen-card screen-wide"><img src="assets/app-search-desktop.png" alt="ภาพหน้าจอแอปเดสก์ท็อป: แบบค้นหารถและรายการรถพร้อมอัตราค่าเช่า" width="1440" height="900" loading="lazy"><figcaption><b>ค้นหารถและเทียบราคา</b><small>ค่าเช่าตามช่วงเวลา , เงินประกันแยกชัดเจน</small></figcaption></figure>
-        <figure class="screen-card screen-price"><img src="assets/app-booking-price-desktop.png" alt="ภาพหน้าจอแอปเดสก์ท็อป: รายละเอียดราคาเช่าและเงินประกันแยกชัดเจน" width="1440" height="900" loading="lazy"><figcaption><b>แยกยอดก่อนส่งคำขอ</b><small>ค่าเช่ารวมและเงินประกันแสดงคนละบรรทัด</small></figcaption></figure>
-        <figure class="screen-card screen-tall"><img src="assets/app-status-mobile.png" alt="ภาพหน้าจอแอปโทรศัพท์: รายละเอียดและสถานะการจองตัวอย่าง" width="390" height="844" loading="lazy"><figcaption><b>ติดตามสถานะ</b><small>ข้อมูลตัวอย่าง ไม่มีข้อมูลลูกค้าจริง</small></figcaption></figure>
-        <figure class="screen-card screen-admin"><img src="assets/app-staff-desktop.png" alt="ภาพหน้าจอหลังบ้านเดสก์ท็อป: ภาพรวมและปฏิทินรถตัวอย่าง" width="1440" height="900" loading="lazy"><figcaption><b>จัดการงานหลังบ้าน</b><small>ภาพประกอบเพื่อการพรีวิวเท่านั้น</small></figcaption></figure>
-      </div>
-      <p class="screen-disclaimer">ภาพหน้าจอจริงจาก source ที่เปิดใน local mock , ข้อมูลและการตอบกลับของบริการถูกจำลองในหน่วยความจำ , ไม่เชื่อมต่อ Google, ชีต, LINE หรือระบบชำระเงิน</p>
-    </section>
-
-    <section class="preview section-wrap" id="preview" aria-labelledby="preview-title">
-      <div class="preview-panel">
-        <div class="preview-copy">
-          <h2 id="preview-title">ลองคำนวณ<br>ก่อนออกเดินทาง</h2>
-          <p>ปรับรถและจำนวนวันเพื่อดูตัวอย่างค่าเช่าและเงินประกัน การกดปุ่มจะไม่ส่งข้อมูลหรือทำรายการจอง</p>
-          <div class="preview-switch-row"><button class="switch-button" type="button" id="preview-toggle" aria-expanded="false" aria-controls="preview-panel">เปิดโหมดพรีวิว <span aria-hidden="true">＋</span></button><span class="local-label"> ทำงานในหน้านี้</span></div>
-        </div>
-        <div class="preview-box" id="preview-panel" hidden>
-          <form id="quote-form" autocomplete="off">
-            <fieldset><legend>ประมาณราคาเช่าตัวอย่าง</legend>
-              <label for="car-choice">เลือกรถ</label>
-              <select id="car-choice" name="car"><option value="sedan">Toyota Yaris Ativ , ซีดาน</option><option value="suv">Toyota Corolla Cross , SUV</option></select>
-              <label for="rental-days">จำนวนวัน</label>
-              <div class="days-control"><input id="rental-days" name="days" type="number" inputmode="numeric" min="1" max="30" value="2"><span>วัน</span></div>
-              <button class="button button-dark" type="submit">คำนวณตัวอย่าง </button>
-            </fieldset>
-          </form>
-          <div class="quote-result" id="quote-result" aria-live="polite" aria-atomic="true"><p class="result-kicker">ยอดแยกรายการ</p><dl><div><dt>ค่าเช่ารถ</dt><dd id="rental-total">฿2,900</dd></div><div><dt>เงินประกัน (มัดจำ)</dt><dd id="deposit-total">฿5,000</dd></div></dl><p class="result-note">เงินประกันแยกจากค่าเช่า , ไม่มีการชำระเงินจริง</p></div>
-          <button class="text-button" type="button" id="status-toggle" aria-expanded="false" aria-controls="status-example">ดูสถานะตัวอย่าง</button>
-          <div id="status-example" class="status-example" hidden><span class="status-dot" aria-hidden="true"></span><div><b>ยืนยันแล้ว , ตัวอย่าง</b><small>รับรถ 5 ธ.ค. , สาขาสีลม</small></div><span class="fake-flag">ข้อมูลสมมติ</span></div>
-        </div>
-      </div>
-      <p class="privacy-note"><span aria-hidden="true">ⓘ</span> แบบฟอร์มนี้คำนวณบนหน้าเว็บ ไม่มีการส่งหรือบันทึกข้อมูลที่กรอก</p>
-    </section>
-
-    <section class="closing section-wrap" aria-labelledby="closing-title">
-      <div class="closing-mark" aria-hidden="true">M</div>
-      <div><h2 id="closing-title">พร้อมต่อยอด<br>ไปในเส้นทางของคุณ</h2></div>
-      <a class="button button-light" href="#preview">กลับไปลองพรีวิว </a>
-    </section>
-  </main>
-
-  <footer class="footer"><a class="brand brand-footer" href="#top"><span class="brand-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M5 23h5l3-7c.8-1.8 2.2-2.7 4.3-2.7h9.9c2.2 0 3.7.9 4.8 2.8l2.9 5.2 2.1 1.1c1 .5 1.5 1.3 1.5 2.5v2h-3.7a5 5 0 0 0-9.8 0h-8.7a5 5 0 0 0-9.8 0H5z"/><path d="M14 18h14"/><circle cx="13.9" cy="27" r="2.1"/><circle cx="30.2" cy="27" r="2.1"/></svg></span><span class="brand-word"><b>MOTION</b><small>Car rental</small></span></a><p>เว็บ showcase , ข้อมูลสมมติ , ไม่มีการจองหรือชำระเงินจริง</p><a href="#top">กลับขึ้นด้านบน ↑</a></footer>
+  <iframe
+    class="app-frame"
+    src="https://script.google.com/macros/s/AKfycbwlp6wmomt-Jt0NuvOCaE5fBeC766ZfwWEuk-fnKagDkfx_P49-zACtf33cb9EDiyst/exec"
+    title="MOTION CAR RENTAL — ระบบจองรถเดโม"
+    allow="clipboard-write"
+    referrerpolicy="strict-origin-when-cross-origin"
+    loading="eager"></iframe>
+  <p class="app-fallback">
+    <span>ถ้าแอปไม่แสดง ให้</span>
+    <a href="https://script.google.com/macros/s/AKfycbwlp6wmomt-Jt0NuvOCaE5fBeC766ZfwWEuk-fnKagDkfx_P49-zACtf33cb9EDiyst/exec" target="_blank" rel="noopener noreferrer">เปิดแอปในแท็บใหม่</a>
+    <span>ลงชื่อ Google แล้วกลับมาโหลดหน้านี้อีกครั้ง</span>
+  </p>
 </body>
 </html>
