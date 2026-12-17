@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#142b4b">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var saved = null;
+      try { saved = window.localStorage.getItem('safeway-theme'); } catch (error) {}
+      var theme = saved === 'light' || saved === 'dark'
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      root.dataset.theme = theme;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#07111f' : '#142b4b');
+
+      var savedRole = null;
+      try { savedRole = window.localStorage.getItem('safeway-role'); } catch (error) {}
+      root.dataset.role = savedRole === 'admin' ? 'admin' : 'user';
+
+      // Some Android browsers (Samsung Internet "Force Dark mode for web content") repaint all
+      // colours even when a site ships its own dark theme. Canvas pixels are not repainted, so a
+      // white SVG probe drawn to a canvas reads back dimmed while that transform is active; the
+      // root flag then lets site.css use pre-compensated colours that come out as the curated
+      // navy and champagne-gold dark theme.
+      var PROBE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%23fff'/%3E%3C/svg%3E";
+      function readProbe(done) {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) { done(255); return; }
+            ctx.drawImage(img, 0, 0, 1, 1);
+            var px = ctx.getImageData(0, 0, 1, 1).data;
+            done(px[3] > 240 ? px[0] : 255);
+          } catch (error) { done(255); }
+        };
+        img.onerror = function () { done(255); };
+        img.src = PROBE;
+      }
+      function applyProbe(sample) {
+        if (sample > 90 && sample < 240) root.dataset.forcedDark = 'on';
+        else delete root.dataset.forcedDark;
+      }
+      readProbe(applyProbe);
+      window.addEventListener('pageshow', function () { readProbe(applyProbe); });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) readProbe(applyProbe);
+      });
+    })();
+  </script>
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Safeway Admin">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="แผงควบคุมผู้ดูแลร้าน Safeway Car Rentals สำหรับตรวจคำขอจอง จัดการปฏิทินรถ ออกบิลและสัญญาเช่า (ฉบับตัวอย่าง)">
+  <title>หลังบ้านผู้ดูแล (Admin) | Safeway Car Rentals</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+  <script src="admin.js" defer></script>
+</head>
+<body data-page="admin">
+  <a class="skip" href="#admin-main">ข้ามไปเนื้อหาหลังบ้าน</a>
+
+  <header class="site-header admin-header">
+    <div class="role-bar">
+      <div class="shell role-bar-inner">
+        <span class="role-bar-label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
+          <span>Safeway · หลังบ้าน <small>· ระบบหลังบ้าน</small></span>
+        </span>
+        <div class="role-bar-right">
+          <span class="admin-demo-pill" data-demo-badge>โหมดทดลอง · ข้อมูลสมมติ</span>
+          <span class="role-bar-hint">มุมมอง</span>
+          <div class="role-switch" role="group" aria-label="สลับโหมดผู้ใช้ (User) และผู้ดูแล (Admin)">
+            <button type="button" class="role-option" data-role-set="user" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+              <span>User</span>
+            </button>
+            <button type="button" class="role-option" data-role-set="admin" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
+              <span>Admin</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="shell masthead admin-masthead">
+      <a class="brand" href="admin.html" aria-label="Safeway Car Rentals หลังบ้านผู้ดูแล">
+        <img class="brand-logo" src="assets/safeway-profile.jpg" width="48" height="48" alt="">
+        <span class="brand-text"><span class="brand-name">SAFEWAY</span><span class="brand-sub">CAR RENTALS</span></span>
+      </a>
+      <span class="admin-badge">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
+        <span><strong>ADMIN</strong><small>หลังบ้านร้าน · โหมดทดลอง</small></span>
+      </span>
+      <div class="header-actions admin-header-actions">
+        <a class="admin-view-site" href="index.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/></svg>
+          <span>ดูหน้าเว็บลูกค้า</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <div class="admin-gate" id="admin-gate" hidden>
+    <div class="admin-gate-card">
+      <span class="admin-gate-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      </span>
+      <p class="eyebrow">โหมดผู้ใช้ (User)</p>
+      <h2 class="admin-gate-title">หน้านี้สำหรับผู้ดูแลร้าน</h2>
+      <p>คุณกำลังอยู่ในโหมดลูกค้า (User) จึงยังไม่แสดงข้อมูลหลังบ้าน สลับเป็นโหมด <strong>Admin</strong> ได้จากปุ่มด้านบนขวา หรือปุ่มด้านล่างนี้ก่อนครับ</p>
+      <div class="admin-gate-actions">
+        <button class="btn btn-gold btn-lg" type="button" data-role-set="admin" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
+          สลับเป็น Admin เพื่อเข้าหลังบ้าน
+        </button>
+        <a class="btn btn-outline-navy btn-lg" href="index.html">กลับไปหน้าเว็บลูกค้า</a>
+      </div>
+      <p class="admin-gate-note">ขั้นถัดไป: จะผูกกับ LINE Login เฉพาะ LINE ID ที่เป็นผู้ดูแลร้าน — ตอนนี้เป็นปุ่มสลับสำหรับพรีวิวเท่านั้น</p>
+    </div>
+  </div>
+
+  <div class="admin-app" id="admin-app" hidden>
+    <div class="admin-wrap">
+      <div class="admin-layout">
+        <aside class="admin-side" aria-label="เมนูหลังบ้าน">
+          <div class="admin-side-shop">
+            <span class="admin-side-mark">ADMIN</span>
+            <strong data-bind="shopName">Safeway Car Rentals</strong>
+            <small>โหมดตัวอย่าง · ข้อมูลเก็บในเบราว์เซอร์นี้</small>
+          </div>
+
+          <nav class="admin-tabs" aria-label="เมนูจัดการหลังบ้าน">
+            <a class="admin-tab" href="#overview" data-admin-tab="overview">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="8.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.6"/><rect x="13.5" y="12" width="7.5" height="9" rx="1.6"/><rect x="3" y="15" width="7.5" height="6" rx="1.6"/></svg>
+              <span>ภาพรวม</span>
+            </a>
+            <a class="admin-tab" href="#bookings" data-admin-tab="bookings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+              <span>กล่องจอง</span>
+              <b class="admin-tab-badge" data-admin-new-count hidden>0</b>
+            </a>
+            <a class="admin-tab" href="#calendar" data-admin-tab="calendar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span>ปฏิทินรถ</span>
+            </a>
+            <a class="admin-tab" href="#documents" data-admin-tab="documents">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
+              <span>บิล &amp; สัญญา</span>
+            </a>
+            <a class="admin-tab" href="#fleet" data-admin-tab="fleet">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2.1-4.1A2 2 0 0 1 7.9 6.8h8.2a2 2 0 0 1 1.8 1.1L20 12v4"/><path d="M2.5 16h19"/><circle cx="7" cy="17.3" r="1.8"/><circle cx="17" cy="17.3" r="1.8"/><path d="M6.2 12h11.6"/></svg>
+              <span>รถในร้าน</span>
+            </a>
+            <a class="admin-tab" href="#reports" data-admin-tab="reports">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="20" x2="20" y2="20"/><rect x="6" y="11" width="3" height="6" rx="0.8"/><rect x="11" y="7" width="3" height="10" rx="0.8"/><rect x="16" y="4" width="3" height="13" rx="0.8"/></svg>
+              <span>รายงาน</span>
+            </a>
+            <a class="admin-tab" href="#settings" data-admin-tab="settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
+              <span>ตั้งค่า</span>
+            </a>
+          </nav>
+
+          <div class="admin-theme-box">
+            <span class="admin-side-label">โทนหน้าจอ</span>
+            <div class="theme-switch" role="group" aria-label="เลือกโทนสีหน้าจอ">
+              <button type="button" class="theme-option" data-theme-set="light" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                <span>สว่าง</span>
+              </button>
+              <button type="button" class="theme-option" data-theme-set="dark" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+                <span>มืด</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-side-note">
+            <strong>LINE Login · ขั้นถัดไป</strong>
+            <p>อนาคตจะให้เฉพาะ LINE ID ของผู้ดูแลเข้าหลังบ้านได้ ตอนนี้สลับโหมดได้จากปุ่ม Admin / User ด้านบน</p>
+          </div>
+
+          <a class="admin-side-back" href="index.html">← กลับไปหน้าเว็บลูกค้า</a>
+        </aside>
+
+        <main class="admin-main" id="admin-main" tabindex="-1">
+          <section class="admin-panel" data-admin-panel="overview" aria-labelledby="overview-title">
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">ภาพรวมร้าน · ADMIN</p>
+                <h1 id="overview-title">ภาพรวมหลังบ้าน</h1>
+                <p class="admin-panel-sub" id="overview-date">ข้อมูลตัวอย่างสำหรับพรีวิว — จัดการคำขอจอง ปฏิทินรถ และเอกสารในที่เดียว</p>
+              </div>
+              <div class="admin-head-actions">
+                <button class="btn btn-gold btn-sm" type="button" data-action="open-manual">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  เพิ่มการจองด้วยมือ
+                </button>
+                <a class="btn btn-outline-navy btn-sm" href="#calendar" data-admin-tab-link="calendar">เปิดปฏิทินรถ</a>
+              </div>
+            </div>
+            <div id="overview-alerts" class="admin-alerts"></div>
+            <div id="overview-kpis" class="admin-kpis"></div>
+            <div class="admin-overview-grid">
+              <section class="admin-card" aria-labelledby="today-title">
+                <div class="admin-card-head">
+                  <h2 id="today-title">ต้องดูแลวันนี้</h2>
+                  <span class="admin-muted" id="today-count"></span>
+                </div>
+                <div id="overview-today"></div>
+              </section>
+              <section class="admin-card" aria-labelledby="new-title">
+                <div class="admin-card-head">
+                  <h2 id="new-title">คำขอใหม่รอตรวจ</h2>
+                  <a class="admin-text-link" href="#bookings" data-admin-tab-link="bookings" data-filter-preset="new">ดูทั้งหมด</a>
+                </div>
+                <div id="overview-new"></div>
+              </section>
+            </div>
+            <section class="admin-card" aria-labelledby="week-title">
+              <div class="admin-card-head">
+                <h2 id="week-title">คิวรถในช่วง 7 วันข้างหน้า</h2>
+                <span class="admin-muted">ครึ่งวัน/วันตามวันที่เลือก — คลิกเพื่อเปิดปฏิทินเต็มเดือน</span>
+              </div>
+              <div id="overview-week" class="admin-week"></div>
+            </section>
+            <section class="admin-card" aria-labelledby="activity-title">
+              <div class="admin-card-head">
+                <h2 id="activity-title">ความเคลื่อนไหวล่าสุด</h2>
+              </div>
+              <div id="overview-activity" class="admin-timeline"></div>
+            </section>
+          </section>
+
+          <section class="admin-panel" data-admin-panel="bookings" aria-labelledby="bookings-title" hidden>
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">กล่องจอง · BOOKINGS</p>
+                <h2 class="admin-panel-title" id="bookings-title">คำขอจองและงานลูกค้า</h2>
+                <p class="admin-panel-sub">คำขอจากหน้าเว็บ (User) และการจองที่แอดมินบันทึกเองรวมอยู่ที่นี่ — ตรวจ ยืนยัน รับรถ คืนรถ และออกเอกสารได้ครบ</p>
+              </div>
+              <div class="admin-head-actions">
+                <button class="btn btn-gold btn-sm" type="button" data-action="open-manual">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  เพิ่มการจองด้วยมือ
+                </button>
+              </div>
+            </div>
+            <div class="admin-toolbar" aria-label="ตัวกรองรายการจอง">
+              <label class="admin-search">
+                <span class="visually-hidden">ค้นหาการจอง</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="booking-search" type="search" placeholder="ค้นหาเลขอ้างอิง ชื่อ เบอร์โทร หรือรถ" autocomplete="off">
+              </label>
+              <label class="admin-filter"><span>สถานะ</span>
+                <select id="booking-status">
+                  <option value="all">ทุกสถานะ</option>
+                  <option value="new">รอตรวจ</option>
+                  <option value="pending">กันคิวชั่วคราว</option>
+                  <option value="confirmed">ยืนยันแล้ว</option>
+                  <option value="picked_up">กำลังเช่า</option>
+                  <option value="returned">คืนรถแล้ว</option>
+                  <option value="closed">ปิดงาน</option>
+                  <option value="cancelled">ยกเลิกแล้ว</option>
+                </select>
+              </label>
+              <label class="admin-filter"><span>ช่องทาง</span>
+                <select id="booking-source">
+                  <option value="all">ทุกช่องทาง</option>
+                  <option value="website">หน้าเว็บ</option>
+                  <option value="line">LINE</option>
+                  <option value="phone">โทรศัพท์</option>
+                  <option value="walkin">วอล์กอิน/ปากเปล่า</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="other">อื่น ๆ</option>
+                </select>
+              </label>
+              <label class="admin-filter"><span>เรียงตาม</span>
+                <select id="booking-sort">
+                  <option value="newest">สร้างล่าสุด</option>
+                  <option value="pickup">วันรับรถใกล้สุด</option>
+                  <option value="total">ยอดรวมสูงสุด</option>
+                </select>
+              </label>
+              <button class="admin-clear-filters" type="button" id="booking-clear">ล้างตัวกรอง</button>
+            </div>
+            <p class="admin-result-count" id="booking-count" role="status" aria-live="polite"></p>
+            <div id="booking-list" class="admin-list"></div>
+          </section>
+
+          <section class="admin-panel" data-admin-panel="calendar" aria-labelledby="calendar-title" hidden>
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">ปฏิทินรถ · AVAILABILITY</p>
+                <h2 class="admin-panel-title" id="calendar-title">ตารางรถว่างและคิวที่จองไว้</h2>
+                <p class="admin-panel-sub">ดูทีละเดือนว่ารถแต่ละคันติดลูกค้าวันไหน ว่างวันไหน — คลิกวันว่างเพื่อเพิ่มการจองด้วยมือ หรือคลิกแถบเพื่อเปิดรายละเอียด</p>
+              </div>
+              <div class="admin-head-actions">
+                <button class="btn btn-gold btn-sm" type="button" data-action="open-manual">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  เพิ่มการจองด้วยมือ
+                </button>
+              </div>
+            </div>
+            <div class="admin-cal-toolbar">
+              <div class="admin-cal-nav">
+                <button class="admin-icon-btn" type="button" data-cal="prev" aria-label="เดือนก่อนหน้า">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                </button>
+                <h2 id="cal-month-label" class="admin-cal-month">—</h2>
+                <button class="admin-icon-btn" type="button" data-cal="next" aria-label="เดือนถัดไป">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+                <button class="btn btn-outline-navy btn-sm" type="button" data-cal="today">วันนี้</button>
+              </div>
+              <div class="admin-cal-legend" aria-label="คำอธิบายสีสถานะ">
+                <span class="admin-legend"><i class="st-dot st-dot--new"></i>รอตรวจ</span>
+                <span class="admin-legend"><i class="st-dot st-dot--pending"></i>กันคิวชั่วคราว</span>
+                <span class="admin-legend"><i class="st-dot st-dot--confirmed"></i>ยืนยันแล้ว</span>
+                <span class="admin-legend"><i class="st-dot st-dot--picked"></i>กำลังเช่า</span>
+                <span class="admin-legend"><i class="st-dot st-dot--returned"></i>คืนรถแล้ว</span>
+              </div>
+            </div>
+            <div id="calendar-view"></div>
+            <p class="admin-cal-hint">Tip: วันคืนรถนับเป็นวันว่างสำหรับคันถัดไป (ช่วงเช่า = วันรับรถ ถึงก่อนวันคืนรถ) · บนมือถือเลื่อนตารางซ้าย–ขวาได้โดยชื่อรถจะตรึงไว้ซ้ายมือ</p>
+          </section>
+
+          <section class="admin-panel" data-admin-panel="documents" aria-labelledby="documents-title" hidden>
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">บิล &amp; สัญญา · DOCUMENTS</p>
+                <h2 class="admin-panel-title" id="documents-title">ออกบิลและสัญญาแยกตามการจอง</h2>
+                <p class="admin-panel-sub">ทุกการจองมีเลขที่ใบแจ้งหนี้และเลขที่สัญญาของตัวเอง — เปิดดู พิมพ์/บันทึก PDF หรือดาวน์โหลดไฟล์แยกของใครของมันได้</p>
+              </div>
+            </div>
+            <div class="admin-info-band">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>เอกสารชุดนี้เป็น <strong>ตัวอย่างสำหรับพรีวิว</strong> — ข้อความร้าน เงื่อนไขสัญญา และเลขเอกสารปรับได้ในแท็บ “ตั้งค่า” ก่อนนำไปใช้จริง</span>
+            </div>
+            <div id="documents-list" class="admin-list"></div>
+          </section>
+
+          <section class="admin-panel" data-admin-panel="fleet" aria-labelledby="fleet-title" hidden>
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">รถในร้าน · FLEET</p>
+                <h2 class="admin-panel-title" id="fleet-title">รถที่เปิดให้เช่า (สูงสุด 5 คัน)</h2>
+                <p class="admin-panel-sub">เริ่มจากรถที่ยืนยันจากโพสต์ร้าน และเพิ่มรถคันอื่นของร้านได้เอง — ราคา/ทะเบียนที่กรอกในโหมดนี้เก็บในเบราว์เซอร์นี้เท่านั้น</p>
+              </div>
+              <div class="admin-head-actions">
+                <button class="btn btn-gold btn-sm" type="button" data-action="open-vehicle" id="add-vehicle-btn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  เพิ่มรถในร้าน
+                </button>
+              </div>
+            </div>
+            <div id="fleet-list" class="admin-fleet-grid"></div>
+          </section>
+
+          <section class="admin-panel" data-admin-panel="reports" aria-labelledby="reports-title" hidden>
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">รายงาน · REPORTS</p>
+                <h2 class="admin-panel-title" id="reports-title">สรุปรายได้ การใช้รถ และช่องทางลูกค้า</h2>
+                <p class="admin-panel-sub">คำนวณจากรายการจองในเบราว์เซอร์นี้แบบเรียลไทม์ — เลือกเดือนเพื่อดูรายงาน หรือส่งออก CSV ไปทำบัญชีต่อ</p>
+              </div>
+              <div class="admin-head-actions">
+                <label class="admin-filter"><span>เดือน</span><select id="report-month" aria-label="เลือกเดือนของรายงาน"></select></label>
+                <button class="btn btn-outline-navy btn-sm" type="button" id="export-csv">ส่งออก CSV การจอง</button>
+              </div>
+            </div>
+            <div id="reports-view"></div>
+          </section>
+
+          <section class="admin-panel" data-admin-panel="settings" aria-labelledby="settings-title" hidden>
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">ตั้งค่า · SETTINGS</p>
+                <h2 class="admin-panel-title" id="settings-title">ข้อมูลร้าน เอกสาร และข้อมูลระบบ</h2>
+                <p class="admin-panel-sub">ใช้กำหนดหัวบิล/สัญญา ผู้ดูแล และจัดการข้อมูลสำรองในเครื่อง</p>
+              </div>
+            </div>
+            <div id="settings-view"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <div class="admin-toast" id="admin-toast" role="status" aria-live="polite" hidden></div>
+
+  <dialog class="admin-dialog" id="booking-dialog" aria-labelledby="booking-dialog-title">
+    <div class="admin-dialog-card" id="booking-dialog-body"></div>
+  </dialog>
+
+  <dialog class="admin-dialog" id="manual-dialog" aria-labelledby="manual-dialog-title">
+    <div class="admin-dialog-card">
+      <div class="admin-dialog-head">
+        <div>
+          <p class="eyebrow">จองด้วยมือ · MANUAL BOOKING</p>
+          <h2 id="manual-dialog-title">เพิ่มการจองด้วยมือ</h2>
+        </div>
+        <button class="admin-dialog-x" type="button" data-close-dialog aria-label="ปิดหน้าต่างจองด้วยมือ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="manual-form-body"></div>
+    </div>
+  </dialog>
+
+  <dialog class="admin-dialog" id="vehicle-dialog" aria-labelledby="vehicle-dialog-title">
+    <div class="admin-dialog-card">
+      <div class="admin-dialog-head">
+        <div>
+          <p class="eyebrow">รถในร้าน · VEHICLE</p>
+          <h2 id="vehicle-dialog-title">เพิ่มรถในร้าน</h2>
+        </div>
+        <button class="admin-dialog-x" type="button" data-close-dialog aria-label="ปิดหน้าต่างรถในร้าน">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="vehicle-form-body"></div>
+    </div>
+  </dialog>
+
+  <dialog class="admin-dialog admin-doc-dialog" id="doc-dialog" aria-labelledby="doc-dialog-title">
+    <div class="admin-dialog-card">
+      <div class="admin-dialog-head doc-dialog-head">
+        <div>
+          <p class="eyebrow">เอกสารการจอง · ตัวอย่าง</p>
+          <h2 id="doc-dialog-title">ใบแจ้งหนี้ / สัญญาเช่า</h2>
+        </div>
+        <div class="doc-dialog-actions">
+          <button class="btn btn-gold btn-sm" type="button" id="doc-print">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            พิมพ์ / บันทึก PDF
+          </button>
+          <button class="btn btn-outline-navy btn-sm" type="button" id="doc-download">ดาวน์โหลดไฟล์ HTML</button>
+          <button class="admin-dialog-x" type="button" data-close-dialog aria-label="ปิดหน้าต่างเอกสาร">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="doc-switch" role="tablist" aria-label="เลือกประเภทเอกสาร">
+        <button class="doc-switch-btn" type="button" role="tab" id="doc-tab-invoice" aria-selected="true" aria-controls="doc-body" data-doc-type="invoice">ใบแจ้งหนี้ / ใบเสร็จ</button>
+        <button class="doc-switch-btn" type="button" role="tab" id="doc-tab-contract" aria-selected="false" aria-controls="doc-body" data-doc-type="contract">สัญญาเช่ารถ</button>
+      </div>
+      <div id="doc-body" class="doc-body" aria-live="polite"></div>
+    </div>
+  </dialog>
+
+  <dialog class="admin-dialog admin-confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <div class="admin-dialog-card">
+      <h2 id="confirm-title">ยืนยันการทำรายการ</h2>
+      <p id="confirm-message"></p>
+      <div class="admin-confirm-actions">
+        <button class="btn btn-outline-navy" type="button" id="confirm-cancel">ยกเลิก</button>
+        <button class="btn btn-gold" type="button" id="confirm-ok">ยืนยัน</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

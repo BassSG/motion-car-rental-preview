@@ -1,0 +1,2833 @@
+/* Safeway Car Rentals · Admin console (preview build, all data stays in this browser) */
+(() => {
+  const Store = window.SafewayStore;
+  const root = document.documentElement;
+  if (!Store) return;
+
+  const $ = (sel, ctx = document) => ctx.querySelector(sel);
+  const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
+  const esc = (value) => String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+  const TABS = ['overview', 'bookings', 'calendar', 'documents', 'fleet', 'reports', 'settings'];
+  const VEHICLE_LIMIT = 5;
+  const TYPE_LABEL = { daily: 'รายวัน', monthly: 'รายเดือน' };
+  const UNIT_LABEL = { daily: 'วัน', monthly: 'เดือน' };
+  const METHOD_LABEL = { '': '—', cash: 'เงินสด', transfer: 'โอนเงิน', other: 'อื่น ๆ' };
+  const PAY_LABEL = { none: 'ไม่มียอดชำระ', unpaid: 'ยังไม่ชำระ', partial: 'ชำระบางส่วน', paid: 'ชำระแล้ว' };
+  const DEPOSIT_LABEL = { none: 'ยังไม่รับเงินประกัน', held: 'ถือเงินประกันอยู่', returned: 'คืนเงินประกันแล้ว' };
+  const VEHICLE_STATUS_LABEL = { ready: 'พร้อมให้เช่า', service: 'ซ่อมบำรุง', hidden: 'ปิดรับชั่วคราว' };
+
+  const fmtDate = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const fmtDateLong = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' });
+  const fmtMonth = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  const fmtWeekday = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', weekday: 'short' });
+  const fmtDateTime = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const fmtTodayLong = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+  function thaiDate(iso) { return Store.isIso(iso) ? fmtDate.format(new Date(iso + 'T00:00:00Z')) : '—'; }
+  function thaiDateLong(iso) { return Store.isIso(iso) ? fmtDateLong.format(new Date(iso + 'T00:00:00Z')) : '—'; }
+  function thaiMonth(ym) { return fmtMonth.format(new Date(ym + '-01T00:00:00Z')); }
+  function thaiDateTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '—' : fmtDateTime.format(d);
+  }
+  function formatMinutes(mins) {
+    const n = Math.max(0, Math.round(mins || 0));
+    const h = Math.floor(n / 60);
+    const m = n % 60;
+    return h ? `${h} ชม. ${m} นาที` : `${m} นาที`;
+  }
+  function timeRange(b) {
+    if (!b || !Store.isIso(b.pickup)) return 'ยังไม่ระบุวัน';
+    const start = thaiDate(b.pickup) + (b.pickupTime ? ' ' + b.pickupTime : '');
+    const endIso = b.return || b.pickup;
+    const end = thaiDate(endIso) + (b.returnTime ? ' ' + b.returnTime : '');
+    return start + ' → ' + end;
+  }
+  function dateRange(b) {
+    if (!Store.isIso(b.pickup)) return 'ยังไม่ระบุวัน';
+    const end = b.return || b.pickup;
+    const times = b.pickupTime || b.returnTime ? ` · ${b.pickupTime || '00:00'} → ${b.returnTime || '00:00'} (ไทย)` : '';
+    return thaiDate(b.pickup) + ' → ' + thaiDate(end) + times + ' · ' + Store.rentalDays(b) + ' ' + (b.type === 'monthly' ? 'วัน (คิดรายเดือน)' : 'วัน');
+  }
+  function money(v) { return Store.money(v); }
+  function payState(b) { return Store.paymentState(b); }
+  function payBadge(b) {
+    const s = payState(b);
+    const cls = s === 'paid' ? 'paid' : s === 'partial' ? 'partial' : s === 'unpaid' ? 'unpaid' : 'none';
+    return `<span class="admin-chip admin-chip--pay-${cls}">${PAY_LABEL[s]}</span>`;
+  }
+  function statusBadge(b) {
+    const meta = Store.STATUS[b.status] || Store.STATUS.new;
+    return `<span class="st-badge st-${meta.tone}"><i class="st-dot st-dot--${meta.tone}"></i>${meta.label}</span>`;
+  }
+  function demoBadge(b) { return b.demo ? '<span class="admin-chip admin-chip--demo">ตัวอย่าง</span>' : ''; }
+  function sourceBadge(b) { return `<span class="admin-chip admin-chip--source">${esc(Store.SOURCES[b.source] || b.source || '—')}</span>`; }
+
+  const state = {
+    db: Store.load(),
+    tab: 'overview',
+    filters: { q: '', status: 'all', source: 'all', sort: 'newest' },
+    calMonth: Store.todayIso().slice(0, 7),
+    reportMonth: Store.todayIso().slice(0, 7),
+    doc: { bookingId: '', type: 'invoice', versionId: '' },
+    openBookingId: '',
+    editBookingId: '',
+    reopenDetailAfterEdit: false,
+    editVehicleId: '',
+    closureVehicleId: '',
+    confirmResolver: null,
+    started: false,
+  };
+
+  const DRAFT = {
+    manual: 'safeway-draft-manual-v1',
+    settings: 'safeway-draft-settings-v1',
+    payment: 'safeway-draft-payment-v1',
+    note: 'safeway-draft-note-v1',
+  };
+  function readDraft(key) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (error) { return null; }
+  }
+  function writeDraft(key, value) {
+    try {
+      if (value == null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {}
+  }
+  function formValues(form) {
+    const out = {};
+    if (!form || !form.elements) return out;
+    Array.from(form.elements).forEach((el) => {
+      if (!el.name || el.type === 'file' || el.type === 'submit' || el.type === 'button') return;
+      out[el.name] = el.type === 'checkbox' || el.type === 'radio' ? String(el.checked) : el.value;
+    });
+    return out;
+  }
+  function applyFormValues(form, values) {
+    if (!form || !values) return;
+    Object.entries(values).forEach(([name, value]) => {
+      const el = form.elements[name];
+      if (!el) return;
+      if (el.type === 'checkbox' || el.type === 'radio') el.checked = String(value) === 'true';
+      else el.value = value;
+    });
+  }
+
+  const el = {
+    gate: $('#admin-gate'),
+    app: $('#admin-app'),
+    toast: $('#admin-toast'),
+    bookingDialog: $('#booking-dialog'),
+    bookingBody: $('#booking-dialog-body'),
+    manualDialog: $('#manual-dialog'),
+    manualBody: $('#manual-form-body'),
+    manualTitle: $('#manual-dialog-title'),
+    vehicleDialog: $('#vehicle-dialog'),
+    vehicleBody: $('#vehicle-form-body'),
+    vehicleTitle: $('#vehicle-dialog-title'),
+    docDialog: $('#doc-dialog'),
+    docBody: $('#doc-body'),
+    docTitle: $('#doc-dialog-title'),
+    confirmDialog: $('#confirm-dialog'),
+    confirmTitle: $('#confirm-title'),
+    confirmMessage: $('#confirm-message'),
+    confirmOk: $('#confirm-ok'),
+    confirmCancel: $('#confirm-cancel'),
+  };
+
+  // ---------- dialogs / toast / confirm ----------
+  function openDialog(dialog) {
+    if (!dialog) return;
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute('open', '');
+    }
+  }
+  function closeDialog(dialog) {
+    if (!dialog) return;
+    if (typeof dialog.close === 'function') {
+      if (dialog.open) dialog.close();
+    } else {
+      dialog.removeAttribute('open');
+    }
+  }
+
+  let toastTimer = 0;
+  function toast(message) {
+    if (!el.toast) return;
+    el.toast.textContent = message;
+    el.toast.hidden = false;
+    el.toast.classList.add('is-visible');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      el.toast.classList.remove('is-visible');
+      toastTimer = window.setTimeout(() => { if (!el.toast.classList.contains('is-visible')) el.toast.hidden = true; }, 250);
+    }, 3400);
+  }
+
+  function askConfirm(options) {
+    const opts = options || {};
+    return new Promise((resolve) => {
+      state.confirmResolver = resolve;
+      el.confirmTitle.textContent = opts.title || 'ยืนยันการทำรายการ';
+      el.confirmMessage.textContent = opts.message || '';
+      el.confirmOk.textContent = opts.okLabel || 'ยืนยัน';
+      el.confirmOk.classList.toggle('btn-gold', !opts.danger);
+      el.confirmOk.classList.toggle('btn-danger', Boolean(opts.danger));
+      openDialog(el.confirmDialog);
+      try { el.confirmCancel.focus(); } catch (error) {}
+    });
+  }
+  function finishConfirm(value) {
+    const resolve = state.confirmResolver;
+    state.confirmResolver = null;
+    closeDialog(el.confirmDialog);
+    if (resolve) resolve(Boolean(value));
+  }
+
+  function getVehicle(id) {
+    return (state.db.vehicles || []).find((v) => v.id === id) || null;
+  }
+  function vehicleRateFor(vehicle, type) {
+    if (!vehicle) return 0;
+    if (type === 'monthly') return Math.max(0, Number(vehicle.monthlyRate) || 0);
+    return Math.max(0, Number(vehicle.dailyRate) || 0);
+  }
+  function rateRequiredMessage(type, vehicle) {
+    if (type === 'monthly') return `ยังไม่ได้ระบุค่าเช่ารายเดือนที่ตกลง${vehicle ? ' ของ ' + vehicle.name : ''} — กด “แก้ไขการจอง” แล้วกรอกราคาต่อเดือนก่อนยืนยัน (ห้ามใช้ราคารายวันแทน)`;
+    return 'ยังไม่ได้ระบุค่าเช่าที่ตกลง — กด “แก้ไขการจอง” แล้วกรอกราคาต่อหน่วยก่อนยืนยัน';
+  }
+  function vehicleLabel(id) {
+    const v = getVehicle(id);
+    return v ? v.name : '';
+  }
+  function bookingById(id) {
+    return (state.db.bookings || []).find((b) => b.id === id) || null;
+  }
+  function saveDb(message) {
+    const ok = Store.save(state.db);
+    if (!ok) {
+      toast((message ? message + ' · ' : '') + 'บันทึกในเครื่องไม่สำเร็จ กรุณาตรวจพื้นที่ว่างแล้วลองใหม่');
+      return false;
+    }
+    renderAll();
+    if (message) toast(message);
+    return true;
+  }
+
+  // ---------- role gate ----------
+  function applyRoleVisibility() {
+    const isAdmin = root.dataset.role === 'admin';
+    if (el.gate) el.gate.hidden = isAdmin;
+    if (el.app) el.app.hidden = !isAdmin;
+    if (isAdmin) {
+      if (!state.started) {
+        state.started = true;
+        state.db = Store.load();
+        initHash();
+        renderAll();
+      } else {
+        state.db = Store.load();
+        renderAll();
+      }
+    }
+  }
+
+  // ---------- tabs ----------
+  function currentHashTab() {
+    const raw = (location.hash || '').replace(/^#/, '');
+    return TABS.includes(raw) ? raw : '';
+  }
+  function initHash() {
+    const raw = currentHashTab();
+    state.tab = raw || 'overview';
+    applyTab(raw || 'overview', true);
+  }
+  function applyTab(tab, silent) {
+    const next = TABS.includes(tab) ? tab : 'overview';
+    state.tab = next;
+    $$('.admin-tab').forEach((link) => {
+      const active = link.dataset.adminTab === next;
+      link.classList.toggle('is-active', active);
+      if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    });
+    $$('.admin-panel').forEach((panel) => { panel.hidden = panel.dataset.adminPanel !== next; });
+    renderTab(next);
+    if (!silent) {
+      try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (error) { window.scrollTo(0, 0); }
+    }
+  }
+  function activateTab(tab, opts) {
+    const next = TABS.includes(tab) ? tab : 'overview';
+    if (opts && opts.preset) {
+      if (next === 'bookings' && Store.STATUS[opts.preset]) {
+        state.filters.status = opts.preset;
+        syncFilterInputs();
+      }
+    }
+    if (state.tab === next && currentHashTab() === next) {
+      applyTab(next);
+      return;
+    }
+    try { history.pushState(null, '', '#' + next); } catch (error) { location.hash = next; }
+    applyTab(next);
+  }
+
+  function renderTab(tab) {
+    if (!state.started) return;
+    if (tab === 'overview') renderOverview();
+    else if (tab === 'bookings') renderBookings();
+    else if (tab === 'calendar') renderCalendar();
+    else if (tab === 'documents') renderDocuments();
+    else if (tab === 'fleet') renderFleet();
+    else if (tab === 'reports') renderReports();
+    else if (tab === 'settings') renderSettings();
+  }
+
+  function updateAdminNewBadges() {
+    const count = (state.db.bookings || []).filter((b) => b.status === 'new').length;
+    $$('[data-admin-new-count]').forEach((badge) => {
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    });
+  }
+  function renderAll() {
+    if (!state.started) return;
+    if (Store.expireHolds(state.db)) Store.save(state.db);
+    updateAdminNewBadges();
+    $$('[data-bind="shopName"]').forEach((node) => { node.textContent = state.db.settings.shopName || 'Safeway Car Rentals'; });
+    renderTab(state.tab);
+  }
+
+  // ---------- OVERVIEW ----------
+  function conflictSummaryText(conflict) {
+    const v = vehicleLabel(conflict.vehicleId) || conflict.preferredModel || 'ยังไม่ระบุรถ';
+    const who = conflict.kind === 'maintenance' ? (conflict.customer && conflict.customer.name || 'ปิดซ่อม') : (conflict.customer && conflict.customer.name || 'ไม่ระบุชื่อ');
+    return `${conflict.ref} (${esc(who)} · ${esc(v)} · ${esc(timeRange(conflict))})`;
+  }
+
+  function renderOverview() {
+    const db = state.db;
+    const today = Store.todayIso();
+    const dateNode = $('#overview-date');
+    if (dateNode) dateNode.textContent = fmtTodayLong.format(new Date()) + ' · ข้อมูลเก็บในเบราว์เซอร์นี้ (ตัวอย่างสำหรับพรีวิว)';
+
+    const bookings = db.bookings || [];
+    const byStatus = (st) => bookings.filter((b) => b.status === st);
+    const newOnes = byStatus('new');
+    const pending = byStatus('pending');
+    const confirmed = byStatus('confirmed');
+    const picked = byStatus('picked_up');
+    const pickupsToday = confirmed.filter((b) => b.pickup === today);
+    const returnsToday = picked.filter((b) => Store.normEnd(b) === today);
+    const month = today.slice(0, 7);
+    let monthPaid = 0;
+    let monthOutstanding = 0;
+    let heldDeposit = 0;
+    bookings.forEach((b) => {
+      if (b.status === 'cancelled') return;
+      const t = Store.calcTotals(b);
+      if ((b.pickup || '').slice(0, 7) === month) {
+        monthPaid += t.paid;
+        monthOutstanding += t.balance;
+      }
+      if (b.depositStatus === 'held') heldDeposit += t.deposit;
+    });
+
+    // Alerts
+    const alerts = [];
+    const blockingPairs = new Set();
+    bookings.forEach((b) => {
+      if (!Store.BLOCKING.includes(b.status)) return;
+      Store.conflictsFor(db, b, b.id).forEach((other) => {
+        const key = [b.id, other.id].sort().join('|');
+        if (blockingPairs.has(key)) return;
+        blockingPairs.add(key);
+        alerts.push({ tone: 'danger', text: `พบรายการที่กันคิวซ้อนกัน: ${conflictSummaryText(b)} กับ ${conflictSummaryText(other)}`, bookingId: b.id });
+      });
+    });
+    bookings.filter((b) => b.status === 'new').forEach((b) => {
+      const hints = Store.requestConflictHints(db, b);
+      if (!hints.conflicts.length) return;
+      const names = hints.conflicts.map((o) => o.ref).join(', ');
+      alerts.push({
+        tone: 'warn',
+        text: `คำขอ ${esc(b.ref)} (${esc(b.customer.name || 'ไม่ระบุชื่อ')} · ${thaiDate(b.pickup)} → ${thaiDate(b.return)}) อาจชนคิวกับการจองที่กันไว้แล้ว: ${esc(names)} — ตรวจก่อนยืนยันหรือเลือกรถคันอื่น`,
+        bookingId: b.id,
+      });
+    });
+    pending.forEach((b) => {
+      if (b.pickup && b.pickup <= Store.addDays(today, 2)) {
+        alerts.push({ tone: 'warn', text: `รายการ ${esc(b.ref)} ยังเป็น “กันคิวชั่วคราว” แต่ใกล้วันรับรถ (${esc(timeRange(b))}) — ควรติดตามยืนยัน`, bookingId: b.id });
+      }
+    });
+    bookings.forEach((b) => {
+      const late = Store.lateReturnInfo(b);
+      if (!late) return;
+      alerts.push({
+        tone: 'danger',
+        text: `เลยกำหนดคืนรถ: ${esc(b.ref)} (${esc(b.customer.name || 'ไม่ระบุชื่อ')} · ${esc(vehicleLabel(b.vehicleId) || b.preferredModel || 'ไม่ระบุรถ')}) คืนช้าแล้ว ${esc(formatMinutes(late.minutes))} — ต้องบันทึกคืนรถก่อนส่งมอบคิวดัดไป`,
+        bookingId: b.id,
+      });
+      Store.unreturnedForVehicle(db, b.vehicleId, b.id).forEach(() => {});
+    });
+    bookings.forEach((b) => {
+      if (!['pending', 'confirmed'].includes(b.status) || !b.vehicleId) return;
+      const stillOut = Store.unreturnedForVehicle(db, b.vehicleId, b.id);
+      if (!stillOut.length) return;
+      alerts.push({
+        tone: 'warn',
+        text: `คิว ${esc(b.ref)} ใช้รถ ${esc(vehicleLabel(b.vehicleId) || '')} ที่ยังไม่คืนจาก ${esc(stillOut.map((o) => o.ref).join(', '))} — ยังส่งมอบซ้ำไม่ได้จนกว่าจะบันทึกคืนรถ`,
+        bookingId: b.id,
+      });
+    });
+    (db.vehicles || []).forEach((v) => {
+      if (v.status !== 'ready') {
+        alerts.push({ tone: 'info', text: `รถ ${esc(v.name)} อยู่ในสถานะ “${VEHICLE_STATUS_LABEL[v.status] || v.status}” — จะไม่ถูกเสนอเป็นรถว่าง`, bookingId: '' });
+      }
+      Store.vehicleClosures(v).forEach((c) => {
+        const sp = new Date(c.range.start + 7 * 3600000).toISOString();
+        const ep = new Date(c.range.end + 7 * 3600000).toISOString();
+        alerts.push({ tone: 'info', text: `รถ ${esc(v.name)} ปิดซ่อม/พักรถ ${esc(sp.slice(0, 10))} ${esc(sp.slice(11, 16))} → ${esc(ep.slice(0, 10))} ${esc(ep.slice(11, 16))}${c.reason ? ' · ' + esc(c.reason) : ''}`, bookingId: '' });
+      });
+    });
+    const alertsNode = $('#overview-alerts');
+    if (alertsNode) {
+      alertsNode.innerHTML = alerts.length
+        ? alerts.map((a) => `<div class="admin-alert admin-alert--${a.tone}"><span>${a.text}</span>${a.bookingId ? `<button type="button" class="admin-text-link" data-open-booking="${esc(a.bookingId)}">เปิดรายการ</button>` : ''}</div>`).join('')
+        : '';
+    }
+
+    const kpisNode = $('#overview-kpis');
+    if (kpisNode) {
+      const cards = [
+        { label: 'รอตรวจ', value: newOnes.length, sub: 'คำขอใหม่', tone: 'new', tab: 'bookings', preset: 'new' },
+        { label: 'กันคิวชั่วคราว', value: pending.length, sub: 'รอติดตามยืนยัน', tone: 'pending', tab: 'bookings', preset: 'pending' },
+        { label: 'ยืนยันแล้ว', value: confirmed.length, sub: 'รอรับรถ', tone: 'confirmed', tab: 'bookings', preset: 'confirmed' },
+        { label: 'กำลังเช่า', value: picked.length, sub: 'ยังไม่คืนรถ', tone: 'picked', tab: 'bookings', preset: 'picked_up' },
+        { label: 'รับรถวันนี้', value: pickupsToday.length, sub: thaiDate(today), tone: 'today', tab: 'calendar', preset: '' },
+        { label: 'คืนรถวันนี้', value: returnsToday.length, sub: thaiDate(today), tone: 'today', tab: 'calendar', preset: '' },
+      ];
+      kpisNode.innerHTML = cards.map((c) => `
+        <button type="button" class="admin-kpi admin-kpi--btn admin-kpi--${c.tone}" data-kpi-tab="${c.tab}" data-kpi-preset="${c.preset}">
+          <span class="admin-kpi-label">${esc(c.label)}</span>
+          <strong>${c.value}</strong>
+          <span class="admin-kpi-sub">${esc(c.sub)}</span>
+        </button>`).join('') + `
+        <div class="admin-finance-strip">
+          <span><small>ยอดรับชำระแล้ว (คิวดึงในเดือนนี้)</small><strong>${money(monthPaid)} บาท</strong></span>
+          <span><small>ยอดค้างรับ (เดือนนี้)</small><strong>${money(monthOutstanding)} บาท</strong></span>
+          <span><small>เงินประกันที่ถืออยู่</small><strong>${money(heldDeposit)} บาท</strong></span>
+        </div>`;
+    }
+
+    // Today board
+    const todayNode = $('#overview-today');
+    const todayCount = $('#today-count');
+    if (todayCount) todayCount.textContent = `${pickupsToday.length + returnsToday.length} รายการ`;
+    if (todayNode) {
+      const block = (title, list, emptyText, kind) => `
+        <div class="today-block">
+          <h3><span class="today-dot today-dot--${kind}"></span>${title} <small>${list.length}</small></h3>
+          ${list.length ? `<div class="today-list">${list.map((b) => `
+            <button type="button" class="today-item" data-open-booking="${esc(b.id)}">
+              <span class="today-item-main"><strong>${esc(b.customer.name || 'ไม่ระบุชื่อ')}</strong><small>${esc(vehicleLabel(b.vehicleId) || b.preferredModel || 'ยังไม่ระบุรถ')}</small></span>
+              <span class="today-item-side">${statusBadge(b)}<small>${esc(b.ref)}${b.pickupTime || b.returnTime ? ' · ' + esc(kind === 'pickup' ? b.pickupTime : b.returnTime) : ''}</small></span>
+            </button>`).join('')}</div>` : `<p class="admin-empty admin-empty--sm">${emptyText}</p>`}
+        </div>`;
+      todayNode.innerHTML = block('รับรถวันนี้', pickupsToday, 'ไม่มีลูกค้ารับรถวันนี้', 'pickup') + block('คืนรถวันนี้', returnsToday, 'ไม่มีลูกค้าคืนรถวันนี้', 'return');
+    }
+
+    // New requests
+    const newItems = newOnes.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
+    const newNode = $('#overview-new');
+    if (newNode) {
+      newNode.innerHTML = newItems.length ? `<div class="today-list">${newItems.map((b) => `
+        <button type="button" class="today-item" data-open-booking="${esc(b.id)}">
+          <span class="today-item-main"><strong>${esc(b.customer.name || 'ไม่ระบุชื่อ (ยังไม่กรอกชื่อ)')} ${demoBadge(b)}</strong><small>${esc(b.ref)} · ${sourceBadge(b)} · ${thaiDate(b.pickup)} → ${thaiDate(b.return)}</small></span>
+          <span class="today-item-side">${statusBadge(b)}<small>${esc(b.preferredModel || 'ให้ร้านแนะนำรถ')}</small></span>
+        </button>`).join('')}</div>` : '<p class="admin-empty admin-empty--sm">ยังไม่มีคำขอใหม่จากหน้าเว็บหรือ LINE</p>';
+    }
+
+    // 7-day availability strip
+    const weekNode = $('#overview-week');
+    if (weekNode) {
+      const vehicles = (db.vehicles || []);
+      let html = '<div class="week-grid">';
+      for (let i = 0; i < 7; i++) {
+        const day = Store.addDays(today, i);
+        const label = i === 0 ? 'วันนี้' : fmtWeekday.format(new Date(day + 'T00:00:00Z'));
+        html += `<button type="button" class="week-day${i === 0 ? ' is-today' : ''}" data-week-day="${day}">
+          <span class="week-day-head"><b>${esc(label)}</b><small>${thaiDate(day)}</small></span>
+          <span class="week-day-list">`;
+        if (!vehicles.length) html += '<span class="week-pill week-pill--off">ยังไม่มีรถในร้าน</span>';
+        vehicles.forEach((v) => {
+          if (v.status !== 'ready') {
+            html += `<span class="week-pill week-pill--off">${esc(v.short || v.name)} · ${esc(VEHICLE_STATUS_LABEL[v.status] || v.status)}</span>`;
+            return;
+          }
+          const dayStart = Store.toBangkokMs(day, '00:00');
+          const dayEnd = dayStart + 86400000;
+          const closed = Store.vehicleClosures(v).some((c) => dayStart < c.range.end && c.range.start < dayEnd);
+          if (closed) {
+            html += `<span class="week-pill week-pill--off">${esc(v.short || v.name)} · ปิดซ่อม</span>`;
+            return;
+          }
+          const busy = bookings.find((b) => Store.isBlocking(b) && b.vehicleId === v.id && b.pickup <= day && day < Store.normEnd(b));
+          if (busy) {
+            html += `<span class="week-pill week-pill--busy st-${(Store.STATUS[busy.status] || {}).tone || 'confirmed'}"><i class="st-dot"></i>${esc(v.short || v.name)} · ${esc(busy.customer.name || busy.ref)}${busy.pickupTime || busy.returnTime ? ' · ' + esc(busy.pickupTime || '00:00') + '–' + esc(busy.returnTime || '00:00') : ''}</span>`;
+          } else {
+            html += `<span class="week-pill week-pill--free">${esc(v.short || v.name)} · ว่าง</span>`;
+          }
+        });
+        html += '</span></button>';
+      }
+      html += '</div>';
+      weekNode.innerHTML = html;
+    }
+
+    // Activity
+    const actNode = $('#overview-activity');
+    if (actNode) {
+      const items = (db.activity || []).slice(0, 8);
+      actNode.innerHTML = items.length
+        ? items.map((a) => `<div class="admin-timeline-row"><span class="admin-timeline-dot"></span><span class="admin-timeline-main">${esc(a.label)}</span><time>${esc(thaiDateTime(a.at))}</time></div>`).join('')
+        : '<p class="admin-empty admin-empty--sm">ยังไม่มีความเคลื่อนไหว</p>';
+    }
+  }
+
+  // ---------- BOOKINGS LIST ----------
+  function syncFilterInputs() {
+    const q = $('#booking-search'); if (q) q.value = state.filters.q;
+    const st = $('#booking-status'); if (st) st.value = state.filters.status;
+    const src = $('#booking-source'); if (src) src.value = state.filters.source;
+    const sort = $('#booking-sort'); if (sort) sort.value = state.filters.sort;
+  }
+  function filteredBookings() {
+    const db = state.db;
+    const q = state.filters.q.trim().toLowerCase();
+    let list = (db.bookings || []).slice();
+    if (state.filters.status !== 'all') list = list.filter((b) => b.status === state.filters.status);
+    if (state.filters.source !== 'all') list = list.filter((b) => b.source === state.filters.source);
+    if (q) {
+      list = list.filter((b) => {
+        const hay = [b.ref, b.customer && b.customer.name, b.customer && b.customer.phone, b.customer && b.customer.lineId, b.preferredModel, vehicleLabel(b.vehicleId)].join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+    }
+    if (state.filters.sort === 'pickup') list.sort((a, b) => String(a.pickup).localeCompare(String(b.pickup)));
+    else if (state.filters.sort === 'total') list.sort((a, b) => Store.calcTotals(b).total - Store.calcTotals(a).total);
+    else list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    return list;
+  }
+  function renderBookings() {
+    const list = filteredBookings();
+    const total = (state.db.bookings || []).length;
+    const countNode = $('#booking-count');
+    if (countNode) countNode.textContent = `แสดง ${list.length} จาก ${total} รายการ` + (state.filters.q ? ` · ค้นหา “${state.filters.q}”` : '');
+    const listNode = $('#booking-list');
+    if (!listNode) return;
+    if (!list.length) {
+      listNode.innerHTML = `<div class="admin-empty">
+        <strong>ยังไม่พบรายการที่ตรงเงื่อนไข</strong>
+        <p>ลองล้างตัวกรอง หรือเพิ่มการจองด้วยมือสำหรับลูกค้าที่โทร/มาคุยหน้าร้าน</p>
+        <div class="admin-empty-actions">
+          <button type="button" class="btn btn-outline-navy btn-sm" data-action="clear-booking-filters">ล้างตัวกรอง</button>
+          <button type="button" class="btn btn-gold btn-sm" data-action="open-manual">เพิ่มการจองด้วยมือ</button>
+        </div>
+      </div>`;
+      return;
+    }
+    listNode.innerHTML = list.map((b) => {
+      const t = Store.calcTotals(b);
+      const vehicle = vehicleLabel(b.vehicleId) || b.preferredModel || 'ให้ร้านแนะนำรถ';
+      return `<button type="button" class="booking-row" data-open-booking="${esc(b.id)}">
+        <span class="booking-row-main">
+          <span class="booking-row-ref"><strong>${esc(b.ref)}</strong> ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</span>
+          <span class="booking-row-name">${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')} <small>${esc(b.customer.phone || b.customer.lineId || 'ไม่มีข้อมูลติดต่อ')}</small></span>
+          <span class="booking-row-car">${esc(vehicle)} <small>${TYPE_LABEL[b.type] || 'รายวัน'} · ${b.pickupTime ? 'รับ ' + esc(b.pickupTime) + ' ' : ''}${b.returnTime ? 'คืน ' + esc(b.returnTime) : ''}</small></span>
+          <span class="booking-row-date">${esc(dateRange(b))}</span>
+        </span>
+        <span class="booking-row-side">
+          ${statusBadge(b)}
+          <span class="booking-row-money"><strong>${money(t.total)} บาท</strong><small>${t.paid > 0 ? 'ชำระแล้ว ' + money(t.paid) : 'ยังไม่ชำระ'}${t.balance > 0 ? ' · ค้าง ' + money(t.balance) : ''}</small></span>
+        </span>
+      </button>`;
+    }).join('');
+  }
+
+  // ---------- CALENDAR ----------
+  function monthDays(ym) {
+    const [y, m] = ym.split('-').map(Number);
+    const first = `${ym}-01`;
+    const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const nextFirst = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+    return { first, days, nextFirst };
+  }
+  function lanesFor(events) {
+    const lanes = [];
+    const sorted = events.slice().sort((a, b) => a.startIdx - b.startIdx || b.span - a.span);
+    sorted.forEach((ev) => {
+      let lane = 0;
+      while (lane < lanes.length && lanes[lane] > ev.startIdx) lane++;
+      ev.lane = lane;
+      lanes[lane] = ev.startIdx + ev.span;
+    });
+    return lanes.length;
+  }
+  function renderCalendar() {
+    const db = state.db;
+    const ym = state.calMonth;
+    const { first, days, nextFirst } = monthDays(ym);
+    const today = Store.todayIso();
+    const labelNode = $('#cal-month-label');
+    if (labelNode) labelNode.textContent = `${thaiMonth(ym)} (${days} วัน)`;
+    const view = $('#calendar-view');
+    if (!view) return;
+
+    const weekdayOf = (iso) => new Date(iso + 'T00:00:00Z').getUTCDay();
+    const dayIsos = [];
+    for (let d = 1; d <= days; d++) dayIsos.push(`${ym}-${String(d).padStart(2, '0')}`);
+    const head = [`<div class="cal-head" style="--days:${days}">
+        <div class="cal-head-label">รถ / วัน</div>
+        <div class="cal-head-days">`];
+    dayIsos.forEach((iso, idx) => {
+      const wd = weekdayOf(iso);
+      head.push(`<span class="cal-day-head${wd === 0 || wd === 6 ? ' is-weekend' : ''}${iso === today ? ' is-today' : ''}"><small>${esc(fmtWeekday.format(new Date(iso + 'T00:00:00Z')))}</small><b>${idx + 1}</b></span>`);
+    });
+    head.push('</div></div>');
+
+    function timeLabel(b) {
+      if (!b || (!b.pickupTime && !b.returnTime)) return '';
+      return `${b.pickupTime || '00:00'}–${b.returnTime || '00:00'}`;
+    }
+
+    function eventsFor(filterFn) {
+      const events = [];
+      (db.bookings || []).forEach((b) => {
+        if (b.status === 'cancelled') return;
+        if (!filterFn(b)) return;
+        if (!Store.isIso(b.pickup)) return;
+        const end = Store.normEnd(b);
+        if (b.pickup >= nextFirst || end <= first) return;
+        const start = b.pickup > first ? b.pickup : first;
+        const clippedEnd = end < nextFirst ? end : nextFirst;
+        const startIdx = Store.diffDays(first, start);
+        const span = Store.diffDays(start, clippedEnd);
+        if (span <= 0) return;
+        events.push({ b, startIdx, span, lane: 0, clippedStart: startIdx > 0, clippedEnd: clippedEnd < end });
+      });
+      events.lanes = lanesFor(events);
+      return events;
+    }
+
+    function barsHtml(events) {
+      return events.map((ev) => {
+        const b = ev.b;
+        const tone = (Store.STATUS[b.status] || {}).tone || 'confirmed';
+        const left = (ev.startIdx / days * 100).toFixed(4) + '%';
+        const width = (ev.span / days * 100).toFixed(4) + '%';
+        const top = 36 + ev.lane * 27;
+        const baseLabel = `${b.customer.name ? b.customer.name.replace(/\s*\(ตัวอย่าง\)\s*/, '') : b.ref.slice(-4)} · ${b.ref.slice(-4)}`;
+        const tLabel = timeLabel(b);
+        const label = baseLabel + (tLabel ? ' · ' + tLabel : '');
+        return `<button type="button" class="cal-bar st-${tone}${b.status === 'new' ? ' is-soft' : ''}${b.demo ? ' is-demo' : ''}${ev.clippedStart ? ' clip-start' : ''}${ev.clippedEnd ? ' clip-end' : ''}" style="left:${left};width:${width};top:${top}px" data-open-booking="${esc(b.id)}" data-pickup-time="${esc(b.pickupTime || '')}" data-return-time="${esc(b.returnTime || '')}" title="${esc((Store.STATUS[b.status] || {}).label || '')} · ${esc(b.ref)} · ${esc(b.customer.name || 'ไม่ระบุชื่อ')} · ${esc(timeRange(b))}${b.pickupTime || b.returnTime ? ' · เวลา ' + esc(tLabel) : ''}">
+          <span class="cal-bar-face">${esc(label)}</span>
+        </button>`;
+      }).join('');
+    }
+
+    function bkkMsText(ms, dayEnd) {
+      if (ms >= dayEnd) return '24:00';
+      return new Date(ms + 7 * 3600000).toISOString().slice(11, 16);
+    }
+
+    function availabilityFor(vehicleId, dayIso) {
+      const dayStart = Store.toBangkokMs(dayIso, '00:00');
+      const dayEnd = dayStart + 86400000;
+      const blocks = [];
+      (db.bookings || []).forEach((b) => {
+        if (!b || b.status === 'cancelled' || b.vehicleId !== vehicleId || !Store.isIso(b.pickup)) return;
+        if (b.status === 'new') return;
+        const raw = Store.bookingInterval(b);
+        if (!raw || !raw.valid) return;
+        const pad = Store.getBufferMinutes(db, b) * 60000;
+        // Preparation time is counted once, after the return; never before pickup.
+        const s = Math.max(dayStart, raw.start);
+        const e = Math.min(dayEnd, raw.end + pad);
+        if (e > s) blocks.push([s, e]);
+      });
+      const v = getVehicle(vehicleId);
+      if (v) Store.vehicleClosures(v).forEach((c) => {
+        const s = Math.max(dayStart, c.range.start);
+        const e = Math.min(dayEnd, c.range.end);
+        if (e > s) blocks.push([s, e]);
+      });
+      if (!blocks.length) return { status: 'free', note: 'ว่างทั้งวัน', freeText: '' };
+      blocks.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      blocks.forEach((cur) => {
+        const last = merged[merged.length - 1];
+        if (last && cur[0] <= last[1]) last[1] = Math.max(last[1], cur[1]);
+        else merged.push(cur.slice());
+      });
+      const gaps = [];
+      let cursor = dayStart;
+      merged.forEach(([s, e]) => {
+        if (s > cursor) gaps.push([cursor, s]);
+        cursor = Math.max(cursor, e);
+      });
+      if (cursor < dayEnd) gaps.push([cursor, dayEnd]);
+      if (!gaps.length) return { status: 'full', note: 'ไม่ว่างทั้งวัน', freeText: '' };
+      const freeText = gaps.map(([s, e]) => `${bkkMsText(s, dayEnd)}–${bkkMsText(e, dayEnd)}`).join(', ');
+      return { status: 'partial', note: `ว่างบางช่วง ${freeText}`, freeText };
+    }
+
+    const vehicles = (db.vehicles || []).slice().sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)));
+    let html = `<div class="cal-scroll" role="region" aria-label="ปฏิทินรถประจำเดือน ${esc(thaiMonth(ym))}" tabindex="0">
+      <div class="cal-inner" style="--days:${days}">${head.join('')}`;
+
+    if (!vehicles.length) {
+      html += '<div class="admin-empty"><strong>ยังไม่มีรถในร้าน</strong><p>เพิ่มรถได้ที่แท็บ “รถในร้าน” เพื่อเริ่มจัดคิวและดูปฏิทิน</p></div>';
+    }
+    vehicles.forEach((v) => {
+      const events = eventsFor((b) => b.vehicleId === v.id);
+      const lanes = Math.max(1, events.lanes || 1);
+      const avail = dayIsos.map((iso) => ({ iso, ...availabilityFor(v.id, iso) }));
+      const partials = avail.filter((a) => a.status === 'partial');
+      const fulls = avail.filter((a) => a.status === 'full').length;
+      const hasClosures = Store.vehicleClosures(v).length > 0;
+      html += `<div class="cal-row${v.status !== 'ready' ? ' is-off' : ''}" style="--lanes:${lanes}">
+        <div class="cal-label">
+          <strong>${esc(v.name)}</strong>
+          <small>${esc([v.plate ? 'ทะเบียน ' + v.plate : '', v.color || '', v.status !== 'ready' ? (VEHICLE_STATUS_LABEL[v.status] || v.status) : ''].filter(Boolean).join(' · ') || 'ยังไม่ระบุทะเบียน/สี')}</small>
+          <span class="cal-rate">${v.dailyRate ? money(v.dailyRate) + ' บาท/วัน' : 'ยังไม่ตั้งราคา'}${v.demo ? ' · <i class="admin-mini-tag">ตัวอย่าง</i>' : ''}</span>
+          ${Store.vehicleClosures(v).length ? '<small class="cal-closure-note">มีช่วงปิดซ่อม ' + Store.vehicleClosures(v).length + ' ช่วง</small>' : ''}
+        </div>
+        <div class="cal-days" style="--days:${days};--lanes:${lanes}">
+          <div class="cal-cells">`;
+      dayIsos.forEach((iso, idx) => {
+        const wd = weekdayOf(iso);
+        const a = avail[idx];
+        const title = `${thaiDateLong(iso)} · ${a.note}${v.status !== 'ready' ? ' · ' + (VEHICLE_STATUS_LABEL[v.status] || v.status) : ''}`;
+        html += `<button type="button" class="cal-cell${wd === 0 || wd === 6 ? ' is-weekend' : ''}${iso === today ? ' is-today' : ''}${iso < today ? ' is-past' : ''}${a.status === 'partial' ? ' is-partial' : ''}${a.status === 'full' ? ' is-full' : ''}" data-cal-day="${iso}" data-cal-vehicle="${esc(v.id)}" data-cal-free="${esc(a.freeText)}" title="${esc(title)}" aria-label="${esc(`เพิ่มการจองรถ ${v.name} วันที่ ${thaiDateLong(iso)} · ${a.note}`)}"><span>${idx + 1}</span></button>`;
+      });
+      let hint;
+      if (v.status !== 'ready') hint = `<span>${esc(VEHICLE_STATUS_LABEL[v.status] || v.status)} — จองช่วงนี้ไม่ได้</span>`;
+      else if (!events.length && !hasClosures) hint = '<span>ว่างทั้งเดือน</span>';
+      else if (!events.length) hint = `<span>มีช่วงปิดซ่อม ${Store.vehicleClosures(v).length} ช่วง — วันที่ปิดจองไม่ได้</span>`;
+      else if (partials.length) hint = `<span>ว่างบางช่วง: ${partials.map((a) => `${Number(a.iso.slice(-2))} (${a.freeText})`).join(' · ')}${fulls ? ` · ไม่ว่าง ${fulls} วัน` : ''}</span>`;
+      else hint = '<span>ไม่ว่างทั้งเดือน</span>';
+      html += `</div><div class="cal-bars">${barsHtml(events)}</div><div class="cal-free-hint">${hint}</div></div>
+      </div>`;
+    });
+
+    const unassigned = eventsFor((b) => !b.vehicleId && (b.status === 'new' || b.status === 'pending'));
+    const uLanes = Math.max(1, unassigned.lanes || 1);
+    html += `<div class="cal-row cal-row--unassigned" style="--lanes:${uLanes}">
+      <div class="cal-label">
+        <strong>รอจัดสรรรถ</strong>
+        <small>คำขอใหม่/กันคิวที่ยังไม่ระบุรถ</small>
+        <span class="cal-rate">${unassigned.length} รายการในเดือนนี้</span>
+      </div>
+      <div class="cal-days" style="--days:${days};--lanes:${uLanes}">
+        <div class="cal-cells">`;
+    dayIsos.forEach((iso, idx) => {
+      const wd = weekdayOf(iso);
+      html += `<span class="cal-cell cal-cell--static${wd === 0 || wd === 6 ? ' is-weekend' : ''}${iso === today ? ' is-today' : ''}${iso < today ? ' is-past' : ''}"><span>${idx + 1}</span></span>`;
+    });
+    html += `</div><div class="cal-bars">${barsHtml(unassigned)}</div><div class="cal-free-hint">${unassigned.length ? '' : '<span>ไม่มีคำขอค้างจัดสรร</span>'}</div></div>
+    </div></div></div>`;
+    view.innerHTML = html;
+  }
+
+  // ---------- FLEET ----------
+  function renderFleet() {
+    const node = $('#fleet-list');
+    if (!node) return;
+    const db = state.db;
+    const vehicles = db.vehicles || [];
+    const addBtn = $('#add-vehicle-btn');
+    if (addBtn) addBtn.disabled = vehicles.length >= VEHICLE_LIMIT;
+    const bkk = (ms) => new Date(ms + 7 * 3600000).toISOString();
+    node.innerHTML = vehicles.map((v) => {
+      const upcoming = (db.bookings || []).filter((b) => b.vehicleId === v.id && ['new', 'pending', 'confirmed', 'picked_up'].includes(b.status)).length;
+      const closures = Store.vehicleClosures(v);
+      const closureRows = closures.map((c) => {
+        const s = bkk(c.range.start);
+        const e = bkk(c.range.end);
+        return `<li class="fleet-closure-item">
+          <span>${esc(s.slice(0, 10))} ${esc(s.slice(11, 16))} → ${esc(e.slice(0, 10))} ${esc(e.slice(11, 16))}${c.reason ? ' · ' + esc(c.reason) : ''}</span>
+          <button type="button" class="admin-text-link admin-text-link--danger" data-remove-closure="${esc(c.id)}" data-closure-vehicle="${esc(v.id)}">ลบช่วงนี้</button>
+        </li>`;
+      }).join('');
+      return `<article class="fleet-card${v.status !== 'ready' ? ' is-off' : ''}">
+        <div class="fleet-card-head">
+          <span class="fleet-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-4l2.1-4.1A2 2 0 0 1 7.9 6.8h8.2a2 2 0 0 1 1.8 1.1L20 12v4"/><path d="M2.5 16h19"/><circle cx="7" cy="17.3" r="1.8"/><circle cx="17" cy="17.3" r="1.8"/></svg></span>
+          <div><h3>${esc(v.name)} ${v.demo ? '<span class="admin-chip admin-chip--demo">ตัวอย่าง</span>' : ''}</h3><p>${esc([v.color, v.plate ? 'ทะเบียน ' + v.plate : 'ยังไม่ระบุทะเบียน'].filter(Boolean).join(' · '))}</p></div>
+        </div>
+        <div class="fleet-tags">
+          <span class="st-badge ${v.status === 'ready' ? 'st-confirmed' : v.status === 'service' ? 'st-pending' : 'st-cancelled'}">${esc(VEHICLE_STATUS_LABEL[v.status] || v.status)}</span>
+          <span class="admin-chip admin-chip--source">${upcoming} คิวที่เกี่ยวข้อง</span>
+          ${closures.length ? `<span class="admin-chip admin-chip--demo">ปิดซ่อม ${closures.length} ช่วง</span>` : ''}
+        </div>
+        <dl class="fleet-rates">
+          <div><dt>รายวัน</dt><dd>${v.dailyRate ? money(v.dailyRate) + ' บาท' : 'ยังไม่ตั้ง'}</dd></div>
+          <div><dt>รายเดือน</dt><dd>${v.monthlyRate ? money(v.monthlyRate) + ' บาท' : 'สอบถาม/ยังไม่ตั้ง'}</dd></div>
+        </dl>
+        <p class="fleet-note">${esc(v.sourceNote || '')}</p>
+        <div class="fleet-closures">
+          <span>ช่วงปิดซ่อม / พักรถตามวันเวลา (เวลาไทย): ${closures.length ? '' : 'ยังไม่มีช่วงปิดซ่อม'}</span>
+          ${closureRows ? `<ul>${closureRows}</ul>` : ''}
+          <button type="button" class="btn btn-outline-navy btn-sm" data-toggle-closure="${esc(v.id)}">+ เพิ่มช่วงปิดซ่อม</button>
+          ${state.closureVehicleId === v.id ? `<form class="closure-form" data-closure-form="${esc(v.id)}" novalidate>
+            <div class="admin-form-grid">
+              <label class="admin-field"><span>เริ่มปิด (วันที่)</span><input name="from" type="date" required></label>
+              <label class="admin-field"><span>เวลาเริ่ม (ไม่บังคับ)</span><input name="fromTime" type="time"></label>
+              <label class="admin-field"><span>ถึงวันที่</span><input name="to" type="date" required></label>
+              <label class="admin-field"><span>เวลาสิ้นสุด (ไม่บังคับ)</span><input name="toTime" type="time"></label>
+              <label class="admin-field admin-field--full"><span>เหตุผล / หมายเหตุ</span><input name="reason" type="text" maxlength="120" placeholder="เช่น เข้าศูนย์ซ่อมบำรุง / พักรถ (ข้อมูลตัวอย่าง)"></label>
+            </div>
+            <div class="admin-alert admin-alert--danger" data-closure-error hidden></div>
+            <div class="admin-form-actions">
+              <button type="button" class="btn btn-outline-navy btn-sm" data-toggle-closure="${esc(v.id)}">ยกเลิก</button>
+              <button type="submit" class="btn btn-gold btn-sm">บันทึกช่วงปิดซ่อม</button>
+            </div>
+          </form>` : ''}
+        </div>
+        <div class="fleet-actions">
+          <button type="button" class="btn btn-outline-navy btn-sm" data-edit-vehicle="${esc(v.id)}">แก้ไข</button>
+          <button type="button" class="btn btn-outline-navy btn-sm admin-btn-danger-ghost" data-delete-vehicle="${esc(v.id)}">ลบ</button>
+        </div>
+      </article>`;
+    }).join('') + (vehicles.length < VEHICLE_LIMIT ? `<button type="button" class="fleet-add" data-action="open-vehicle"><span>+</span><strong>เพิ่มรถในร้าน</strong><small>${vehicles.length}/${VEHICLE_LIMIT} คัน · ตัวอย่างรถที่ยังไม่มีในระบบ</small></button>` : '');
+  }
+
+  // ---------- DOCUMENTS ----------
+  // Standalone download styles: fixed light paper, centred S logo and A4 print layout.
+  const DOC_LIGHT_CSS = `
+    @page{size:A4;margin:12mm 10mm}
+    *{box-sizing:border-box}
+    body.doc-download{margin:0;padding:24px;background:#f3efe6;color:#14202e;font-family:"Noto Sans Thai","Sarabande","Leelawadee UI",Tahoma,system-ui,sans-serif}
+    .doc-sheet{--ink:#14202e;--navy:#12233b;--muted:#5d6572;--gold:#8a6524;--gold-bg:#f6efe2;--line:#d8cfbf;--paper:#ffffff;box-sizing:border-box;max-width:820px;margin:0 auto;padding:34px 38px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;font-family:"Noto Sans Thai","Sarabande","Leelawadee UI",Tahoma,system-ui,sans-serif;line-height:1.6}
+    .doc-sheet *{box-sizing:border-box}
+    .doc-head{display:flex;justify-content:space-between;gap:18px;border-bottom:2px solid #b58b3e;padding-bottom:14px;margin-bottom:18px}
+    .doc-brandmark{display:flex;gap:10px;align-items:center}
+    .doc-logo{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:50%;background:#142b4b;color:#f7e3bd;font-family:"Noto Sans Thai","Sarabande","Leelawadee UI",Tahoma,system-ui,sans-serif;font-size:22px;font-weight:800;line-height:1;letter-spacing:0;text-align:center;text-indent:0;box-shadow:inset 0 0 0 1px rgba(241,214,164,.35);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .doc-brandmark strong{display:block;font-size:17px;letter-spacing:.06em;color:#12233b}
+    .doc-brandmark > div > span{display:block;font-size:12px;line-height:1.5;color:#5d6572}
+    .doc-title{flex:1 1 14rem;min-width:0;text-align:right}
+    .doc-title h1{margin:0;font-size:22px;color:#12233b}
+    .doc-title .doc-no{margin:4px 0 0;font-weight:700;color:#8a6524}
+    .doc-kicker{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;color:#8a6524;text-transform:uppercase}
+    .doc-demo-stamp{display:inline-block;padding:2px 8px;border:1px dashed rgba(138,101,36,.7);border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.06em;color:#8a6524}
+    .doc-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 14px;margin:0 0 16px}
+    .doc-meta div{border:1px solid #d8cfbf;border-radius:10px;padding:8px 10px}
+    .doc-meta dt{font-size:11px;color:#5d6572}
+    .doc-meta dd{margin:2px 0 0;font-weight:700;font-size:13px}
+    .doc-parties{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 16px}
+    .doc-party{border:1px solid #d8cfbf;border-radius:10px;padding:10px 12px}
+    .doc-party h3{margin:0 0 4px;font-size:12px;letter-spacing:.04em;color:#8a6524}
+    .doc-party p{margin:0;font-size:13px}
+    .doc-table{width:100%;border-collapse:collapse;margin:0 0 14px;font-size:13px}
+    .doc-table th,.doc-table td{border:1px solid #d8cfbf;padding:8px 10px;text-align:left;vertical-align:top}
+    .doc-table th{background:#f6efe2;color:#12233b;font-size:12px}
+    .doc-table td.num,.doc-table th.num{text-align:right;white-space:nowrap}
+    .doc-totals{margin:0 0 14px auto;max-width:340px;border:1px solid #d8cfbf;border-radius:10px;overflow:hidden}
+    .doc-total-row{display:flex;justify-content:space-between;gap:14px;padding:7px 12px;font-size:13px;border-bottom:1px solid #eee7da}
+    .doc-total-row:last-child{border-bottom:0}
+    .doc-total-row strong{color:#12233b}
+    .doc-total-row.doc-grand{background:#f6efe2;font-weight:800;font-size:14px}
+    .doc-note{font-size:12px;color:#5d6572;margin:8px 0 0}
+    .doc-terms{margin:10px 0 0;font-size:13px}
+    .doc-terms h3{margin:0 0 4px;font-size:13px;color:#12233b}
+    .doc-terms p{margin:0 0 4px}
+    .doc-signs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:28px;break-inside:avoid;page-break-inside:avoid}
+    .doc-sign{text-align:center;font-size:12px;color:#5d6572;break-inside:avoid;page-break-inside:avoid}
+    .doc-sign i{display:block;border-bottom:1px dashed #8a6524;height:42px;margin-bottom:6px}
+    .doc-foot{margin-top:20px;padding-top:10px;border-top:1px solid #d8cfbf;font-size:11px;color:#5d6572;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;break-inside:avoid;page-break-inside:avoid;break-before:avoid;page-break-before:avoid}
+    @media print{
+      html,body.doc-download{margin:0;padding:0;background:#fff}
+      .doc-sheet{width:auto;max-width:none;margin:0;padding:0;border:0;border-radius:0;background:#fff;color:#14202e;box-shadow:none;font-size:11.4pt;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .doc-sheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .doc-logo{display:grid;place-items:center;width:2.5rem;height:2.5rem;border:0;background:#142b4b;color:#f7e3bd;font-size:1.25rem;line-height:1;box-shadow:inset 0 0 0 1px rgba(241,214,164,.35)}
+      .doc-head{align-items:flex-start;gap:.6rem 1rem;margin-bottom:.65rem;padding-bottom:.5rem;break-inside:avoid;page-break-inside:avoid}
+      .doc-brandmark{gap:.5rem}
+      .doc-brandmark strong{margin-bottom:.1rem;font-size:11.5pt;line-height:1.25}
+      .doc-brandmark > div > span{font-size:7.8pt;line-height:1.35}
+      .doc-title h1{margin-top:.1rem;font-size:15pt;line-height:1.25}
+      .doc-title .doc-no{margin-top:.1rem;font-size:9pt;line-height:1.3}
+      .doc-demo-stamp{padding:.1rem .42rem;font-size:7.6pt;line-height:1.35}
+      .doc-meta{gap:.3rem .42rem;margin-bottom:.55rem}
+      .doc-meta div{padding:.3rem .45rem;border-radius:.45rem;break-inside:avoid;page-break-inside:avoid}
+      .doc-meta dt{font-size:7.8pt;line-height:1.35}
+      .doc-meta dd{margin-top:.08rem;font-size:9pt;line-height:1.38}
+      .doc-parties{gap:.45rem;margin-bottom:.55rem}
+      .doc-party{padding:.36rem .48rem;border-radius:.45rem;break-inside:avoid;page-break-inside:avoid}
+      .doc-party h3{margin-bottom:.12rem;font-size:7.8pt;line-height:1.3}
+      .doc-party p{font-size:8.8pt;line-height:1.45}
+      .doc-table{margin-bottom:.5rem;font-size:9pt;break-inside:avoid;page-break-inside:avoid}
+      .doc-table th,.doc-table td{padding:.3rem .42rem;line-height:1.4}
+      .doc-table th{font-size:8pt}
+      .doc-table tr{break-inside:avoid;page-break-inside:avoid}
+      .doc-totals{max-width:20rem;margin-bottom:.5rem;border-radius:.45rem;break-inside:avoid;page-break-inside:avoid}
+      .doc-total-row{padding:.26rem .55rem;font-size:9pt;line-height:1.4}
+      .doc-total-row.doc-grand{font-size:9.4pt}
+      .doc-note{margin-top:.32rem;font-size:8.2pt;line-height:1.42;break-inside:avoid;page-break-inside:avoid}
+      .doc-terms{margin-top:.45rem;font-size:9.4pt;line-height:1.5}
+      .doc-terms h3{margin-bottom:.18rem;font-size:9.5pt}
+      .doc-terms p{margin-bottom:.14rem;break-inside:avoid;page-break-inside:avoid}
+      .doc-signs{gap:.65rem 1.2rem;margin-top:1.05rem;break-inside:avoid;page-break-inside:avoid;break-after:avoid;page-break-after:avoid}
+      .doc-sign{font-size:9pt;line-height:1.42;break-inside:avoid;page-break-inside:avoid}
+      .doc-sign i{height:2.15rem;margin-bottom:.25rem}
+      .doc-foot{margin-top:.7rem;padding-top:.4rem;font-size:7.8pt;line-height:1.4;break-inside:avoid;page-break-inside:avoid;break-before:avoid;page-break-before:avoid}
+    }
+`;
+
+  function docParts(b, type, opts) {
+    const o = opts || {};
+    const s = o.settings || state.db.settings;
+    const v = o.vehicle !== undefined ? o.vehicle : getVehicle(b.vehicleId);
+    const t = Store.calcTotals(b);
+    const issueIso = o.issueIso || Store.todayIso();
+    const isContract = type === 'contract';
+    const cust = b.customer || {};
+    const vehicleName = v ? v.name : (b.preferredModel || 'รถตามที่ตกลง');
+    return { s, v, t, issueIso, isContract, cust, vehicleName, versionNo: Number(o.versionNo) || 0, reason: o.reason || '' };
+  }
+
+  function buildDocHtml(b, type, opts) {
+    const { s, v, t, issueIso, isContract, cust, vehicleName, versionNo, reason } = docParts(b, type, opts);
+    const typeLabel = TYPE_LABEL[b.type] || 'รายวัน';
+    const unitLabel = UNIT_LABEL[b.type] || 'วัน';
+    const payText = PAY_LABEL[payState(b)];
+    const shopContact = [
+      s.phone ? 'โทร ' + s.phone : '',
+      s.lineId ? 'LINE ' + s.lineId : '',
+      s.facebook ? 'Facebook: ' + s.facebook.replace(/^https?:\/\/(www\.)?facebook\.com\//i, '') : '',
+    ].filter(Boolean).join(' · ');
+    const custContact = [
+      cust.phone ? 'โทร ' + cust.phone : '',
+      cust.lineId ? 'LINE ' + cust.lineId : '',
+      cust.email ? cust.email : '',
+    ].filter(Boolean).join(' · ');
+    const demoStamp = '<span class="doc-demo-stamp">ตัวอย่าง · PREVIEW · ห้ามใช้จริง</span>';
+    const versionText = versionNo ? ` · ฉบับที่ ${versionNo}` : '';
+    const versionMeta = versionNo ? `<div><dt>ฉบับเอกสาร</dt><dd>ฉบับที่ ${versionNo}${reason ? ' · ' + esc(reason) : ''}</dd></div>` : '';
+
+    if (!isContract) {
+      const deliveryRow = t.delivery > 0 ? `<tr><td>ค่าบริการรับ–ส่งรถ</td><td>ตามที่ตกลง</td><td class="num">1</td><td class="num">${money(t.delivery)}</td><td class="num">${money(t.delivery)}</td></tr>` : '';
+      const discountRow = t.discount > 0 ? `<tr><td>ส่วนลด</td><td>ตามที่ตกลง</td><td class="num">1</td><td class="num">-</td><td class="num">-${money(t.discount)}</td></tr>` : '';
+      const depositBlock = t.deposit > 0 ? `<div class="doc-total-row"><span>เงินประกัน (คืนเมื่อคืนรถตามเงื่อนไข)</span><strong>${money(t.deposit)} บาท</strong></div><div class="doc-total-row"><span>สถานะเงินประกัน</span><strong>${DEPOSIT_LABEL[b.depositStatus] || DEPOSIT_LABEL.none}</strong></div>` : '';
+      return `<article class="doc-sheet doc-invoice" data-doc-type="invoice" data-doc-version-no="${versionNo || 0}">
+        <header class="doc-head">
+          <div class="doc-brandmark">
+            <span class="doc-logo" aria-hidden="true">S</span>
+            <div><strong>${esc(s.shopName || 'Safeway Car Rentals')}</strong><span>รถเช่ารายวันและรายเดือน · กรุงเทพฯ</span><span>${esc(shopContact)}</span></div>
+          </div>
+          <div class="doc-title">
+            <span class="doc-kicker">${demoStamp}</span>
+            <h1>ใบแจ้งหนี้ / ใบเสร็จรับเงิน</h1>
+            <p class="doc-no">เลขที่ ${esc(b.invoiceNo || '—')}${esc(versionText)}</p>
+          </div>
+        </header>
+        <dl class="doc-meta">
+          <div><dt>วันที่ออกเอกสาร</dt><dd>${esc(thaiDateLong(issueIso))}</dd></div>
+          <div><dt>เลขอ้างอิงการจอง</dt><dd>${esc(b.ref || '—')}</dd></div>
+          <div><dt>สถานะการชำระ</dt><dd>${esc(payText)}</dd></div>
+          ${versionMeta}
+        </dl>
+        <div class="doc-parties">
+          <div class="doc-party"><h3>ผู้ให้บริการ (ร้าน)</h3><p><strong>${esc(s.shopName || 'Safeway Car Rentals')}</strong><br>${esc(shopContact || '—')}${s.address ? '<br>' + esc(s.address) : ''}</p></div>
+          <div class="doc-party"><h3>ลูกค้า</h3><p><strong>${esc(cust.name || '—')}</strong><br>${esc(custContact || '—')}${cust.address ? '<br>' + esc(cust.address) : ''}</p></div>
+        </div>
+        <table class="doc-table">
+          <thead><tr><th>รายการ</th><th>รายละเอียด</th><th class="num">จำนวน</th><th class="num">หน่วยละ</th><th class="num">รวม (บาท)</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>ค่าเช่ารถ ${esc(vehicleName)}${v && v.plate ? ' (' + esc(v.plate) + ')' : ''}</td>
+              <td>${esc(typeLabel)} · รับรถ ${esc(thaiDate(b.pickup))}${b.pickupTime ? ' ' + esc(b.pickupTime) : ''} → คืนรถ ${esc(thaiDate(b.return))}${b.returnTime ? ' ' + esc(b.returnTime) : ''}${b.type === 'monthly' ? ' · ' + Store.rentalDays(b) + ' วัน' : ''}</td>
+              <td class="num">${t.units} ${esc(unitLabel)}</td>
+              <td class="num">${money(t.rate)}</td>
+              <td class="num">${money(t.rent)}</td>
+            </tr>
+            ${deliveryRow}${discountRow}
+          </tbody>
+        </table>
+        <div class="doc-totals">
+          <div class="doc-total-row"><span>ยอดรวมค่าเช่า</span><strong>${money(t.total)} บาท</strong></div>
+          <div class="doc-total-row"><span>ชำระแล้ว</span><strong>${money(t.paid)} บาท</strong></div>
+          <div class="doc-total-row doc-grand"><span>ยอดคงเหลือ</span><strong>${money(t.balance)} บาท</strong></div>
+          ${depositBlock}
+        </div>
+        <p class="doc-note">วิธีชำระเงิน: ${esc(METHOD_LABEL[b.paymentMethod] || '—')}${b.paymentNote ? ' · ' + esc(b.paymentNote) : ''}${s.paymentNote ? '<br>ช่องทางชำระเงินของร้าน: ' + esc(s.paymentNote) : ''}${b.customerNote ? '<br>หมายเหตุลูกค้า: ' + esc(b.customerNote) : ''}</p>
+        <p class="doc-note">${esc(s.invoiceNote || '')}</p>
+        <div class="doc-signs">
+          <div class="doc-sign"><i></i>ผู้รับเงิน / ผู้มีอำนาจลงนาม<br><small>วันที่ ......../......../........</small></div>
+          <div class="doc-sign"><i></i>ลูกค้า / ผู้ชำระเงิน<br><small>วันที่ ......../......../........</small></div>
+        </div>
+        <footer class="doc-foot"><span>${esc(s.shopName || 'Safeway Car Rentals')}${s.phone ? ' · โทร ' + esc(s.phone) : ''}${s.lineId ? ' · LINE ' + esc(s.lineId) : ''}</span><span>เอกสารตัวอย่างสำหรับพรีวิว — ข้อมูลสมมติ ห้ามใช้แทนเอกสารจริง</span></footer>
+      </article>`;
+    }
+
+    const termLines = String(s.contractTerms || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    return `<article class="doc-sheet doc-contract" data-doc-type="contract" data-doc-version-no="${versionNo || 0}">
+      <header class="doc-head">
+        <div class="doc-brandmark">
+          <span class="doc-logo" aria-hidden="true">S</span>
+          <div><strong>${esc(s.shopName || 'Safeway Car Rentals')}</strong><span>รถเช่ารายวันและรายเดือน · กรุงเทพฯ</span><span>${esc(shopContact)}</span></div>
+        </div>
+        <div class="doc-title">
+          <span class="doc-kicker">${demoStamp}</span>
+          <h1>สัญญาเช่ารถยนต์</h1>
+          <p class="doc-no">เลขที่ ${esc(b.contractNo || '—')}${esc(versionText)}</p>
+        </div>
+      </header>
+      <dl class="doc-meta">
+        <div><dt>วันที่ทำสัญญา</dt><dd>${esc(thaiDateLong(issueIso))}</dd></div>
+        <div><dt>เลขอ้างอิงการจอง</dt><dd>${esc(b.ref || '—')}</dd></div>
+        <div><dt>ประเภทการเช่า</dt><dd>${esc(typeLabel)}</dd></div>
+        ${versionMeta}
+      </dl>
+      <div class="doc-parties">
+        <div class="doc-party"><h3>ผู้ให้เช่า</h3><p><strong>${esc(s.shopName || 'Safeway Car Rentals')}</strong><br>${esc(shopContact || '—')}${s.address ? '<br>' + esc(s.address) : ''}</p></div>
+        <div class="doc-party"><h3>ผู้เช่า</h3><p><strong>${esc(cust.name || '—')}</strong><br>${esc(custContact || '—')}${cust.address ? '<br>ที่อยู่: ' + esc(cust.address) : ''}<br><span class="doc-demo-note">ข้อมูลติดต่อสมมติสำหรับตัวอย่าง</span></p></div>
+      </div>
+      <table class="doc-table">
+        <thead><tr><th>รายละเอียดรถและระยะเวลาเช่า</th><th>รายละเอียด</th><th class="num">จำนวน</th><th class="num">หน่วยละ</th><th class="num">รวม (บาท)</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>${esc(vehicleName)}${v && v.plate ? '<br>ทะเบียน ' + esc(v.plate) : ''}${v && v.color ? ' · สี' + esc(v.color) : ''}</td>
+            <td>รับรถ ${esc(thaiDate(b.pickup))}${b.pickupTime ? ' เวลา ' + esc(b.pickupTime) : ''}<br>คืนรถ ${esc(thaiDate(b.return))}${b.returnTime ? ' เวลา ' + esc(b.returnTime) : ''}<br>รวม ${Store.rentalDays(b)} วัน</td>
+            <td class="num">${t.units} ${esc(unitLabel)}</td>
+            <td class="num">${money(t.rate)}</td>
+            <td class="num">${money(t.rent)}</td>
+          </tr>
+          ${t.delivery > 0 ? `<tr><td colspan="4">ค่าบริการรับ–ส่งรถ</td><td class="num">${money(t.delivery)}</td></tr>` : ''}
+          ${t.discount > 0 ? `<tr><td colspan="4">ส่วนลด</td><td class="num">-${money(t.discount)}</td></tr>` : ''}
+        </tbody>
+      </table>
+      <div class="doc-totals">
+        <div class="doc-total-row"><span>ค่าเช่ารวมทั้งสิ้น</span><strong>${money(t.total)} บาท</strong></div>
+        <div class="doc-total-row"><span>ชำระแล้ว</span><strong>${money(t.paid)} บาท</strong></div>
+        <div class="doc-total-row doc-grand"><span>คงเหลือตามสัญญา</span><strong>${money(t.balance)} บาท</strong></div>
+        <div class="doc-total-row"><span>เงินประกัน (${esc(DEPOSIT_LABEL[b.depositStatus] || DEPOSIT_LABEL.none)})</span><strong>${money(t.deposit)} บาท</strong></div>
+      </div>
+      <div class="doc-terms">
+        <h3>ข้อตกลงและเงื่อนไขการเช่า</h3>
+        ${termLines.map((line) => `<p>${esc(line)}</p>`).join('') || '<p>—</p>'}
+        <p>ทั้งสองฝ่ายได้อ่านและเข้าใจข้อตกลงข้างต้นแล้ว จึงลงลายมือชื่อไว้เป็นหลักฐาน</p>
+      </div>
+      <div class="doc-signs">
+        <div class="doc-sign"><i></i>ผู้ให้เช่า (${esc(s.shopName || 'Safeway Car Rentals')})<br><small>วันที่ ......../......../........</small></div>
+        <div class="doc-sign"><i></i>ผู้เช่า (${esc(cust.name || '—')})<br><small>วันที่ ......../......../........</small></div>
+      </div>
+      <footer class="doc-foot"><span>${esc(s.shopName || 'Safeway Car Rentals')}${s.phone ? ' · โทร ' + esc(s.phone) : ''}${s.lineId ? ' · LINE ' + esc(s.lineId) : ''}</span><span>เอกสารตัวอย่างสำหรับพรีวิว — ต้องใช้แม่แบบและผู้มีสิทธิ์เซ็นจริงก่อนใช้</span></footer>
+    </article>`;
+  }
+
+  function docVersions(b, type) {
+    if (!b) return [];
+    b.docs = b.docs && typeof b.docs === 'object' ? b.docs : {};
+    b.docs.versions = b.docs.versions && typeof b.docs.versions === 'object' ? b.docs.versions : {};
+    const key = type === 'contract' ? 'contract' : 'invoice';
+    if (!Array.isArray(b.docs.versions[key])) b.docs.versions[key] = [];
+    return b.docs.versions[key];
+  }
+
+  function selectedDocVersion(b, type) {
+    const versions = docVersions(b, type);
+    if (state.doc.versionId) {
+      const found = versions.find((v) => v.id === state.doc.versionId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  function renderDocuments() {
+    const node = $('#documents-list');
+    if (!node) return;
+    const list = (state.db.bookings || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    if (!list.length) {
+      node.innerHTML = '<div class="admin-empty"><strong>ยังไม่มีการจองให้ออกเอกสาร</strong><p>เมื่อมีการจองจากหน้าเว็บหรือเพิ่มด้วยมือ ใบแจ้งหนี้และสัญญาจะถูกสร้างเลขที่ให้อัตโนมัติรายการละชุด — เอกสารทุกใบเป็นตัวอย่าง ต้องเก็บฉบับที่ออกแยกตามเลขจอง</p></div>';
+      return;
+    }
+    node.innerHTML = list.map((b) => {
+      const t = Store.calcTotals(b);
+      const invVersions = docVersions(b, 'invoice');
+      const conVersions = docVersions(b, 'contract');
+      const issuedInv = b.docs && b.docs.invoiceIssuedAt;
+      const issuedCon = b.docs && b.docs.contractIssuedAt;
+      return `<article class="doc-item">
+        <div class="doc-item-main">
+          <span class="doc-item-ref"><strong>${esc(b.ref)}</strong> ${demoBadge(b)} ${sourceBadge(b)} ${statusBadge(b)}</span>
+          <span class="doc-item-cust">${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')} · ${esc(vehicleLabel(b.vehicleId) || b.preferredModel || 'ยังไม่ระบุรถ')}</span>
+          <span class="doc-item-meta">${esc(dateRange(b))} · ยอดรวม ${money(t.total)} บาท</span>
+        </div>
+        <div class="doc-item-docs">
+          <div class="doc-pill">
+            <span><small>ใบแจ้งหนี้</small><strong>${esc(b.invoiceNo || '—')}</strong></span>
+            <span class="doc-issued">${invVersions.length ? `ออกแล้ว ${invVersions.length} ฉบับ · ล่าสุด ${esc(thaiDate(String(invVersions[invVersions.length - 1].issuedAt).slice(0, 10)))}` : (issuedInv ? 'ออกแล้ว ' + esc(thaiDate(issuedInv.slice(0, 10))) : 'ยังไม่ออก')}</span>
+            <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="invoice" data-doc-booking="${esc(b.id)}">เปิดบิล</button>
+          </div>
+          <div class="doc-pill">
+            <span><small>สัญญาเช่า</small><strong>${esc(b.contractNo || '—')}</strong></span>
+            <span class="doc-issued">${conVersions.length ? `ออกแล้ว ${conVersions.length} ฉบับ · ล่าสุด ${esc(thaiDate(String(conVersions[conVersions.length - 1].issuedAt).slice(0, 10)))}` : (issuedCon ? 'ออกแล้ว ' + esc(thaiDate(issuedCon.slice(0, 10))) : 'ยังไม่ออก')}</span>
+            <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">เปิดสัญญา</button>
+          </div>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function issueDocVersion(bookingId, type, reason) {
+    const b = bookingById(bookingId);
+    if (!b) return null;
+    const docType = type === 'contract' ? 'contract' : 'invoice';
+    const versions = docVersions(b, docType);
+    const versionNo = versions.length + 1;
+    const now = Store.nowIso();
+    const snapshot = {
+      booking: JSON.parse(JSON.stringify(b)),
+      vehicle: getVehicle(b.vehicleId) ? JSON.parse(JSON.stringify(getVehicle(b.vehicleId))) : null,
+      settings: JSON.parse(JSON.stringify(state.db.settings || {})),
+    };
+    const issueIso = Store.todayIso();
+    const html = buildDocHtml(snapshot.booking, docType, {
+      settings: snapshot.settings,
+      vehicle: snapshot.vehicle,
+      issueIso,
+      versionNo,
+      reason: reason || '',
+    });
+    const docNo = docType === 'contract' ? b.contractNo : b.invoiceNo;
+    const version = {
+      id: 'doc-' + docType + '-' + versionNo + '-' + Date.now().toString(36),
+      version: versionNo,
+      type: docType,
+      docNo: docNo || '',
+      issuedAt: now,
+      reason: reason || '',
+      snapshot,
+      html,
+    };
+    const backup = JSON.parse(JSON.stringify(state.db));
+    versions.push(version);
+    b.docs[docType === 'contract' ? 'contractIssuedAt' : 'invoiceIssuedAt'] = now;
+    b.updatedAt = now;
+    b.history = b.history || [];
+    const typeLabel = docType === 'contract' ? 'สัญญาเช่า' : 'ใบแจ้งหนี้';
+    const label = versionNo === 1
+      ? `พิมพ์/ออก${typeLabel} ${docNo || ''} (ฉบับที่ 1)`
+      : `ออก${typeLabel} ฉบับที่ ${versionNo} ${docNo || ''}${reason ? ' · ' + reason : ''}`;
+    b.history.push({ at: now, type: 'document', label });
+    Store.logActivity(state.db, { at: now, type: 'document', bookingId: b.id, label: `${b.ref}: ${label}` });
+    if (!Store.save(state.db)) {
+      state.db = backup;
+      renderAll();
+      toast('ออกเอกสารไม่สำเร็จ: บันทึกในเครื่องไม่ได้ กรุณาตรวจพื้นที่ว่าง');
+      return null;
+    }
+    renderAll();
+    return version;
+  }
+
+  function markDocIssued(bookingId, type, opts) {
+    const b = bookingById(bookingId);
+    if (!b) return null;
+    const docType = type === 'contract' ? 'contract' : 'invoice';
+    const existing = selectedDocVersion(b, docType);
+    if (existing) return existing;
+    return issueDocVersion(bookingId, docType, (opts && opts.reason) || '');
+  }
+
+  function openDoc(bookingId, type) {
+    const b = bookingById(bookingId);
+    if (!b) return;
+    const docType = type === 'contract' ? 'contract' : 'invoice';
+    const versions = docVersions(b, docType);
+    state.doc = { bookingId: b.id, type: docType, versionId: versions.length ? versions[versions.length - 1].id : '' };
+    closeDialog(el.bookingDialog);
+    renderDocDialog();
+    openDialog(el.docDialog);
+  }
+
+  function renderDocDialog() {
+    const b = bookingById(state.doc.bookingId);
+    if (!b) { closeDialog(el.docDialog); return; }
+    const type = state.doc.type === 'contract' ? 'contract' : 'invoice';
+    const versions = docVersions(b, type);
+    const selected = selectedDocVersion(b, type);
+    if (!selected && state.doc.versionId && !versions.length) state.doc.versionId = '';
+    const isContract = type === 'contract';
+    el.docTitle.textContent = `${isContract ? 'สัญญาเช่ารถ' : 'ใบแจ้งหนี้'} · ${b.ref}`;
+    $$('.doc-switch-btn').forEach((btn) => {
+      const active = btn.dataset.docType === type;
+      btn.setAttribute('aria-selected', String(active));
+      btn.classList.toggle('is-active', active);
+    });
+    const versionButtons = versions.map((v) => `<button type="button" class="doc-version-btn${selected && selected.id === v.id ? ' is-active' : ''}" data-doc-version="${esc(v.id)}" aria-pressed="${selected && selected.id === v.id ? 'true' : 'false'}">ฉบับที่ ${v.version} · ${esc(thaiDate(String(v.issuedAt).slice(0, 10)))}${v.reason ? ' · ' + esc(v.reason) : ''}</button>`).join('');
+    const versionBar = `<div class="doc-version-bar" aria-label="ฉบับเอกสารของ ${esc(b.ref)}">
+      <div class="doc-version-list">${versionButtons || '<span class="doc-version-draft">ฉบับร่าง · ยังไม่บันทึกฉบับที่ออก</span>'}</div>
+      ${versions.length ? `<form id="doc-reissue-form" class="doc-reissue-form" novalidate>
+        <label><span>เหตุผลออกฉบับใหม่</span><input name="reason" type="text" maxlength="160" placeholder="เช่น เปลี่ยนรถ/เลื่อนวัน/แก้ยอดหลังออกเอกสาร"></label>
+        <button type="submit" class="btn btn-outline-navy btn-sm" data-issue-new-doc>ออกฉบับใหม่</button>
+      </form>` : '<button type="button" class="btn btn-gold btn-sm" data-issue-new-doc>ออกเอกสารฉบับแรก</button>'}
+    </div>`;
+    const sheetHtml = selected ? selected.html : buildDocHtml(b, type, { versionNo: 0 });
+    el.docBody.innerHTML = versionBar + '<div class="doc-sheet-wrap">' + sheetHtml + '</div>';
+  }
+
+  let activePrintCleanup = null;
+  function cleanupPrintState() {
+    if (typeof activePrintCleanup === 'function') {
+      const fn = activePrintCleanup;
+      activePrintCleanup = null;
+      try { fn(); } catch (error) {}
+    }
+  }
+
+  function printDoc() {
+    const b = bookingById(state.doc.bookingId);
+    if (!b) return;
+    const type = state.doc.type === 'contract' ? 'contract' : 'invoice';
+    let version = selectedDocVersion(b, type);
+    if (!version) {
+      version = issueDocVersion(b.id, type, '');
+      if (!version) return;
+      state.doc.versionId = version.id;
+      renderDocDialog();
+    }
+    // Restore any interrupted previous print before starting a new one.
+    cleanupPrintState();
+    const sheet = el.docBody.querySelector('.doc-sheet');
+    const media = typeof window.matchMedia === 'function' ? window.matchMedia('print') : null;
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      document.body.classList.remove('printing-doc');
+      if (sheet) sheet.classList.remove('doc-light');
+      window.removeEventListener('afterprint', cleanup);
+      if (media) {
+        if (typeof media.removeEventListener === 'function') media.removeEventListener('change', onMediaChange);
+        else if (typeof media.removeListener === 'function') media.removeListener(onMediaChange);
+      }
+      if (activePrintCleanup === cleanup) activePrintCleanup = null;
+    };
+    const onMediaChange = (event) => {
+      if (!event.matches) cleanup();
+    };
+    activePrintCleanup = cleanup;
+    document.body.classList.add('printing-doc');
+    if (sheet) sheet.classList.add('doc-light');
+    window.addEventListener('afterprint', cleanup);
+    if (media) {
+      if (typeof media.addEventListener === 'function') media.addEventListener('change', onMediaChange);
+      else if (typeof media.addListener === 'function') media.addListener(onMediaChange);
+    }
+    try {
+      window.print();
+    } catch (error) {
+      cleanup();
+      toast('พิมพ์ไม่สำเร็จหรือถูกยกเลิก — กลับสู่หน้าเอกสารแล้ว ลองใหม่อีกครั้งได้');
+    }
+  }
+
+  function downloadDoc() {
+    const b = bookingById(state.doc.bookingId);
+    if (!b) return;
+    const type = state.doc.type === 'contract' ? 'contract' : 'invoice';
+    let version = selectedDocVersion(b, type);
+    if (!version) {
+      version = issueDocVersion(b.id, type, '');
+      if (!version) return;
+      state.doc.versionId = version.id;
+      renderDocDialog();
+    }
+    const html = version.html;
+    const docNo = type === 'contract' ? b.contractNo : b.invoiceNo;
+    const suffix = version.version > 1 ? '-v' + version.version : '';
+    const standalone = `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(docNo)} · ฉบับที่ ${version.version} · ${esc(state.db.settings.shopName || 'Safeway Car Rentals')}</title><style>${DOC_LIGHT_CSS}</style></head><body class="doc-download">${html}</body></html>`;
+    try {
+      const blob = new Blob([standalone], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${docNo || 'safeway-document'}${suffix}.html`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast('ดาวน์โหลดไฟล์เอกสารแล้ว: ' + a.download + ' (ฉบับที่ ' + version.version + ')');
+    } catch (error) {
+      toast('ดาวน์โหลดไม่สำเร็จในเบราว์เซอร์นี้');
+    }
+  }
+
+  // ---------- BOOKING DETAIL ----------
+  function conflictAlertFor(b) {
+    if (!b) return '';
+    if (b.status === 'new') {
+      const hints = Store.requestConflictHints(state.db, b);
+      if (hints.conflicts.length) {
+        const refs = hints.conflicts.map((o) => conflictSummaryText(o)).join(' · ');
+        return `<div class="admin-alert admin-alert--warn"><span>คำขอนี้อาจทับคิวของรถที่แนะนำ: ${refs} — เลือกรถคันอื่นหรือเลื่อนวันก่อนยืนยัน</span></div>`;
+      }
+    }
+    const alerts = [];
+    if (Store.BLOCKING.includes(b.status)) {
+      const conflicts = Store.conflictsFor(state.db, b, b.id);
+      if (conflicts.length) {
+        alerts.push(`<div class="admin-alert admin-alert--danger"><span>พบรายการกันคิวซ้อนกัน: ${conflicts.map((o) => conflictSummaryText(o)).join(' · ')}</span></div>`);
+      }
+    }
+    const late = Store.lateReturnInfo(b);
+    if (late) {
+      alerts.push(`<div class="admin-alert admin-alert--danger" data-late-warning><span>เลยกำหนดคืนรถแล้ว ${esc(formatMinutes(late.minutes))} — ต้องบันทึกคืนรถก่อนส่งมอบรถคันนี้ให้คิวถัดไป (ห้ามส่งมอบซ้ำ)</span></div>`);
+    }
+    if (b.vehicleId && ['pending', 'confirmed'].includes(b.status)) {
+      const stillOut = Store.unreturnedForVehicle(state.db, b.vehicleId, b.id);
+      if (stillOut.length) {
+        alerts.push(`<div class="admin-alert admin-alert--danger" data-unreturned-warning><span>รถคันนี้ยังไม่คืนจาก ${stillOut.map((o) => esc(o.ref)).join(', ')} — ยังส่งมอบซ้ำไม่ได้จนกว่าจะบันทึกคืนรถ</span></div>`);
+      }
+    }
+    return alerts.join('');
+  }
+
+  function freeSuggestionHtml(b) {
+    if (!b || !Store.isIso(b.pickup)) return '';
+    const free = Store.freeVehiclesFor(state.db, b, b.id).filter((v) => v.id !== b.vehicleId);
+    if (!free.length) return 'ไม่พบรถคันอื่นที่ว่างในช่วงวันเวลานี้ — ลองเลื่อนวันหรือตรวจรถในร้าน';
+    return 'รถที่ว่างในช่วงวันเวลานี้: ' + free.map((v) => esc(v.name)).join(', ');
+  }
+
+  function renderBookingDetail(id) {
+    const b = bookingById(id);
+    if (!b) { closeDialog(el.bookingDialog); return; }
+    const t = Store.calcTotals(b);
+    const v = getVehicle(b.vehicleId);
+    const cust = b.customer || {};
+    const actions = [];
+    if (b.status === 'new') {
+      actions.push('<button type="button" class="btn btn-outline-navy btn-sm" data-status-action="pending">ติดต่อแล้ว · กันคิวชั่วคราว</button>');
+      actions.push('<button type="button" class="btn btn-gold btn-sm" data-status-action="confirmed">ยืนยันการจอง</button>');
+      actions.push('<button type="button" class="btn btn-outline-navy btn-sm admin-btn-danger-ghost" data-status-action="cancel">ปฏิเสธ / ยกเลิก</button>');
+    } else if (b.status === 'pending') {
+      actions.push('<button type="button" class="btn btn-gold btn-sm" data-status-action="confirmed">ยืนยันการจอง</button>');
+      actions.push('<button type="button" class="btn btn-outline-navy btn-sm admin-btn-danger-ghost" data-status-action="cancel">ยกเลิก</button>');
+    } else if (b.status === 'confirmed') {
+      actions.push('<button type="button" class="btn btn-gold btn-sm" data-status-action="picked_up">ลูกค้ารับรถแล้ว</button>');
+      actions.push('<button type="button" class="btn btn-outline-navy btn-sm" data-status-action="cancel">ยกเลิกการจอง</button>');
+    } else if (b.status === 'picked_up') {
+      actions.push('<button type="button" class="btn btn-gold btn-sm" data-status-action="returned">ลูกค้าคืนรถแล้ว</button>');
+    } else if (b.status === 'returned') {
+      actions.push('<button type="button" class="btn btn-gold btn-sm" data-status-action="closed">ปิดงาน (ต้องเคลียร์ยอดและเงินประกัน)</button>');
+    }
+
+    const paymentDraft = readDraft(DRAFT.payment + ':' + b.id) || {};
+    const noteDraft = readDraft(DRAFT.note + ':' + b.id);
+    const payments = (b.payments || []).map((pay) => `<li><span>${esc(thaiDateTime(pay.at))} · ${esc(METHOD_LABEL[pay.method] || 'ไม่ระบุวิธี')}${pay.note ? ' · ' + esc(pay.note) : ''}</span><strong>+${money(pay.amount)} บาท</strong></li>`).join('');
+    const refunds = (b.depositRefunds || []).map((r) => `<li><span>${esc(thaiDateTime(r.at))} · คืนเงินประกัน${r.note ? ' · ' + esc(r.note) : ''}</span><strong>-${money(r.amount)} บาท</strong></li>`).join('');
+    const invCount = b.docs && b.docs.versions ? (b.docs.versions.invoice || []).length : 0;
+    const conCount = b.docs && b.docs.versions ? (b.docs.versions.contract || []).length : 0;
+
+    el.bookingBody.innerHTML = `
+      <div class="admin-dialog-head">
+        <div>
+          <p class="eyebrow">รายละเอียดการจอง · ${esc(b.ref)} · เวลาไทย</p>
+          <h2 id="booking-dialog-title">${esc(cust.name || 'ไม่ระบุชื่อลูกค้า')}</h2>
+          <div class="booking-detail-badges">${statusBadge(b)} ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</div>
+        </div>
+        <button class="admin-dialog-x" type="button" data-close-dialog aria-label="ปิดรายละเอียดการจอง">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      ${conflictAlertFor(b)}
+      <div class="booking-action-msg" hidden></div>
+      <div class="booking-actions">
+        ${actions.join('')}
+        <button type="button" class="btn btn-outline-navy btn-sm" data-edit-booking="${esc(b.id)}">แก้ไขการจอง</button>
+        <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="invoice" data-doc-booking="${esc(b.id)}">ใบแจ้งหนี้${invCount ? ' (' + invCount + ')' : ''}</button>
+        <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">สัญญาเช่า${conCount ? ' (' + conCount + ')' : ''}</button>
+      </div>
+
+      <div class="detail-grid">
+        <section class="detail-box">
+          <h3>ข้อมูลลูกค้า (ข้อมูลสมมติสำหรับพรีวิว)</h3>
+          <dl class="detail-dl">
+            <div><dt>ชื่อ</dt><dd>${esc(cust.name || '—')}</dd></div>
+            <div><dt>เบอร์โทร</dt><dd>${cust.phone ? `<a href="tel:${esc(cust.phone.replace(/[^\d+]/g, ''))}">${esc(cust.phone)}</a>` : '—'}</dd></div>
+            <div><dt>LINE ID</dt><dd>${esc(cust.lineId || '—')}</dd></div>
+            <div><dt>อีเมล</dt><dd>${esc(cust.email || '—')}</dd></div>
+            <div><dt>ที่อยู่</dt><dd>${esc(cust.address || '—')}</dd></div>
+            <div><dt>ช่องทาง / สร้างเมื่อ</dt><dd>${esc(Store.SOURCES[b.source] || b.source || '—')} · ${esc(thaiDateTime(b.createdAt))}</dd></div>
+          </dl>
+          <p class="admin-muted">โหมดทดลองไม่เก็บหรือแสดงข้อมูลอัตลักษณ์ส่วนบุคคลหรือเอกสารสิทธิ์จริง</p>
+          ${b.customerNote ? `<p class="detail-note"><strong>หมายเหตุลูกค้า:</strong> ${esc(b.customerNote)}</p>` : ''}
+          ${b.cancelReason ? `<p class="detail-note detail-note--danger"><strong>เหตุผลที่ยกเลิก:</strong> ${esc(b.cancelReason)}</p>` : ''}
+        </section>
+
+        <section class="detail-box">
+          <h3>รถและการเดินทาง (Asia/Bangkok)</h3>
+          <dl class="detail-dl">
+            <div><dt>รถที่จัดให้</dt><dd>${v ? esc(v.name) + (v.plate ? ' · ' + esc(v.plate) : '') + (v.color ? ' · ' + esc(v.color) : '') : '<span class="admin-warnish">ยังไม่ระบุรถ</span>'}</dd></div>
+            <div><dt>รุ่นที่ลูกค้าสนใจ</dt><dd>${esc(b.preferredModel || '—')}</dd></div>
+            <div><dt>วันรับรถ</dt><dd>${esc(thaiDateLong(b.pickup))}${b.pickupTime ? ' · ' + esc(b.pickupTime) + ' น.' : (b.status === 'new' ? ' · ยังไม่ระบุเวลา' : ' · ไม่ระบุเวลา')}</dd></div>
+            <div><dt>วันคืนรถ</dt><dd>${esc(thaiDateLong(b.return))}${b.returnTime ? ' · ' + esc(b.returnTime) + ' น.' : (b.status === 'new' ? ' · ยังไม่ระบุเวลา' : ' · ไม่ระบุเวลา')}</dd></div>
+            <div><dt>ช่วงเวลาที่กันไว้</dt><dd>${esc(timeRange(b))}</dd></div>
+            <div><dt>ประเภท / จำนวนวัน</dt><dd>${esc(TYPE_LABEL[b.type] || 'รายวัน')} · ${Store.rentalDays(b)} วัน (คิด ${t.units} ${esc(UNIT_LABEL[b.type] || 'วัน')})</dd></div>
+            ${b.status === 'pending' && b.holdExpiresAt ? `<div><dt>กันคิวถึง</dt><dd>${esc(thaiDateTime(b.holdExpiresAt))} น. (ไทย)</dd></div>` : ''}
+            ${b.actualPickupAt ? `<div><dt>รับรถจริง</dt><dd>${esc(thaiDateTime(b.actualPickupAt))} น.</dd></div>` : ''}
+            ${b.actualReturnAt ? `<div><dt>คืนรถจริง</dt><dd>${esc(thaiDateTime(b.actualReturnAt))} น.${b.lateReturnMinutes ? ' · ช้า ' + esc(formatMinutes(b.lateReturnMinutes)) : ''}</dd></div>` : ''}
+            ${b.message ? `<div><dt>ข้อความจากหน้าเว็บ</dt><dd><pre class="detail-pre">${esc(b.message)}</pre></dd></div>` : ''}
+          </dl>
+        </section>
+
+        <section class="detail-box detail-box--money">
+          <h3>การเงินและการชำระ</h3>
+          <div class="money-lines">
+            <div><span>ค่าเช่า (${esc(TYPE_LABEL[b.type] || 'รายวัน')} ${t.units} ${esc(UNIT_LABEL[b.type] || 'วัน')} × ${money(t.rate)})</span><strong>${money(t.rent)} บาท</strong></div>
+            <div><span>ค่าบริการรับ–ส่งรถ</span><strong>${money(t.delivery)} บาท</strong></div>
+            <div><span>ส่วนลด</span><strong>-${money(t.discount)} บาท</strong></div>
+            <div class="money-total"><span>ยอดรวมค่าเช่า</span><strong>${money(t.total)} บาท</strong></div>
+            <div><span>ชำระแล้ว (จาก ${(b.payments || []).length} งวด)</span><strong>${money(t.paid)} บาท</strong></div>
+            <div class="money-balance"><span>ยอดคงเหลือ</span><strong>${money(t.balance)} บาท</strong></div>
+            <div><span>เงินประกัน · ${esc(DEPOSIT_LABEL[b.depositStatus] || DEPOSIT_LABEL.none)}</span><strong>${money(t.deposit)} บาท</strong></div>
+          </div>
+          ${payments ? `<ul class="payment-history">${payments}</ul>` : ''}
+          ${refunds ? `<ul class="payment-history payment-history--refund">${refunds}</ul>` : ''}
+          <form class="pay-form" id="booking-pay-form" novalidate>
+            <h4>บันทึกรับชำระครั้งนี้ (แยกงวด)</h4>
+            <p class="admin-muted">ชำระแล้ว ${money(t.paid)} บาท · คงเหลือ ${money(t.balance)} บาท</p>
+            <div class="pay-form-row">
+              <label><span>ยอดรับชำระครั้งนี้ (บาท)</span><input name="paid" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(paymentDraft.paid != null ? paymentDraft.paid : '')}" placeholder="เช่น 1000 หรือ 1000.50"></label>
+              <label><span>วิธีชำระ</span>
+                <select name="method">
+                  ${Object.keys(METHOD_LABEL).map((k) => `<option value="${k}"${(paymentDraft.method != null ? paymentDraft.method : (b.paymentMethod || '')) === k ? ' selected' : ''}>${METHOD_LABEL[k]}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+            <label class="pay-note-label"><span>บันทึกการชำระ (เช่น เวลา/เลขอ้างอิง)</span><input name="paymentNote" type="text" maxlength="120" value="${esc(paymentDraft.note != null ? paymentDraft.note : (b.paymentNote || ''))}"></label>
+            <div class="pay-form-actions">
+              <button class="btn btn-gold btn-sm" type="submit">บันทึกยอดชำระครั้งนี้</button>
+              ${t.deposit > 0 && b.depositStatus !== 'returned' ? `<button class="btn btn-outline-navy btn-sm" type="button" data-deposit-toggle>คืนเงินประกัน ${money(t.deposit)} บาท</button>` : ''}
+            </div>
+          </form>
+        </section>
+
+        <section class="detail-box">
+          <h3>เอกสารของการจองนี้ (แยกตามเลขจอง)</h3>
+          <div class="detail-docs">
+            <div><span class="detail-doc-label">ใบแจ้งหนี้ / ใบเสร็จ</span><strong>${esc(b.invoiceNo || '—')}</strong><small>${invCount ? 'ออกแล้ว ' + invCount + ' ฉบับ · ล่าสุด ' + esc(thaiDate(String(b.docs.invoiceIssuedAt).slice(0, 10))) : 'ยังไม่ได้พิมพ์/ออกเอกสาร'}</small><button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="invoice" data-doc-booking="${esc(b.id)}">เปิดบิล</button></div>
+            <div><span class="detail-doc-label">สัญญาเช่ารถ</span><strong>${esc(b.contractNo || '—')}</strong><small>${conCount ? 'ออกแล้ว ' + conCount + ' ฉบับ · ล่าสุด ' + esc(thaiDate(String(b.docs.contractIssuedAt).slice(0, 10))) : 'ยังไม่ได้พิมพ์/ออกเอกสาร'}</small><button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">เปิดสัญญา</button></div>
+          </div>
+          <p class="admin-muted">เอกสารทุกฉบับเป็นตัวอย่าง · เก็บสำเนาฉบับเดิมและออกฉบับใหม่แยกได้ในหน้าต่างเอกสาร</p>
+        </section>
+
+        <section class="detail-box">
+          <h3>โน้ตภายในร้าน</h3>
+          <form id="booking-note-form" class="note-form">
+            <label for="booking-admin-note">บันทึกช่วยจำ (ลูกค้าเห็นเฉพาะในทีมร้าน)</label>
+            <textarea id="booking-admin-note" name="adminNote" rows="3" maxlength="500" placeholder="เช่น ลูกค้าขอรับรถช้าถึง 11:00 / รอโอนส่วนที่เหลือ">${esc(noteDraft != null ? noteDraft : (b.adminNote || ''))}</textarea>
+            <button class="btn btn-outline-navy btn-sm" type="submit">บันทึกโน้ต</button>
+          </form>
+        </section>
+      </div>
+
+      <section class="detail-history">
+        <h3>ประวัติการทำงาน</h3>
+        <ol class="admin-history">
+          ${(b.history || []).slice().reverse().map((h) => `<li><time>${esc(thaiDateTime(h.at))}</time><span>${esc(h.label)}</span></li>`).join('')}
+        </ol>
+      </section>
+    `;
+  }
+
+  function showBookingActionMsg(text, tone) {
+    const node = $('.booking-action-msg', el.bookingBody);
+    if (!node) return;
+    node.className = 'booking-action-msg' + (tone === 'danger' ? ' is-error' : ' is-info');
+    node.textContent = text;
+    node.hidden = false;
+  }
+
+  function setBookingStatus(id, action) {
+    let b = bookingById(id);
+    if (!b) return;
+    const previousStatus = b.status;
+    // Re-read the latest stored copy (also expires overdue holds with history) so a stale
+    // detail dialog cannot confirm a released hold or overwrite a newer booking.
+    state.db = Store.load();
+    b = bookingById(id);
+    if (!b) { renderAll(); return; }
+    const db = state.db;
+    const now = Store.nowIso();
+    const fail = (message) => {
+      if (b.status !== previousStatus) {
+        renderAll();
+        renderBookingDetail(id);
+      }
+      showBookingActionMsg(message, 'danger');
+      toast(message);
+    };
+    const commitStatus = (nextStatus, label, extra) => {
+      const backup = JSON.parse(JSON.stringify(db));
+      b.status = nextStatus;
+      if (extra) Object.assign(b, extra);
+      b.updatedAt = now;
+      b.history = b.history || [];
+      b.history.push({ at: now, type: 'status', label });
+      Store.logActivity(db, { at: now, type: 'status', bookingId: b.id, label: `${b.ref}: ${label}` });
+      if (!Store.save(db)) {
+        state.db = backup;
+        renderAll();
+        renderBookingDetail(id);
+        const restoredMsg = $('.booking-action-msg', el.bookingBody);
+        if (restoredMsg) { restoredMsg.className = 'booking-action-msg is-error'; restoredMsg.textContent = 'บันทึกไม่สำเร็จ: พื้นที่จัดเก็บในเบราว์เซอร์เต็มหรือถูกปิด'; restoredMsg.hidden = false; }
+        toast('บันทึกสถานะไม่สำเร็จ กรุณาตรวจพื้นที่ว่าง');
+        return false;
+      }
+      renderAll();
+      renderBookingDetail(b.id);
+      toast(label);
+      return true;
+    };
+
+    if (action === 'pending') {
+      if (b.status !== 'new') return fail('กันคิวได้เฉพาะรายการรอตรวจเท่านั้น');
+      if (!b.vehicleId) return fail('ยังไม่ได้เลือกรถ — กด “แก้ไขการจอง” เพื่อเลือกรถและตรวจราคาก่อนกันคิว');
+      const v = getVehicle(b.vehicleId);
+      if (!v) return fail('ไม่พบรถที่เลือกในระบบ');
+      const timeErr = Store.validateBookingTimes(b, { requireTimes: true, checkPast: true, checkEndNotPast: true });
+      if (timeErr) return fail(timeErr);
+      const conflicts = Store.conflictsFor(db, Object.assign({}, b, { status: 'pending' }), b.id);
+      if (conflicts.length) {
+        return fail(`กันคิวไม่ได้ เพราะทับหรือติดช่วงปิดซ่อม: ${conflicts.map((o) => conflictSummaryText(o)).join(', ')} · ${freeSuggestionHtml(b)}`);
+      }
+      const holdMs = Math.max(1, Number(db.settings.holdMinutes) || 30) * 60000;
+      return commitStatus('pending', 'ติดต่อลูกค้าแล้ว · กันคิวชั่วคราว', { holdExpiresAt: new Date(Date.now() + holdMs).toISOString() });
+    }
+    if (action === 'confirmed') {
+      if (!Store.canTransition(b.status, 'confirmed')) return fail(`เปลี่ยนจาก “${(Store.STATUS[b.status] || {}).label || b.status}” เป็นยืนยันไม่ได้ตามลำดับสถานะ`);
+      if (!b.vehicleId) return fail('ยังไม่ได้เลือกรถ — กด “แก้ไขการจอง” เพื่อเลือกรถและตรวจราคาก่อนยืนยัน');
+      const v = getVehicle(b.vehicleId);
+      if (!v) return fail('ไม่พบรถที่เลือกในระบบ');
+      if (v.status !== 'ready') return fail(`รถ ${v.name} อยู่ระหว่างซ่อม/ปิดรับ — เปลี่ยนรถหรือเปิดรถก่อนยืนยัน`);
+      const timeErr = Store.validateBookingTimes(b, { requireTimes: true, checkPast: true, checkEndNotPast: true });
+      if (timeErr) return fail(timeErr);
+      const candidate = Object.assign({}, b, { status: 'confirmed' });
+      const conflicts = Store.conflictsFor(db, candidate, b.id);
+      if (conflicts.length) {
+        return fail(`ยืนยันไม่ได้ เพราะทับกับคิวยืนยัน/กันคิว/ช่วงปิดซ่อม: ${conflicts.map((o) => conflictSummaryText(o)).join(', ')} · ${freeSuggestionHtml(b)}`);
+      }
+      const existingRate = Number(b.rate) > 0 ? Number(b.rate) : 0;
+      const finalRate = existingRate > 0 ? existingRate : vehicleRateFor(v, b.type);
+      if (!(finalRate > 0)) return fail(rateRequiredMessage(b.type, v));
+      const extra = { holdExpiresAt: '' };
+      if (existingRate <= 0) {
+        extra.rate = finalRate;
+        extra.billingUnits = Number(b.billingUnits) > 0 ? Number(b.billingUnits) : Store.defaultUnits(Object.assign({}, b, { rate: finalRate }));
+      }
+      return commitStatus('confirmed', `ยืนยันการจองแล้ว · ${vehicleLabel(b.vehicleId) || ''}${finalRate ? ' · ' + money(finalRate) + ' บาท/' + (UNIT_LABEL[b.type] || 'วัน') : ''}`, extra);
+    }
+    if (action === 'picked_up') {
+      if (b.status !== 'confirmed') return fail(`ยังรับรถไม่ได้: ต้องอยู่ในสถานะ “ยืนยันแล้ว” ก่อน (ปัจจุบัน ${(Store.STATUS[b.status] || {}).label || b.status})`);
+      const v = getVehicle(b.vehicleId);
+      if (!v) return fail('ยังไม่ได้เลือกรถในร้าน');
+      const endMs = Store.bookingEndMs(b);
+      if (Number.isFinite(endMs) && endMs <= Date.now()) return fail('เลยกำหนดเวลาคืนรถแล้ว — เลื่อนช่วงเวลาเช่าก่อนบันทึกรับรถ');
+      const stillOut = Store.unreturnedForVehicle(db, b.vehicleId, b.id);
+      if (stillOut.length) {
+        return fail(`ส่งมอบซ้ำไม่ได้: รถ ${v.name} ยังไม่คืนจาก ${stillOut.map((o) => o.ref).join(', ')} — บันทึกคืนรถคันเดิมก่อน`);
+      }
+      const conflicts = Store.conflictsFor(db, Object.assign({}, b, { status: 'picked_up' }), b.id);
+      if (conflicts.length) return fail(`รับรถไม่ได้ เพราะทับกับรายการอื่น: ${conflicts.map((o) => conflictSummaryText(o)).join(', ')}`);
+      return commitStatus('picked_up', 'บันทึกรับรถแล้ว · กำลังเช่า', { actualPickupAt: now });
+    }
+    if (action === 'returned') {
+      if (b.status !== 'picked_up') return fail(`บันทึกคืนรถซ้ำไม่ได้: รายการนี้ไม่ได้อยู่ในสถานะกำลังเช่า (ปัจจุบัน ${(Store.STATUS[b.status] || {}).label || b.status})`);
+      if (b.actualReturnAt) return fail('บันทึกคืนรถแล้ว — ไม่บันทึกซ้ำ');
+      const late = Store.lateReturnInfo(b, Date.now());
+      const lateNote = late ? ` · คืนช้า ${formatMinutes(late.minutes)}` : '';
+      return commitStatus('returned', 'บันทึกคืนรถแล้ว' + lateNote + (b.depositStatus === 'held' && Number(b.depositAmount) > 0 ? ' · ยังถือเงินประกัน' : ''), { actualReturnAt: now, lateReturnMinutes: late ? late.minutes : 0 });
+    }
+    if (action === 'closed') {
+      if (b.status !== 'returned') return fail('ปิดงานได้เมื่อสถานะ “คืนรถแล้ว” เท่านั้น');
+      const t = Store.calcTotals(b);
+      if (t.balance > 0) return fail(`ยังมียอดค่าเช่าค้าง ${money(t.balance)} บาท — บันทึกรับชำระเพิ่มก่อนปิดงาน`);
+      if (b.depositStatus === 'held' && t.deposit > 0) return fail(`ยังไม่ได้คืนเงินประกัน ${money(t.deposit)} บาท — กดคืนเงินประกันก่อนปิดงาน`);
+      return commitStatus('closed', 'ปิดงานแล้ว · เคลียร์ยอดและเงินประกันครบ', { closedAt: now });
+    }
+    if (action === 'cancel') {
+      if (b.status === 'picked_up') return fail('รถออกไปแล้ว — ต้องบันทึกคืนรถก่อน จึงจะปิดหรือยกเลิกรายการได้');
+      if (b.status === 'returned' || b.status === 'closed') return fail('รายการนี้คืนรถแล้ว — ไม่สามารถยกเลิกย้อนหลังได้');
+      if (b.status === 'cancelled') return fail('รายการนี้ยกเลิกแล้ว');
+      askConfirm({
+        title: 'ยกเลิก / ปฏิเสธรายการนี้?',
+        message: `รายการ ${b.ref} (${b.customer.name || 'ไม่ระบุชื่อ'}) จะถูกบันทึกเป็นยกเลิกและไม่กันคิวรถอีก — ประวัติและเอกสารเดิมยังเปิดดูได้`,
+        okLabel: 'ยืนยันยกเลิก',
+        danger: true,
+      }).then((ok) => {
+        if (!ok) return;
+        const current = bookingById(id);
+        if (!current || current.status === 'cancelled') return;
+        commitStatus('cancelled', 'ยกเลิก/ปฏิเสธรายการโดยผู้ดูแล', { cancelReason: 'ยกเลิกโดยผู้ดูแลร้าน (โหมดตัวอย่าง)', holdExpiresAt: '' });
+      });
+    }
+  }
+
+  function openBooking(id) {
+    state.openBookingId = id;
+    if (!bookingById(id)) return;
+    renderBookingDetail(id);
+    openDialog(el.bookingDialog);
+  }
+
+  // ---------- MANUAL BOOKING FORM ----------
+  function vehicleOptions(selectedId, includeEmpty) {
+    const opts = [];
+    if (includeEmpty) opts.push(`<option value="">— ยังไม่ระบุรถ (รอจัดสรร) —</option>`);
+    (state.db.vehicles || []).forEach((v) => {
+      const meta = [v.status !== 'ready' ? VEHICLE_STATUS_LABEL[v.status] : '', v.plate, v.dailyRate ? money(v.dailyRate) + '/วัน' : ''].filter(Boolean).join(' · ');
+      opts.push(`<option value="${esc(v.id)}"${v.id === selectedId ? ' selected' : ''}>${esc(v.name)}${meta ? ' (' + esc(meta) + ')' : ''}</option>`);
+    });
+    return opts.join('');
+  }
+
+  function manualDraftKey() {
+    return DRAFT.manual + ':' + (state.editBookingId || 'new');
+  }
+
+  function persistManualDraft(form) {
+    if (!form) return;
+    writeDraft(manualDraftKey(), {
+      values: formValues(form),
+      unitsEdited: Boolean(form.elements.units && form.elements.units.dataset.edited === '1'),
+    });
+  }
+
+  function openManualDialog(options) {
+    const opts = options || {};
+    const editing = opts.bookingId ? bookingById(opts.bookingId) : null;
+    state.editBookingId = editing ? editing.id : '';
+    state.reopenDetailAfterEdit = Boolean(opts.reopenDetail);
+    const today = Store.todayIso();
+    const draft = editing ? JSON.parse(JSON.stringify(editing)) : {
+      source: 'walkin',
+      status: 'confirmed',
+      type: 'daily',
+      pickup: (opts.prefill && opts.prefill.pickup) || today,
+      pickupTime: '09:00',
+      return: (opts.prefill && opts.prefill.pickup) ? Store.addDays(opts.prefill.pickup, 1) : Store.addDays(today, 1),
+      returnTime: '09:00',
+      vehicleId: (opts.prefill && opts.prefill.vehicleId) || '',
+      preferredModel: '',
+      rate: 0,
+      billingUnits: null,
+      deliveryFee: 0,
+      discount: 0,
+      depositAmount: Number(state.db.settings.defaultDeposit) || 0,
+      depositStatus: Number(state.db.settings.defaultDeposit) > 0 ? 'held' : 'none',
+      paidAmount: 0,
+      paymentMethod: '',
+      paymentNote: '',
+      customerNote: '',
+      adminNote: '',
+      customer: {},
+    };
+    const cust = draft.customer || {};
+    if (!editing) {
+      const v = getVehicle(draft.vehicleId);
+      draft.rate = vehicleRateFor(v, draft.type);
+    }
+    const units = Number(draft.billingUnits) > 0 ? Number(draft.billingUnits) : Store.defaultUnits(draft);
+    el.manualTitle.textContent = editing ? `แก้ไขการจอง · ${editing.ref}` : 'เพิ่มการจองด้วยมือ';
+    el.manualBody.innerHTML = `
+      <p class="admin-form-lead">${editing ? 'แก้ไขรายละเอียดการจองนี้ — ระบบจะตรวจลำดับสถานะและคิวซ้ำก่อนบันทึก โดยไม่ลบของเดิมถ้าไม่ผ่าน' : 'สำหรับลูกค้าที่โทรจอง เดินเข้ามาคุยหน้าร้าน หรือทักผ่านช่องทางอื่น — ข้อมูลสมมติเท่านั้น ระบบตรวจคิวซ้อนและออกเลขที่บิล/สัญญาของรายการนี้ให้ทันที'}</p>
+      <div class="admin-alert admin-alert--warn" data-demo-form-note><span><strong>โหมดทดลอง:</strong> ใช้ข้อมูลสมมติเท่านั้น · ห้ามกรอกข้อมูลอัตลักษณ์ส่วนบุคคลหรือเอกสารสิทธิ์จริง — ระบบไม่มีช่องรับและไม่เก็บข้อมูลเหล่านี้</span></div>
+      <form id="manual-form" class="admin-form" novalidate>
+        <div class="admin-form-grid">
+          <label class="admin-field"><span>ช่องทางที่จอง</span>
+            <select name="source">${Object.keys(Store.SOURCES).map((k) => `<option value="${k}"${(draft.source || 'walkin') === k ? ' selected' : ''}>${Store.SOURCES[k]}</option>`).join('')}</select>
+          </label>
+          <label class="admin-field"><span>สถานะ (ตามลำดับที่อนุญาต)</span>
+            <select name="status">${Object.keys(Store.STATUS).map((k) => `<option value="${k}"${(draft.status || 'confirmed') === k ? ' selected' : ''}>${Store.STATUS[k].label}</option>`).join('')}</select>
+          </label>
+        </div>
+
+        <fieldset class="admin-fieldset">
+          <legend>ข้อมูลลูกค้า (สมมติ)</legend>
+          <div class="admin-form-grid">
+            <label class="admin-field"><span>ชื่อ-นามสกุล <b>*</b></span><input name="name" type="text" maxlength="80" value="${esc(cust.name || '')}" placeholder="เช่น ลูกค้าทดสอบ ใจดี (ไม่ใช่ข้อมูลจริง)" autocomplete="off"></label>
+            <label class="admin-field"><span>เบอร์โทร <b>*</b></span><input name="phone" type="text" inputmode="tel" maxlength="40" value="${esc(cust.phone || '')}" placeholder="เช่น 080-000-0000"></label>
+            <label class="admin-field"><span>LINE ID</span><input name="lineId" type="text" maxlength="60" value="${esc(cust.lineId || '')}" placeholder="เช่น @demo-line"></label>
+            <label class="admin-field"><span>อีเมล</span><input name="email" type="email" maxlength="80" value="${esc(cust.email || '')}" placeholder="ถ้ามี"></label>
+            <label class="admin-field admin-field--full"><span>ที่อยู่สำหรับออกสัญญา</span><input name="address" type="text" maxlength="180" value="${esc(cust.address || '')}" placeholder="บ้านเลขที่ / ถนน / เขต / จังหวัด (ข้อมูลสมมติ)"></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="admin-fieldset">
+          <legend>รถและช่วงเวลาเช่า (เวลาไทย Asia/Bangkok · ช่วง [รับ, คืน))</legend>
+          <div class="admin-form-grid">
+            <label class="admin-field admin-field--full"><span>รถในร้าน</span>
+              <select name="vehicleId">${vehicleOptions(draft.vehicleId || '', true)}</select>
+            </label>
+            <label class="admin-field"><span>ประเภทการเช่า</span>
+              <select name="type">
+                <option value="daily"${draft.type !== 'monthly' ? ' selected' : ''}>รายวัน</option>
+                <option value="monthly"${draft.type === 'monthly' ? ' selected' : ''}>รายเดือน</option>
+              </select>
+            </label>
+            <label class="admin-field"><span>จำนวนที่คิดเงิน (วัน/เดือน)</span><input name="units" type="number" min="1" step="1" inputmode="numeric" value="${units}"${editing ? ' data-edited="1"' : ''}></label>
+            <label class="admin-field"><span>วันรับรถ <b>*</b></span><input name="pickup" type="date" value="${esc(draft.pickup || '')}"></label>
+            <label class="admin-field"><span>เวลารับรถ (ไทย) <b>*</b></span><input name="pickupTime" type="time" value="${esc(draft.pickupTime || '09:00')}"></label>
+            <label class="admin-field"><span>วันคืนรถ <b>*</b></span><input name="return" type="date" value="${esc(draft.return || '')}"></label>
+            <label class="admin-field"><span>เวลาคืนรถ (ไทย) <b>*</b></span><input name="returnTime" type="time" value="${esc(draft.returnTime || '09:00')}"></label>
+            ${editing ? '' : `<label class="admin-field admin-field--full"><span>รุ่นที่ลูกค้าสนใจ / รายละเอียดทริป</span><input name="preferredModel" type="text" maxlength="100" value="${esc(draft.preferredModel || '')}" placeholder="ถ้ามี"></label>`}
+          </div>
+        </fieldset>
+
+        <fieldset class="admin-fieldset">
+          <legend>ราคาและการชำระ (ทุกยอดเป็นสมมติ)</legend>
+          <div class="admin-form-grid admin-form-grid--money">
+            <label class="admin-field"><span>ค่าเช่าต่อหน่วย (บาท)</span><input name="rate" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(draft.rate) || 0}"><small class="admin-muted" data-rate-hint></small></label>
+            <label class="admin-field"><span>ค่าบริการรับ–ส่งรถ</span><input name="deliveryFee" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(draft.deliveryFee) || 0}"></label>
+            <label class="admin-field"><span>ส่วนลด</span><input name="discount" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(draft.discount) || 0}"></label>
+            <label class="admin-field"><span>เงินประกัน (คืนเมื่อคืนรถ)</span><input name="depositAmount" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(draft.depositAmount) || 0}"></label>
+            <label class="admin-field"><span>สถานะเงินประกัน<span class="admin-muted" data-deposit-lock-note></span></span>
+              <select name="depositStatus"${editing ? ' data-locked="1"' : ''}>
+                <option value="none"${(draft.depositStatus || 'none') === 'none' ? ' selected' : ''}>ยังไม่รับเงินประกัน</option>
+                <option value="held"${draft.depositStatus === 'held' ? ' selected' : ''}>ถือเงินประกันอยู่</option>
+                <option value="returned"${draft.depositStatus === 'returned' ? ' selected' : ''}>คืนเงินประกันแล้ว</option>
+              </select>
+            </label>
+            <label class="admin-field"><span>ยอดชำระแล้ว (ค่าเช่าทั้งหมด)</span><input name="paidAmount" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(draft.paidAmount) || 0}"></label>
+            <label class="admin-field"><span>วิธีชำระ</span>
+              <select name="paymentMethod">${Object.keys(METHOD_LABEL).map((k) => `<option value="${k}"${(draft.paymentMethod || '') === k ? ' selected' : ''}>${METHOD_LABEL[k]}</option>`).join('')}</select>
+            </label>
+            <label class="admin-field"><span>หมายเหตุการชำระ</span><input name="paymentNote" type="text" maxlength="120" value="${esc(draft.paymentNote || '')}" placeholder="เช่น โอนเมื่อ 10:30"></label>
+          </div>
+          <div class="admin-calc" id="manual-summary" aria-live="polite"></div>
+        </fieldset>
+
+        <div class="admin-form-grid">
+          <label class="admin-field admin-field--full"><span>หมายเหตุจากลูกค้า / รายละเอียดทริป</span><textarea name="customerNote" rows="2" maxlength="400">${esc(draft.customerNote || '')}</textarea></label>
+          <label class="admin-field admin-field--full"><span>โน้ตภายในร้าน (ลูกค้าไม่เห็น)</span><textarea name="adminNote" rows="2" maxlength="500">${esc(draft.adminNote || '')}</textarea></label>
+        </div>
+        <div class="admin-alert admin-alert--danger" id="manual-error" role="alert" hidden></div>
+        <div class="admin-form-actions">
+          <button class="btn btn-outline-navy" type="button" data-close-dialog>ยกเลิก (เก็บร่างไว้)</button>
+          <button class="btn btn-gold" type="submit">${editing ? 'บันทึกการแก้ไข' : 'บันทึกการจอง'}</button>
+        </div>
+      </form>`;
+    const form = el.manualBody.querySelector('#manual-form');
+    const savedDraft = readDraft(manualDraftKey());
+    if (savedDraft && savedDraft.values) {
+      applyFormValues(form, savedDraft.values);
+      if (savedDraft.unitsEdited && form.elements.units) form.elements.units.dataset.edited = '1';
+    }
+    const lockNote = form.querySelector('[data-deposit-lock-note]');
+    if (lockNote && editing) lockNote.textContent = editing.depositStatus === 'returned' ? ' · คืนแล้ว เปลี่ยนย้อนหลังไม่ได้' : (editing.depositStatus === 'held' ? ' · คืนผ่านปุ่มในรายละเอียดเท่านั้น' : '');
+    refreshManualSummary(form);
+    openDialog(el.manualDialog);
+  }
+
+  function readManualForm(form) {
+    const get = (name) => (form.elements[name] ? form.elements[name].value : '');
+    const num = (name) => {
+      const raw = get(name);
+      const value = Number(raw);
+      return Number.isFinite(value) ? value : 0;
+    };
+    return {
+      source: get('source') || 'walkin',
+      status: get('status') || 'confirmed',
+      type: get('type') === 'monthly' ? 'monthly' : 'daily',
+      pickup: get('pickup'),
+      pickupTime: get('pickupTime'),
+      return: get('return'),
+      returnTime: get('returnTime'),
+      vehicleId: get('vehicleId'),
+      preferredModel: (get('preferredModel') || '').trim(),
+      hasPreferredField: Boolean(form.elements.preferredModel),
+      billingUnits: Math.max(1, Math.round(num('units') || 1)),
+      rate: Math.max(0, num('rate')),
+      deliveryFee: Math.max(0, num('deliveryFee')),
+      discount: Math.max(0, num('discount')),
+      depositAmount: Math.max(0, num('depositAmount')),
+      depositStatus: get('depositStatus') || 'none',
+      paidAmount: Math.max(0, num('paidAmount')),
+      paymentMethod: get('paymentMethod') || '',
+      paymentNote: (get('paymentNote') || '').trim(),
+      customerNote: (get('customerNote') || '').trim(),
+      adminNote: (get('adminNote') || '').trim(),
+      customer: {
+        name: (get('name') || '').trim(),
+        phone: (get('phone') || '').trim(),
+        lineId: (get('lineId') || '').trim(),
+        email: (get('email') || '').trim(),
+        address: (get('address') || '').trim(),
+      },
+    };
+  }
+
+  function refreshManualSummary(form) {
+    if (!form) return;
+    const data = readManualForm(form);
+    const unitsEl = form.elements.units;
+    const pick = data.pickup, ret = data.return;
+    if (!unitsEl.dataset.edited && Store.isIso(pick)) {
+      unitsEl.value = Store.defaultUnits({ type: data.type, pickup: pick, return: ret && ret > pick ? ret : Store.addDays(pick, 1) });
+      data.billingUnits = Math.max(1, Math.round(Number(unitsEl.value) || 1));
+    }
+    if (data.depositAmount <= 0) data.depositStatus = 'none';
+    const t = Store.calcTotals(data);
+    const summary = $('#manual-summary', form);
+    const rateHint = form.querySelector('[data-rate-hint]');
+    if (rateHint) {
+      const v = getVehicle(data.vehicleId);
+      rateHint.textContent = data.type === 'monthly' && v && vehicleRateFor(v, 'monthly') <= 0 && !(data.rate > 0)
+        ? 'ยังไม่มีราคารายเดือนในระบบ — กรุณากรอกราคาที่ตกลงก่อนยืนยัน'
+        : '';
+    }
+    if (!summary) return;
+    const days = Store.isIso(pick) ? Store.rentalDays({ pickup: pick, return: ret }) : 1;
+    summary.innerHTML = `
+      <div><span>ระยะเวลา</span><strong>${days} วัน</strong></div>
+      <div><span>ช่วงเวลา (ไทย)</span><strong>${esc(Store.isIso(pick) && Store.isIso(ret) ? timeRange({ pickup: pick, pickupTime: data.pickupTime, return: ret, returnTime: data.returnTime }) : 'ยังไม่ครบ')}</strong></div>
+      <div><span>ค่าเช่า ${t.units} ${esc(UNIT_LABEL[data.type])} × ${money(t.rate)}</span><strong>${money(t.rent)} บาท</strong></div>
+      <div><span>รวมค่าเช่า + บริการ - ส่วนลด</span><strong>${money(t.total)} บาท</strong></div>
+      <div><span>ชำระแล้ว / คงเหลือ</span><strong>${money(t.paid)} / ${money(t.balance)} บาท</strong></div>`;
+  }
+
+  function submitManualForm(form) {
+    const data = readManualForm(form);
+    const err = $('#manual-error', form);
+    const fail = (msg) => {
+      if (err) { err.textContent = msg; err.hidden = false; try { err.scrollIntoView({ block: 'nearest' }); } catch (error) {} }
+      toast(msg);
+    };
+    if (!data.customer.name) return fail('กรุณากรอกชื่อลูกค้า (ข้อมูลสมมติ)');
+    if (!data.customer.phone && !data.customer.lineId) return fail('กรุณากรอกเบอร์โทรหรือ LINE ID อย่างน้อยหนึ่งช่อง');
+    // Refresh from storage so overdue holds are released with history and conflicts are checked against latest data.
+    state.db = Store.load();
+    const db = state.db;
+    const existing = state.editBookingId ? bookingById(state.editBookingId) : null;
+    if (state.editBookingId && !existing) return fail('ไม่พบรายการที่จะแก้ไข — อาจถูกนำเข้าหรือล้างข้อมูลแล้ว');
+    const status = Store.STATUS[data.status] ? data.status : 'confirmed';
+    if (!existing) {
+      if (!['new', 'pending', 'confirmed'].includes(status)) {
+        return fail(`ลำดับสถานะ: สร้างรายการใหม่เป็น “${Store.STATUS[status].label}” ไม่ได้ — ต้องเริ่มที่รอตรวจ/กันคิวชั่วคราว/ยืนยันแล้วก่อน`);
+      }
+    } else if (status !== existing.status && !Store.canTransition(existing.status, status)) {
+      return fail(`ลำดับสถานะ: เปลี่ยนจาก “${(Store.STATUS[existing.status] || {}).label || existing.status}” เป็น “${Store.STATUS[status].label}” ไม่ได้`);
+    }
+    const vehicle = data.vehicleId ? getVehicle(data.vehicleId) : null;
+    if (data.vehicleId && !vehicle) return fail('ไม่พบรถที่เลือกในระบบ');
+    if (['pending', 'confirmed', 'picked_up', 'returned', 'closed'].includes(status) && !vehicle) {
+      return fail('กรุณาเลือกรถในร้านก่อนบันทึกในสถานะนี้');
+    }
+    if (vehicle && ['pending', 'confirmed', 'picked_up'].includes(status) && vehicle.status !== 'ready') {
+      return fail(`รถ ${vehicle.name} อยู่ระหว่างซ่อม/ปิดรับ — เลือกสถานะปิดรับหรือเปลี่ยนรถก่อน`);
+    }
+
+    // Deposit status is never editable around the return workflow: a returned deposit cannot be
+    // reverted or repeated, and marking returned (or dropping held) must use the Deposit button.
+    const rawDepositStatus = data.depositStatus;
+    if (existing) {
+      if (existing.depositStatus === 'returned') {
+        if (rawDepositStatus !== 'returned') return fail('เงินประกันรายการนี้คืนแล้ว — เปลี่ยนสถานะเงินประกันย้อนหลังไม่ได้ (กันการคืนซ้ำและรักษาประวัติ)');
+        if (Number(data.depositAmount) !== Number(existing.depositAmount)) return fail('เงินประกันรายการนี้คืนแล้ว — แก้จำนวนเงินประกันย้อนหลังไม่ได้');
+        data.depositStatus = 'returned';
+      } else if (rawDepositStatus === 'returned') {
+        return fail('คืนเงินประกันผ่านฟอร์มไม่ได้ — ใช้ปุ่ม “คืนเงินประกัน” ในรายละเอียดการจองเพื่อบันทึกประวัติและกันคืนซ้ำ');
+      } else if (existing.depositStatus === 'held') {
+        if (rawDepositStatus !== 'held' || !(Number(data.depositAmount) > 0)) {
+          return fail('มีเงินประกันที่ถืออยู่ — ต้องคืนผ่านปุ่ม “คืนเงินประกัน” ในรายละเอียดก่อน จึงจะเปลี่ยนสถานะหรือลดเงินประกันได้');
+        }
+        data.depositStatus = 'held';
+      } else if (data.depositAmount <= 0) {
+        data.depositStatus = 'none';
+      } else {
+        data.depositStatus = rawDepositStatus === 'held' ? 'held' : 'none';
+      }
+    } else {
+      if (rawDepositStatus === 'returned' && Number(data.depositAmount) > 0) {
+        return fail('สร้างรายการพร้อมสถานะคืนเงินประกันไม่ได้ — บันทึกเป็นถือเงินประกันก่อน แล้วใช้ปุ่มคืนเงินประกันเพื่อเก็บประวัติ');
+      }
+      if (data.depositAmount <= 0) data.depositStatus = 'none';
+      else data.depositStatus = rawDepositStatus === 'held' ? 'held' : 'none';
+    }
+
+    // Price is never assumed for confirmed or later states (monthly with no rate must enter agreed price).
+    if (['confirmed', 'picked_up', 'returned', 'closed'].includes(status) && !(Number(data.rate) > 0)) {
+      return fail(rateRequiredMessage(data.type, vehicle));
+    }
+
+    const candidate = {
+      id: existing ? existing.id : '__new_manual__',
+      status,
+      vehicleId: data.vehicleId,
+      pickup: data.pickup,
+      pickupTime: data.pickupTime,
+      return: data.return,
+      returnTime: data.returnTime,
+      type: data.type,
+      rate: data.rate,
+      billingUnits: data.billingUnits,
+      deliveryFee: data.deliveryFee,
+      discount: data.discount,
+      bufferMinutes: existing ? existing.bufferMinutes : undefined,
+    };
+    const scheduleChanged = !existing || existing.pickup !== data.pickup || existing.return !== data.return || existing.pickupTime !== data.pickupTime || existing.returnTime !== data.returnTime || existing.vehicleId !== data.vehicleId;
+    const needsTimes = !existing || scheduleChanged || status !== existing.status || !['confirmed', 'picked_up', 'returned', 'closed'].includes(existing.status);
+    const checkPast = !existing || (scheduleChanged && !['picked_up', 'returned', 'closed', 'cancelled'].includes(existing.status));
+    const checkEndNotPast = ['pending', 'confirmed'].includes(status) && (!existing || scheduleChanged || existing.status !== status);
+    const timeErr = Store.validateBookingTimes(candidate, { requireTimes: needsTimes, checkPast, checkEndNotPast });
+    if (timeErr) return fail(timeErr);
+    if (status === 'picked_up' && (!existing || existing.status !== 'picked_up')) {
+      const endMs = Store.bookingEndMs(candidate);
+      if (Number.isFinite(endMs) && endMs <= Date.now()) return fail('เลยกำหนดเวลาคืนรถแล้ว — เลื่อนช่วงเวลาเช่าก่อนบันทึกรับรถ');
+    }
+    if (status === 'picked_up' && Store.unreturnedForVehicle(db, data.vehicleId, existing ? existing.id : '').length) {
+      return fail(`ส่งมอบซ้ำไม่ได้: รถ ${vehicle ? vehicle.name : ''} ยังไม่คืนจาก ${Store.unreturnedForVehicle(db, data.vehicleId, existing ? existing.id : '').map((o) => o.ref).join(', ')}`);
+    }
+    const needsConflictCheck = Store.BLOCKING.includes(status) && (!existing || scheduleChanged || status !== existing.status);
+    if (needsConflictCheck) {
+      const conflicts = Store.conflictsFor(db, candidate, existing ? existing.id : '');
+      if (conflicts.length) {
+        const free = Store.freeVehiclesFor(db, candidate, existing ? existing.id : '');
+        return fail(`บันทึกไม่ได้: วันที่เลือกทับกับคิวยืนยัน/กันคิว/ช่วงปิดซ่อม — ${conflicts.map((o) => conflictSummaryText(o)).join(', ')}${free.length ? ' · รถที่ว่างช่วงนี้: ' + free.map((v) => v.name).join(', ') : ' · ไม่มีรถว่างในช่วงนี้'}`);
+      }
+    }
+    const now = Store.nowIso();
+    const holdMs = Math.max(1, Number(db.settings.holdMinutes) || 30) * 60000;
+    if (existing) {
+      const beforeStatus = (Store.STATUS[existing.status] || {}).label || existing.status;
+      const existingPaid = Store.calcTotals(existing).paid;
+      if (data.paidAmount + 0.009 < existingPaid) {
+        return fail(`ลดยอดชำระเดิมไม่ได้ (ชำระแล้ว ${money(existingPaid)} บาท) — บันทึกยอดชำระผ่านช่องการเงิน`);
+      }
+      const newPayment = Store.round2(Math.max(0, data.paidAmount - existingPaid));
+      const total = Store.calcTotals(candidate).total;
+      if (newPayment > total - existingPaid + 0.009) return fail('ยอดชำระเกินยอดรวมค่าเช่า');
+      const balanceAfter = Store.round2(Math.max(0, total - existingPaid - newPayment));
+      if (status === 'closed') {
+        if (balanceAfter > 0) return fail(`ปิดงานไม่ได้: ยังมียอดค่าเช่าค้าง ${money(balanceAfter)} บาท — บันทึกรับชำระเพิ่มก่อนปิดงาน`);
+        if (data.depositStatus === 'held' && Number(data.depositAmount) > 0) return fail(`ปิดงานไม่ได้: ยังไม่ได้คืนเงินประกัน ${money(data.depositAmount)} บาท — กดคืนเงินประกันก่อนปิดงาน`);
+      }
+      const backup = JSON.parse(JSON.stringify(db));
+      const update = Object.assign({}, data, { updatedAt: now });
+      delete update.hasPreferredField;
+      delete update.paidAmount;
+      if (!data.hasPreferredField) update.preferredModel = existing.preferredModel || '';
+      // A new or changed-to hold gets a fresh expiry; leaving pending clears it.
+      if (status === 'pending') {
+        if (existing.status !== 'pending' || !Store.isHoldActive(existing, Date.now())) {
+          update.holdExpiresAt = new Date(Date.now() + holdMs).toISOString();
+        }
+      } else {
+        update.holdExpiresAt = '';
+      }
+      if (status === 'cancelled' && !update.cancelReason && !existing.cancelReason) update.cancelReason = 'ยกเลิกผ่านฟอร์มแก้ไขการจอง';
+      const docsChanged = scheduleChanged || Number(data.rate) !== Number(existing.rate) || Number(data.billingUnits) !== Number(existing.billingUnits) || Number(data.deliveryFee) !== Number(existing.deliveryFee) || Number(data.discount) !== Number(existing.discount);
+      Object.assign(existing, update);
+      existing.customer = Store.sanitizeCustomer(update.customer);
+      existing.payments = Array.isArray(existing.payments) ? existing.payments : [];
+      if (newPayment > 0) {
+        existing.payments.push({ id: 'pay-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5), at: now, amount: newPayment, method: data.paymentMethod || '', note: data.paymentNote || '', kind: 'rent' });
+        existing.paidAmount = Store.calcTotals(existing).paid;
+        existing.history = existing.history || [];
+        existing.history.push({ at: now, type: 'payment', label: `รับชำระเพิ่ม ${money(newPayment)} บาท (ระหว่างแก้ไขการจอง)` });
+      }
+      existing.updatedAt = now;
+      if (status === 'picked_up' && !existing.actualPickupAt) existing.actualPickupAt = now;
+      if (status === 'returned' && !existing.actualReturnAt) {
+        const late = Store.lateReturnInfo(Object.assign({}, existing, { status: 'picked_up' }), Date.now());
+        existing.actualReturnAt = now;
+        existing.lateReturnMinutes = late ? late.minutes : 0;
+      }
+      existing.history = existing.history || [];
+      existing.history.push({ at: now, type: 'edit', label: `แก้ไขการจอง (${beforeStatus} → ${Store.STATUS[status].label})` });
+      if (docsChanged && ((existing.docs && existing.docs.versions && existing.docs.versions.invoice && existing.docs.versions.invoice.length) || (existing.docs && existing.docs.versions && existing.docs.versions.contract && existing.docs.versions.contract.length))) {
+        existing.history.push({ at: now, type: 'document', label: 'แก้ไขหลังออกเอกสาร — ฉบับเดิมยังเก็บไว้ ต้องออกฉบับใหม่พร้อมเหตุผล' });
+      }
+      Store.logActivity(db, { at: now, type: 'edit', bookingId: existing.id, label: `แก้ไขการจอง ${existing.ref}` });
+      if (!Store.save(db)) {
+        state.db = backup;
+        renderAll();
+        return fail('บันทึกไม่สำเร็จ: พื้นที่จัดเก็บในเบราว์เซอร์เต็มหรือถูกปิด — ข้อมูลเดิมยังอยู่');
+      }
+      writeDraft(manualDraftKey(), null);
+      renderAll();
+      closeDialog(el.manualDialog);
+      state.editBookingId = '';
+      toast('บันทึกการแก้ไขแล้ว · ' + existing.ref);
+      if (state.reopenDetailAfterEdit) {
+        state.reopenDetailAfterEdit = false;
+        openBooking(existing.id);
+      }
+      return;
+    }
+    const total = Store.calcTotals(candidate).total;
+    if (data.paidAmount > total + 0.009) return fail('ยอดชำระเกินยอดรวมค่าเช่า');
+    const backup = JSON.parse(JSON.stringify(db));
+    const numbers = Store.nextNumbers(db);
+    const paidNow = Store.round2(Math.max(0, data.paidAmount));
+    const holdExpiresAt = status === 'pending' ? new Date(Date.now() + holdMs).toISOString() : '';
+    const payments = paidNow > 0 ? [{ id: 'pay-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5), at: now, amount: paidNow, method: data.paymentMethod || '', note: data.paymentNote || '', kind: 'rent' }] : [];
+    const booking = Object.assign({}, data, numbers, {
+      id: 'b-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+      preferredModel: data.preferredModel || (vehicle ? vehicle.name : ''),
+      paidAmount: paidNow,
+      payments,
+      holdExpiresAt,
+      depositRefunds: [],
+      demo: false,
+      createdAt: now,
+      updatedAt: now,
+      docs: { invoiceIssuedAt: '', contractIssuedAt: '', versions: { invoice: [], contract: [] } },
+      cancelReason: '',
+      message: '',
+      history: [{ at: now, type: 'created', label: `บันทึกการจองด้วยมือ (${Store.SOURCES[data.source] || data.source})${status === 'pending' ? ' · กันคิวชั่วคราว' : ''}` }].concat(paidNow > 0 ? [{ at: now, type: 'payment', label: `รับชำระครั้งแรก ${money(paidNow)} บาท (${Store.SOURCES[data.source] || data.source})` }] : []),
+    });
+    delete booking.hasPreferredField;
+    booking.customer = Store.sanitizeCustomer(booking.customer);
+    db.bookings.push(booking);
+    Store.logActivity(db, { at: now, type: 'created', bookingId: booking.id, label: `เพิ่มการจองด้วยมือ ${booking.ref} · ${booking.customer.name}` });
+    if (!Store.save(db)) {
+      state.db = backup;
+      renderAll();
+      return fail('บันทึกไม่สำเร็จ: พื้นที่จัดเก็บในเบราว์เซอร์เต็มหรือถูกปิด — ไม่ได้สร้างเลขจอง');
+    }
+    writeDraft(manualDraftKey(), null);
+    renderAll();
+    closeDialog(el.manualDialog);
+    state.editBookingId = '';
+    toast('เพิ่มการจองแล้ว · ' + booking.ref);
+  }
+
+  // ---------- VEHICLE FORM ----------
+  function openVehicleDialog(vehicleId) {
+    const editing = vehicleId ? getVehicle(vehicleId) : null;
+    if (editing && state.db.vehicles.length >= VEHICLE_LIMIT && false) return;
+    state.editVehicleId = editing ? editing.id : '';
+    const v = editing || { name: '', short: '', color: '', plate: '', dailyRate: 0, monthlyRate: 0, status: 'ready', sourceNote: '' };
+    el.vehicleTitle.textContent = editing ? `แก้ไขรถ · ${editing.name}` : 'เพิ่มรถในร้าน';
+    el.vehicleBody.innerHTML = `
+      ${editing && editing.demo ? '<div class="admin-alert admin-alert--info"><span>นี่คือรถตัวอย่างสำหรับเดโม — เมื่อกดบันทึก รถคันนี้จะเป็นข้อมูลจริงของร้าน (ไม่ถูกติดป้ายตัวอย่างอีก)</span></div>' : ''}
+      <form id="vehicle-form" class="admin-form" novalidate>
+        <div class="admin-form-grid">
+          <label class="admin-field admin-field--full"><span>ชื่อรุ่น / ชื่อรถ <b>*</b></span><input name="name" type="text" maxlength="80" value="${esc(v.name || '')}" placeholder="เช่น Toyota Yaris Ativ Premium"></label>
+          <label class="admin-field"><span>ชื่อย่อ (ใช้ในปฏิทิน)</span><input name="short" type="text" maxlength="24" value="${esc(v.short || '')}" placeholder="เช่น Yaris Ativ"></label>
+          <label class="admin-field"><span>สี</span><input name="color" type="text" maxlength="30" value="${esc(v.color || '')}" placeholder="เช่น สีขาว"></label>
+          <label class="admin-field"><span>ทะเบียนรถ</span><input name="plate" type="text" maxlength="24" value="${esc(v.plate || '')}" placeholder="เช่น 1กข 1234 กรุงเทพฯ"></label>
+          <label class="admin-field"><span>สถานะรถ</span>
+            <select name="status">${Object.keys(VEHICLE_STATUS_LABEL).map((k) => `<option value="${k}"${(v.status || 'ready') === k ? ' selected' : ''}>${VEHICLE_STATUS_LABEL[k]}</option>`).join('')}</select>
+          </label>
+          <label class="admin-field"><span>ค่าเช่ารายวัน (บาท)</span><input name="dailyRate" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(v.dailyRate) || 0}"></label>
+          <label class="admin-field"><span>ค่าเช่ารายเดือน (บาท · เว้น 0 = สอบถาม)</span><input name="monthlyRate" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(v.monthlyRate) || 0}"></label>
+          <label class="admin-field admin-field--full"><span>ที่มาของข้อมูล / โน้ต (ไม่บังคับ)</span><input name="sourceNote" type="text" maxlength="160" value="${esc(v.sourceNote || '')}" placeholder="เช่น ข้อมูลจากโพสต์ร้าน / ราคาที่ยืนยันแล้ว"></label>
+        </div>
+        <div class="admin-alert admin-alert--danger" id="vehicle-error" hidden></div>
+        <div class="admin-form-actions">
+          <button class="btn btn-outline-navy" type="button" data-close-dialog>ยกเลิก</button>
+          <button class="btn btn-gold" type="submit">${editing ? 'บันทึกการแก้ไข' : 'เพิ่มรถในร้าน'}</button>
+        </div>
+      </form>`;
+    openDialog(el.vehicleDialog);
+  }
+
+  function submitVehicleForm(form) {
+    const get = (n) => (form.elements[n] ? form.elements[n].value : '');
+    const err = $('#vehicle-error', form);
+    const fail = (msg) => { if (err) { err.textContent = msg; err.hidden = false; } };
+    const name = get('name').trim();
+    const dailyRate = Math.max(0, Number(get('dailyRate')) || 0);
+    const monthlyRate = Math.max(0, Number(get('monthlyRate')) || 0);
+    if (!name) return fail('กรุณากรอกชื่อรุ่นหรือชื่อรถ');
+    const editing = state.editVehicleId ? getVehicle(state.editVehicleId) : null;
+    if (!editing && state.db.vehicles.length >= VEHICLE_LIMIT) return fail(`รองรับสูงสุด ${VEHICLE_LIMIT} คัน — ลบรถที่ไม่ใช้ก่อนเพิ่มคันใหม่`);
+    const data = {
+      name,
+      short: get('short').trim() || name.split(/\s+/).slice(-2).join(' '),
+      color: get('color').trim(),
+      plate: get('plate').trim(),
+      status: get('status') || 'ready',
+      dailyRate,
+      monthlyRate,
+      sourceNote: get('sourceNote').trim(),
+    };
+    if (editing) {
+      Object.assign(editing, data, { demo: false });
+      Store.logActivity(state.db, { type: 'vehicle', label: `แก้ไขรถในร้าน: ${editing.name}` });
+      closeDialog(el.vehicleDialog);
+      state.editVehicleId = '';
+      saveDb('บันทึกข้อมูลรถแล้ว');
+    } else {
+      const v = Object.assign({ id: 'v-' + Date.now().toString(36), demo: false }, data);
+      state.db.vehicles.push(v);
+      Store.logActivity(state.db, { type: 'vehicle', label: `เพิ่มรถในร้าน: ${v.name}` });
+      closeDialog(el.vehicleDialog);
+      saveDb('เพิ่มรถในร้านแล้ว');
+    }
+  }
+
+  async function deleteVehicle(vehicleId) {
+    const v = getVehicle(vehicleId);
+    if (!v) return;
+    if (state.db.vehicles.length <= 1) { toast('ต้องมีรถในร้านอย่างน้อย 1 คัน'); return; }
+    const linked = (state.db.bookings || []).some((b) => b.vehicleId === vehicleId);
+    if (linked) { toast('ลบไม่ได้: มีประวัติการจองผูกกับรถคันนี้ — ใช้สถานะ “ปิดรับชั่วคราว” แทน'); return; }
+    const ok = await askConfirm({ title: `ลบ ${v.name}?`, message: 'รถคันนี้จะถูกลบออกจากรายการรถในร้าน (ไม่มีประวัติการจองผูกอยู่)', okLabel: 'ลบรถคันนี้', danger: true });
+    if (!ok) return;
+    state.db.vehicles = state.db.vehicles.filter((x) => x.id !== vehicleId);
+    Store.logActivity(state.db, { type: 'vehicle', label: `ลบรถในร้าน: ${v.name}` });
+    saveDb('ลบรถแล้ว');
+  }
+
+  // ---------- REPORTS ----------
+  function renderReports() {
+    const node = $('#reports-view');
+    if (!node) return;
+    const monthInput = $('#report-month');
+    const ym = state.reportMonth;
+    if (monthInput) {
+      const months = new Set([Store.todayIso().slice(0, 7), ym]);
+      (state.db.bookings || []).forEach((b) => {
+        const m = String(b.pickup || '').slice(0, 7);
+        if (/^\d{4}-\d{2}$/.test(m)) months.add(m);
+      });
+      monthInput.innerHTML = Array.from(months).sort().reverse().map((m) => `<option value="${esc(m)}">${esc(thaiMonth(m))}</option>`).join('');
+      monthInput.value = ym;
+    }
+    const { first, days, nextFirst } = monthDays(ym);
+    const db = state.db;
+    const bookings = db.bookings || [];
+    const inMonth = bookings.filter((b) => b.status !== 'cancelled' && Store.isIso(b.pickup) && b.pickup >= first && b.pickup < nextFirst);
+    const allActive = bookings.filter((b) => b.status !== 'cancelled');
+    let totalBilled = 0, totalPaid = 0, totalOutstanding = 0;
+    inMonth.forEach((b) => { const t = Store.calcTotals(b); totalBilled += t.total; totalPaid += t.paid; totalOutstanding += t.balance; });
+    const heldDeposit = allActive.filter((b) => b.depositStatus === 'held').reduce((sum, b) => sum + Store.calcTotals(b).deposit, 0);
+    const returnedDeposit = allActive.filter((b) => b.depositStatus === 'returned').reduce((sum, b) => sum + Store.calcTotals(b).depositReturned, 0);
+    const closedCount = bookings.filter((b) => b.status === 'closed').length;
+    const readyVehicles = (db.vehicles || []).filter((v) => v.status === 'ready');
+    let occupiedTotal = 0;
+    const perVehicle = (db.vehicles || []).map((v) => {
+      const list = inMonth.filter((b) => b.vehicleId === v.id);
+      const dateSet = new Set();
+      allActive.forEach((b) => {
+        if (b.vehicleId !== v.id || !['confirmed', 'picked_up', 'returned', 'closed', 'pending'].includes(b.status)) return;
+        if (!Store.isIso(b.pickup)) return;
+        const start = b.pickup > first ? b.pickup : first;
+        const end = Store.normEnd(b) < nextFirst ? Store.normEnd(b) : nextFirst;
+        if (start >= end) return;
+        let cur = start;
+        while (cur < end) { dateSet.add(cur); cur = Store.addDays(cur, 1); }
+      });
+      const occupied = dateSet.size;
+      const paid = list.reduce((s, b) => s + Store.calcTotals(b).paid, 0);
+      if (v.status === 'ready') occupiedTotal += occupied;
+      return { v, count: list.length, occupied, rate: Math.round(occupied / days * 100), paid };
+    });
+    const avgOccupancy = readyVehicles.length ? Math.round(occupiedTotal / (readyVehicles.length * days) * 100) : 0;
+    const statusCounts = {};
+    Object.keys(Store.STATUS).forEach((k) => { statusCounts[k] = 0; });
+    bookings.forEach((b) => { if ((b.pickup || '').slice(0, 7) === ym) statusCounts[b.status] = (statusCounts[b.status] || 0) + 1; });
+    const sourceCounts = {};
+    inMonth.forEach((b) => { sourceCounts[b.source] = (sourceCounts[b.source] || 0) + 1; });
+    const maxStatus = Math.max(1, ...Object.values(statusCounts));
+    const maxSource = Math.max(1, ...Object.values(sourceCounts));
+
+    const bars = (label, value, max, tone) => `<div class="rep-bar-row"><span class="rep-bar-label">${esc(label)}</span><div class="rep-bar"><i class="rep-bar-fill rep-bar-fill--${tone}" style="width:${Math.round(value / max * 100)}%"></i></div><b>${value}</b></div>`;
+
+    node.innerHTML = `
+      <div class="admin-kpis admin-kpis--reports">
+        <div class="admin-kpi admin-kpi--today"><span class="admin-kpi-label">การจองในเดือน ${esc(thaiMonth(ym))}</span><strong>${inMonth.length}</strong><span class="admin-kpi-sub">ไม่รวมรายการยกเลิก</span></div>
+        <div class="admin-kpi admin-kpi--confirmed"><span class="admin-kpi-label">รับชำระแล้ว (รอบเดือนนี้)</span><strong>${money(totalPaid)}</strong><span class="admin-kpi-sub">บาท · จากยอดรวม ${money(totalBilled)} บาท</span></div>
+        <div class="admin-kpi admin-kpi--pending"><span class="admin-kpi-label">ยอดค้างรับ</span><strong>${money(totalOutstanding)}</strong><span class="admin-kpi-sub">บาท</span></div>
+        <div class="admin-kpi admin-kpi--new"><span class="admin-kpi-label">เงินประกันที่ถืออยู่</span><strong>${money(heldDeposit)}</strong><span class="admin-kpi-sub">บาท (ทุกเดือน)</span></div>
+        <div class="admin-kpi admin-kpi--picked"><span class="admin-kpi-label">อัตราการใช้รถเฉลี่ย</span><strong>${avgOccupancy}%</strong><span class="admin-kpi-sub">${readyVehicles.length} คันพร้อมเช่า × ${days} วัน</span></div>
+      </div>
+      <p class="admin-report-reconcile" data-report-reconcile>ชำระแล้วจากงวดย่อยทั้งหมด (ไม่นับซ้ำ) ${money(totalPaid)} บาท · เงินประกันที่ถืออยู่ ${money(heldDeposit)} บาท · คืนเงินประกันแล้ว (ไม่นับซ้ำ) ${money(returnedDeposit)} บาท · ปิดงานแล้ว ${closedCount} รายการ</p>
+      <div class="admin-reports-grid">
+        <section class="admin-card"><div class="admin-card-head"><h2>การใช้รถรายคัน</h2><span class="admin-muted">นับวันที่มีคิวกันไว้ (รวมกันคิว/ยืนยัน/กำลังเช่า/ประวัติในเดือน)</span></div>
+          <div class="rep-vehicle-list">${perVehicle.map((row) => `
+            <div class="rep-vehicle">
+              <div class="rep-vehicle-head"><strong>${esc(row.v.name)} ${row.v.demo ? '<span class="admin-chip admin-chip--demo">ตัวอย่าง</span>' : ''}</strong><span>${row.count} จอง · ${row.paid ? money(row.paid) + ' บาท' : '0 บาท'}</span></div>
+              <div class="rep-bar"><i class="rep-bar-fill rep-bar-fill--confirmed" style="width:${Math.min(100, row.rate)}%"></i></div>
+              <div class="rep-vehicle-foot"><span>${row.occupied}/${days} วัน · ใช้รถ ${row.rate}%</span><span>${row.v.status !== 'ready' ? esc(VEHICLE_STATUS_LABEL[row.v.status] || row.v.status) : 'พร้อมให้เช่า'}</span></div>
+            </div>`).join('') || '<p class="admin-empty admin-empty--sm">ยังไม่มีรถในร้าน</p>'}
+          </div>
+        </section>
+        <section class="admin-card"><div class="admin-card-head"><h2>สถานะการจอง (ตามวันรับรถในเดือนนี้)</h2></div>
+          ${Object.keys(Store.STATUS).map((k) => bars(Store.STATUS[k].label, statusCounts[k] || 0, maxStatus, Store.STATUS[k].tone)).join('')}
+          <p class="admin-muted admin-muted--block">รวมทุกช่องทาง ${Object.values(statusCounts).reduce((a, b) => a + b, 0)} รายการในเดือนนี้</p>
+        </section>
+        <section class="admin-card"><div class="admin-card-head"><h2>ช่องทางที่ลูกค้าจอง (ไม่รวมยกเลิก)</h2></div>
+          ${Object.keys(sourceCounts).length ? Object.keys(Store.SOURCES).filter((k) => sourceCounts[k]).map((k) => bars(Store.SOURCES[k], sourceCounts[k], maxSource, 'new')).join('') : '<p class="admin-empty admin-empty--sm">ยังไม่มีการจองในเดือนนี้</p>'}
+          <p class="admin-muted admin-muted--block">ตัวเลขทั้งหมดคำนวณสดจากข้อมูลในเบราว์เซอร์นี้ · ดาวน์โหลด CSV ตามตัวกรองปัจจุบันได้ที่ปุ่มด้านบน (ข้อมูลสมมติเท่านั้น)</p>
+        </section>
+      </div>`;
+  }
+
+  function csvCell(value, isHeader) {
+    let text = String(value == null ? '' : value).replace(/\r?\n/g, ' ').replace(/\r/g, ' ');
+    if (!isHeader && /^[=+\-@\t]/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
+  function exportCsv() {
+    const list = filteredBookings();
+    const headers = ['เลขอ้างอิง', 'วันที่สร้าง', 'สถานะ', 'ช่องทาง', 'ชื่อลูกค้า', 'เบอร์โทร', 'LINE ID', 'รถ', 'วันรับรถ', 'เวลารับ', 'วันคืนรถ', 'เวลาคืน', 'ประเภท', 'จำนวนหน่วย', 'อัตราต่อหน่วย', 'ค่ารับส่ง', 'ส่วนลด', 'ยอดรวมค่าเช่า', 'ชำระแล้ว', 'คงเหลือ', 'เงินประกัน', 'สถานะเงินประกัน', 'วิธีชำระ', 'ใบแจ้งหนี้', 'สัญญาเช่า', 'หมายเหตุภายใน'];
+    const rows = list.map((b) => {
+      const t = Store.calcTotals(b);
+      return [b.ref, thaiDateTime(b.createdAt), (Store.STATUS[b.status] || {}).label || b.status, Store.SOURCES[b.source] || b.source, b.customer.name, b.customer.phone, b.customer.lineId, vehicleLabel(b.vehicleId) || b.preferredModel, b.pickup, b.pickupTime, b.return, b.returnTime, TYPE_LABEL[b.type] || b.type, t.units, Store.formatAmount(t.rate), Store.formatAmount(t.delivery), Store.formatAmount(t.discount), Store.formatAmount(t.total), Store.formatAmount(t.paid), Store.formatAmount(t.balance), Store.formatAmount(t.deposit), DEPOSIT_LABEL[b.depositStatus] || '', METHOD_LABEL[b.paymentMethod] || '', b.invoiceNo, b.contractNo, b.adminNote].map((v) => csvCell(v, false)).join(',');
+    });
+    const csv = '\uFEFF' + headers.map((h) => csvCell(h, true)).join(',') + '\r\n' + rows.join('\r\n');
+    try {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `safeway-bookings-${Store.todayIso()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast('ส่งออก CSV ตามตัวกรองแล้ว (' + rows.length + ' รายการ)');
+    } catch (error) {
+      toast('ส่งออก CSV ไม่สำเร็จในเบราว์เซอร์นี้');
+    }
+  }
+
+  // ---------- SETTINGS ----------
+  function renderSettings() {
+    const node = $('#settings-view');
+    if (!node) return;
+    const s = state.db.settings || Store.defaultSettings();
+    const db = state.db;
+    const demoCount = (db.bookings || []).filter((b) => b.demo).length;
+    let sizeKb = 0;
+    try { sizeKb = Math.round(new Blob([JSON.stringify(db)]).size / 1024); } catch (error) { sizeKb = 0; }
+    node.innerHTML = `
+      <form id="settings-form" class="admin-form admin-card" novalidate>
+        <div class="admin-card-head"><h2>ข้อมูลร้านและเอกสาร</h2><span class="admin-muted">ใช้ในหัวบิล/สัญญาและการติดต่อ</span></div>
+        <div class="admin-form-grid">
+          <label class="admin-field"><span>ชื่อร้าน</span><input name="shopName" type="text" maxlength="80" value="${esc(s.shopName || '')}"></label>
+          <label class="admin-field"><span>ชื่อผู้ดูแลที่แสดงในระบบ</span><input name="adminName" type="text" maxlength="60" value="${esc(s.adminName || '')}"></label>
+          <label class="admin-field"><span>เบอร์โทรร้าน</span><input name="phone" type="text" maxlength="40" value="${esc(s.phone || '')}"></label>
+          <label class="admin-field"><span>LINE ID ร้าน</span><input name="lineId" type="text" maxlength="60" value="${esc(s.lineId || '')}"></label>
+          <label class="admin-field admin-field--full"><span>ลิงก์ Facebook</span><input name="facebook" type="url" maxlength="160" value="${esc(s.facebook || '')}"></label>
+          <label class="admin-field admin-field--full"><span>ที่อยู่ร้าน (สำหรับเอกสาร)</span><textarea name="address" rows="2" maxlength="200" placeholder="เว้นว่างได้ เอกสารจะไม่แสดงที่อยู่">${esc(s.address || '')}</textarea></label>
+          <label class="admin-field admin-field--full"><span>ข้อความช่องทางชำระเงิน (แสดงในบิล)</span><textarea name="paymentNote" rows="2" maxlength="240" placeholder="เช่น ชื่อบัญชี / เลขบัญชี / พร้อมเพย์ (กรอกเองก่อนใช้จริง)">${esc(s.paymentNote || '')}</textarea></label>
+          <label class="admin-field"><span>เงินประกันเริ่มต้น (บาท)</span><input name="defaultDeposit" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(s.defaultDeposit) || 0}"></label>
+          <label class="admin-field"><span>เวลาเตรียมรถ / บัฟเฟอร์กันคิว (นาที)</span><input name="bufferMinutes" type="number" min="0" step="5" inputmode="numeric" value="${Number(s.bufferMinutes) || 0}"></label>
+          <label class="admin-field admin-field--full"><span>ข้อความท้ายบิล / ใบเสร็จ</span><textarea name="invoiceNote" rows="2" maxlength="300">${esc(s.invoiceNote || '')}</textarea></label>
+          <label class="admin-field admin-field--full"><span>ข้อตกลงและเงื่อนไขในสัญญาเช่า (บรรทัดละข้อ — ปรับได้ตามเงื่อนไขจริงของร้าน)</span><textarea name="contractTerms" rows="8" maxlength="3000">${esc(s.contractTerms || '')}</textarea></label>
+        </div>
+        <div class="admin-alert admin-alert--danger" id="settings-error" role="alert" hidden></div>
+        <div class="admin-form-actions"><button class="btn btn-gold" type="submit">บันทึกการตั้งค่า</button></div>
+      </form>
+
+      <div class="admin-reports-grid admin-settings-grid">
+        <section class="admin-card admin-future-card">
+          <div class="admin-card-head"><h2>LINE Login สำหรับผู้ดูแล (ขั้นถัดไป)</h2><span class="admin-chip admin-chip--demo">ยังไม่เชื่อมต่อ</span></div>
+          <p>อนาคตระบบจะให้เฉพาะ LINE ID ของผู้ดูแลร้าน (หรือ LINE OA ที่ผูกสิทธิ์) เข้าหลังบ้านได้โดยตรง ตอนนี้ยังเป็นปุ่มสลับ <strong>Admin / User</strong> ด้านบนเพื่อพรีวิวทุกหน้าจอ</p>
+          <button class="btn btn-outline-navy btn-sm" type="button" disabled>เชื่อมต่อ LINE Login (ยังไม่เปิดใช้ในตัวอย่าง)</button>
+        </section>
+
+        <section class="admin-card">
+          <div class="admin-card-head"><h2>ข้อมูลระบบ</h2><span class="admin-muted">${(db.bookings || []).length} การจอง · ${(db.vehicles || []).length} คัน · ${demoCount} ตัวอย่าง · ~${sizeKb} KB</span></div>
+          <p class="admin-muted admin-muted--block">ข้อมูลพรีวิวทั้งหมดเก็บใน <strong>localStorage ของเบราว์เซอร์เครื่องนี้</strong> เท่านั้น — ยังไม่ซิงก์ข้ามอุปกรณ์หรือขึ้นเซิร์ฟเวอร์จริง ควรสำรองข้อมูลก่อนล้างเบราว์เซอร์ · โหมดทดลองใช้ข้อมูลสมมติเท่านั้น</p>
+          <div class="admin-data-actions">
+            <button type="button" class="btn btn-outline-navy btn-sm" id="btn-export-json">ดาวน์โหลดข้อมูลสำรอง JSON</button>
+            <label class="btn btn-outline-navy btn-sm admin-file-btn">นำเข้าข้อมูลจากไฟล์<input id="import-json" type="file" accept="application/json,.json"></label>
+            <button type="button" class="btn btn-outline-navy btn-sm" id="btn-clear-demo">ล้างข้อมูลตัวอย่าง</button>
+            <button type="button" class="btn btn-outline-navy btn-sm" id="btn-reset-demo">โหลดข้อมูลตัวอย่างเริ่มต้น</button>
+            <button type="button" class="btn btn-outline-navy btn-sm admin-btn-danger-ghost" id="btn-clear-all">ล้างข้อมูลทั้งหมด</button>
+          </div>
+          <p class="admin-muted admin-muted--block">อัปเดตล่าสุด: ${esc(thaiDateTime(db.updatedAt))}</p>
+        </section>
+      </div>
+
+      <section class="admin-card">
+        <div class="admin-card-head"><h2>ประวัติการทำงานล่าสุด</h2><span class="admin-muted">บันทึกการกระทำในหลังบ้านเครื่องนี้</span></div>
+        <ol class="admin-history admin-history--wide">
+          ${(db.activity || []).slice(0, 18).map((a) => `<li><time>${esc(thaiDateTime(a.at))}</time><span>${esc(a.label)}</span></li>`).join('') || '<li><span>ยังไม่มีความเคลื่อนไหว</span></li>'}
+        </ol>
+      </section>`;
+    const form = $('#settings-form', node);
+    const savedDraft = readDraft(DRAFT.settings);
+    if (form && savedDraft) applyFormValues(form, savedDraft);
+  }
+
+  function submitSettingsForm(form) {
+    const get = (n) => (form.elements[n] ? form.elements[n].value : '');
+    const err = $('#settings-error', form);
+    const fail = (message) => {
+      if (err) { err.textContent = message; err.hidden = false; }
+      toast(message);
+    };
+    const buffer = Number(get('bufferMinutes'));
+    if (!Number.isFinite(buffer) || buffer < 0) return fail('เวลาเตรียมรถ/บัฟเฟอร์ต้องเป็น 0 นาทีขึ้นไป');
+    const backup = JSON.parse(JSON.stringify(state.db));
+    const s = state.db.settings;
+    s.shopName = get('shopName').trim() || 'Safeway Car Rentals';
+    s.adminName = get('adminName').trim() || 'ผู้ดูแลร้าน';
+    s.phone = get('phone').trim();
+    s.lineId = get('lineId').trim();
+    s.facebook = get('facebook').trim();
+    s.address = get('address').trim();
+    s.paymentNote = get('paymentNote').trim();
+    s.defaultDeposit = Math.max(0, Number(get('defaultDeposit')) || 0);
+    s.bufferMinutes = Math.max(0, Math.round(buffer));
+    s.prepMinutes = s.bufferMinutes;
+    s.holdMinutes = Math.max(1, Math.round(Number(s.holdMinutes) || 30));
+    s.invoiceNote = get('invoiceNote').trim();
+    s.contractTerms = get('contractTerms').trim();
+    Store.logActivity(state.db, { type: 'settings', label: 'บันทึกการตั้งค่าร้านและเอกสาร (รวมบัฟเฟอร์/อายุกันคิว)' });
+    if (!Store.save(state.db)) {
+      state.db = backup;
+      return fail('บันทึกการตั้งค่าไม่สำเร็จ: พื้นที่จัดเก็บในเบราว์เซอร์เต็มหรือถูกปิด — ค่าที่พิมพ์ยังอยู่ในฟอร์ม');
+    }
+    writeDraft(DRAFT.settings, null);
+    renderAll();
+    toast('บันทึกการตั้งค่าแล้ว');
+  }
+
+  function exportJson() {
+    try {
+      const blob = new Blob([JSON.stringify(state.db, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `safeway-admin-backup-${Store.todayIso()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast('ดาวน์โหลดข้อมูลสำรองแล้ว');
+    } catch (error) { toast('ดาวน์โหลดไม่สำเร็จในเบราว์เซอร์นี้'); }
+  }
+
+  function importJsonFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const raw = JSON.parse(String(reader.result || ''));
+        if (!raw || !Array.isArray(raw.bookings) || !Array.isArray(raw.vehicles)) throw new Error('bad shape');
+        const ok = await askConfirm({ title: 'นำเข้าข้อมูลสำรอง?', message: `จะเขียนทับข้อมูลปัจจุบันด้วยไฟล์นี้ (${raw.bookings.length} การจอง · ${raw.vehicles.length} คัน) — ระบบจะล้างข้อมูลอัตลักษณ์และเอกสารสิทธิ์ส่วนบุคคลออกก่อนบันทึก`, okLabel: 'นำเข้าข้อมูล', danger: true });
+        if (!ok) return;
+        const clean = Store.normalizeDb(raw);
+        if (!clean) throw new Error('bad shape');
+        clean.settings = Object.assign(Store.defaultSettings(), clean.settings || {});
+        const previous = state.db;
+        state.db = clean;
+        Store.logActivity(state.db, { type: 'import', label: `นำเข้าข้อมูลสำรองจากไฟล์ ${file.name} (ล้างข้อมูลอ่อนไหวแล้ว)` });
+        if (!saveDb('นำเข้าข้อมูลสำรองแล้ว')) { state.db = previous; throw new Error('save failed'); }
+      } catch (error) {
+        toast('ไฟล์ไม่ถูกต้องหรือบันทึกไม่สำเร็จ: ต้องเป็นไฟล์สำรอง JSON ของ Safeway Admin');
+      }
+    };
+    reader.onerror = () => toast('อ่านไฟล์ไม่สำเร็จ');
+    reader.readAsText(file);
+  }
+
+  // ---------- EVENTS ----------
+  // static clicks
+  document.addEventListener('click', (event) => {
+    const tabLink = event.target.closest('[data-admin-tab]');
+    if (tabLink) {
+      event.preventDefault();
+      activateTab(tabLink.dataset.adminTab);
+      return;
+    }
+    const tabTextLink = event.target.closest('[data-admin-tab-link]');
+    if (tabTextLink) {
+      event.preventDefault();
+      activateTab(tabTextLink.dataset.adminTabLink, { preset: tabTextLink.dataset.filterPreset || '' });
+      return;
+    }
+    const closeBtn = event.target.closest('[data-close-dialog]');
+    if (closeBtn) {
+      const dialog = closeBtn.closest('dialog');
+      closeDialog(dialog);
+      return;
+    }
+    const action = event.target.closest('[data-action]');
+    if (action) {
+      const name = action.dataset.action;
+      if (name === 'open-manual') openManualDialog({});
+      else if (name === 'open-vehicle') openVehicleDialog('');
+      else if (name === 'clear-booking-filters') { state.filters = { q: '', status: 'all', source: 'all', sort: 'newest' }; syncFilterInputs(); renderBookings(); }
+      return;
+    }
+    const kpi = event.target.closest('[data-kpi-tab]');
+    if (kpi) {
+      activateTab(kpi.dataset.kpiTab, { preset: kpi.dataset.kpiPreset || '' });
+      return;
+    }
+    const bookingTrigger = event.target.closest('[data-open-booking]');
+    if (bookingTrigger) {
+      event.preventDefault();
+      openBooking(bookingTrigger.dataset.openBooking);
+      return;
+    }
+    const docTrigger = event.target.closest('[data-open-doc]');
+    if (docTrigger) {
+      event.preventDefault();
+      openDoc(docTrigger.dataset.docBooking, docTrigger.dataset.openDoc);
+      return;
+    }
+    const editBookingTrigger = event.target.closest('[data-edit-booking]');
+    if (editBookingTrigger) {
+      event.preventDefault();
+      const id = editBookingTrigger.dataset.editBooking;
+      closeDialog(el.bookingDialog);
+      openManualDialog({ bookingId: id, reopenDetail: true });
+      return;
+    }
+    const statusTrigger = event.target.closest('[data-status-action]');
+    if (statusTrigger) {
+      event.preventDefault();
+      setBookingStatus(state.openBookingId, statusTrigger.dataset.statusAction);
+      return;
+    }
+    const depositToggle = event.target.closest('[data-deposit-toggle]');
+    if (depositToggle) {
+      const b = bookingById(state.openBookingId);
+      if (!b) return;
+      const showErr = (msg) => { showBookingActionMsg(msg, 'danger'); toast(msg); };
+      if (b.depositStatus === 'returned') return showErr('คืนเงินประกันแล้ว — ไม่บันทึกซ้ำ');
+      if (!['returned', 'closed', 'cancelled'].includes(b.status)) return showErr('ยังคืนเงินประกันไม่ได้: ต้องบันทึกคืนรถก่อน');
+      if (b.status !== 'cancelled' && Store.calcTotals(b).balance > 0) return showErr(`ยังคืนเงินประกันไม่ได้: ยังมียอดค่าเช่าค้าง ${money(Store.calcTotals(b).balance)} บาท`);
+      if (!(Number(b.depositAmount) > 0)) return showErr('รายการนี้ไม่มีเงินประกันให้คืน');
+      const now = Store.nowIso();
+      const backup = JSON.parse(JSON.stringify(state.db));
+      b.depositStatus = 'returned';
+      b.depositRefunds = Array.isArray(b.depositRefunds) ? b.depositRefunds : [];
+      b.depositRefunds.push({ id: 'refund-' + Date.now().toString(36), at: now, amount: Number(b.depositAmount) || 0, note: 'คืนเงินประกันให้ลูกค้าแล้ว' });
+      b.depositReturnedAt = now;
+      b.updatedAt = now;
+      b.history = b.history || [];
+      b.history.push({ at: now, type: 'deposit', label: `คืนเงินประกันให้ลูกค้าแล้ว ${money(b.depositAmount)} บาท` });
+      Store.logActivity(state.db, { at: now, type: 'deposit', bookingId: b.id, label: `${b.ref}: คืนเงินประกัน ${money(b.depositAmount)} บาท` });
+      if (!Store.save(state.db)) {
+        state.db = backup;
+        renderAll();
+        renderBookingDetail(b.id);
+        const node = $('.booking-action-msg', el.bookingBody);
+        if (node) { node.className = 'booking-action-msg is-error'; node.textContent = 'บันทึกคืนเงินประกันไม่สำเร็จ: พื้นที่จัดเก็บเต็มหรือถูกปิด'; node.hidden = false; }
+        toast('บันทึกคืนเงินประกันไม่สำเร็จ');
+        return;
+      }
+      renderAll();
+      renderBookingDetail(b.id);
+      toast('บันทึกคืนเงินประกันแล้ว (บันทึกครั้งเดียว ไม่นับซ้ำ)');
+      return;
+    }
+    const editVehicleBtn = event.target.closest('[data-edit-vehicle]');
+    if (editVehicleBtn) { openVehicleDialog(editVehicleBtn.dataset.editVehicle); return; }
+    const deleteVehicleBtn = event.target.closest('[data-delete-vehicle]');
+    if (deleteVehicleBtn) { deleteVehicle(deleteVehicleBtn.dataset.deleteVehicle); return; }
+    const toggleClosure = event.target.closest('[data-toggle-closure]');
+    if (toggleClosure) {
+      const vid = toggleClosure.dataset.toggleClosure;
+      state.closureVehicleId = state.closureVehicleId === vid ? '' : vid;
+      renderFleet();
+      if (state.closureVehicleId) {
+        const form = el.app.querySelector(`[data-closure-form="${CSS.escape(vid)}"]`);
+        const first = form && form.querySelector('input[name="from"]');
+        if (first) { try { first.focus(); } catch (error) {} }
+      }
+      return;
+    }
+    const removeClosure = event.target.closest('[data-remove-closure]');
+    if (removeClosure) {
+      const vid = removeClosure.dataset.closureVehicle;
+      const cid = removeClosure.dataset.removeClosure;
+      const backup = JSON.parse(JSON.stringify(state.db));
+      if (!Store.removeMaintenance(state.db, vid, cid)) return;
+      Store.logActivity(state.db, { type: 'vehicle', label: `ลบช่วงปิดซ่อมรถ ${vehicleLabel(vid) || vid}` });
+      if (!Store.save(state.db)) {
+        state.db = backup;
+        renderAll();
+        toast('ลบช่วงปิดซ่อมไม่สำเร็จ');
+        return;
+      }
+      renderAll();
+      toast('ลบช่วงปิดซ่อมแล้ว');
+      return;
+    }
+    const weekDay = event.target.closest('[data-week-day]');
+    if (weekDay) {
+      state.calMonth = weekDay.dataset.weekDay.slice(0, 7);
+      activateTab('calendar');
+      return;
+    }
+    const calCell = event.target.closest('[data-cal-day]');
+    if (calCell) {
+      const dayIso = calCell.dataset.calDay;
+      if (dayIso < Store.todayIso()) {
+        toast('จองไม่ได้: วันที่ผ่านมาแล้ว (ห้ามจองย้อนหลัง)');
+        return;
+      }
+      const calVeh = getVehicle(calCell.dataset.calVehicle);
+      const dayStart = Store.toBangkokMs(dayIso, '00:00');
+      const dayEnd = dayStart + 86400000;
+      const closedAllDay = calVeh && Store.vehicleClosures(calVeh).some((c) => c.range.start <= dayStart && c.range.end >= dayEnd);
+      if (calVeh && calVeh.status !== 'ready') {
+        toast(`จองไม่ได้: ${calVeh.name} อยู่ในสถานะ ${VEHICLE_STATUS_LABEL[calVeh.status] || calVeh.status}`);
+        return;
+      }
+      if (closedAllDay) {
+        toast(`จองไม่ได้: ${calVeh.name} ปิดซ่อม/พักรถในวันนี้ — เลือกวันอื่นหรือรถคันอื่น`);
+        return;
+      }
+      openManualDialog({ prefill: { pickup: dayIso, vehicleId: calCell.dataset.calVehicle } });
+      return;
+    }
+    const calBtn = event.target.closest('[data-cal]');
+    if (calBtn) {
+      const step = calBtn.dataset.cal;
+      if (step === 'today') state.calMonth = Store.todayIso().slice(0, 7);
+      else {
+        const [y, m] = state.calMonth.split('-').map(Number);
+        const d = new Date(Date.UTC(y, m - 1 + (step === 'next' ? 1 : -1), 1));
+        state.calMonth = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      }
+      renderCalendar();
+      return;
+    }
+    const docSwitch = event.target.closest('[data-doc-type]');
+    if (docSwitch) {
+      const nextType = docSwitch.dataset.docType === 'contract' ? 'contract' : 'invoice';
+      const b = bookingById(state.doc.bookingId);
+      state.doc.type = nextType;
+      const versions = b ? docVersions(b, nextType) : [];
+      state.doc.versionId = versions.length ? versions[versions.length - 1].id : '';
+      renderDocDialog();
+      return;
+    }
+    const docVersionBtn = event.target.closest('[data-doc-version]');
+    if (docVersionBtn) {
+      state.doc.versionId = docVersionBtn.dataset.docVersion || '';
+      renderDocDialog();
+      return;
+    }
+    const issueNewBtn = event.target.closest('[data-issue-new-doc]');
+    if (issueNewBtn && !issueNewBtn.closest('#doc-reissue-form')) {
+      const b = bookingById(state.doc.bookingId);
+      if (!b) return;
+      const version = issueDocVersion(b.id, state.doc.type, '');
+      if (version) { state.doc.versionId = version.id; renderDocDialog(); toast('ออกเอกสารฉบับที่ ' + version.version + ' แล้ว'); }
+      return;
+    }
+    if (event.target.closest('#doc-print')) { printDoc(); return; }
+    if (event.target.closest('#doc-download')) { downloadDoc(); return; }
+    if (event.target.closest('#export-csv')) { exportCsv(); return; }
+    if (event.target.closest('#btn-export-json')) { exportJson(); return; }
+    if (event.target.closest('#btn-clear-demo')) {
+      askConfirm({ title: 'ล้างข้อมูลตัวอย่าง?', message: 'รายการจองและรถที่ติดป้าย “ตัวอย่าง” จะถูกลบออก ส่วนข้อมูลที่เพิ่มเองยังอยู่', okLabel: 'ล้างข้อมูลตัวอย่าง', danger: true }).then((ok) => {
+        if (!ok) return;
+        Store.clearDemo(state.db);
+        state.db = Store.load();
+        renderAll();
+        toast('ล้างข้อมูลตัวอย่างแล้ว');
+      });
+      return;
+    }
+    if (event.target.closest('#btn-reset-demo')) {
+      askConfirm({ title: 'โหลดข้อมูลตัวอย่างเริ่มต้น?', message: 'ข้อมูลปัจจุบันทั้งหมดในเบราว์เซอร์นี้จะถูกแทนที่ด้วยชุดตัวอย่างเริ่มต้น', okLabel: 'โหลดตัวอย่างใหม่', danger: true }).then((ok) => {
+        if (!ok) return;
+        state.db = Store.resetDemo();
+        renderAll();
+        toast('โหลดข้อมูลตัวอย่างเริ่มต้นแล้ว');
+      });
+      return;
+    }
+    if (event.target.closest('#btn-clear-all')) {
+      askConfirm({ title: 'ล้างข้อมูลทั้งหมด?', message: 'การจอง ประวัติ และรถที่เพิ่มเองทั้งหมดจะถูกลบ (เก็บตั้งค่าร้านและรถเริ่มต้น)', okLabel: 'ลบข้อมูลทั้งหมด', danger: true }).then((ok) => {
+        if (!ok) return;
+        state.db = Store.clearAll();
+        renderAll();
+        toast('ล้างข้อมูลทั้งหมดแล้ว');
+      });
+      return;
+    }
+    // backdrop click closes dialogs
+    if (event.target instanceof HTMLDialogElement && event.target.classList.contains('admin-dialog') && event.target.open) {
+      closeDialog(event.target);
+    }
+  });
+
+  // filters
+  const searchInput = $('#booking-search');
+  if (searchInput) searchInput.addEventListener('input', () => { state.filters.q = searchInput.value; renderBookings(); });
+  ['booking-status:status', 'booking-source:source', 'booking-sort:sort'].forEach((pair) => {
+    const [id, key] = pair.split(':');
+    const node = document.getElementById(id);
+    if (node) node.addEventListener('change', () => { state.filters[key] = node.value; renderBookings(); });
+  });
+  const clearBtn = $('#booking-clear');
+  if (clearBtn) clearBtn.addEventListener('click', () => { state.filters = { q: '', status: 'all', source: 'all', sort: 'newest' }; syncFilterInputs(); renderBookings(); });
+  const monthInput = $('#report-month');
+  if (monthInput) monthInput.addEventListener('change', () => {
+    state.reportMonth = /^\d{4}-\d{2}$/.test(monthInput.value) ? monthInput.value : Store.todayIso().slice(0, 7);
+    renderReports();
+  });
+  // Settings controls are re-rendered with the panel, so file import is handled by delegation below.
+  document.addEventListener('change', (event) => {
+    if (event.target && event.target.closest && event.target.closest('#settings-form')) {
+      writeDraft(DRAFT.settings, formValues(event.target.closest('#settings-form')));
+    }
+    if (!event.target || event.target.id !== 'import-json') return;
+    const input = event.target;
+    importJsonFile(input.files && input.files[0]);
+    try { input.value = ''; } catch (error) {}
+  });
+
+  // forms (delegated from dialog bodies / settings)
+  document.addEventListener('input', (event) => {
+    if (!event.target || !event.target.closest) return;
+    const sf = event.target.closest('#settings-form');
+    if (sf) writeDraft(DRAFT.settings, formValues(sf));
+  });
+  el.manualBody.addEventListener('input', (event) => {
+    const form = event.target.closest('#manual-form');
+    if (!form) return;
+    if (event.target.name === 'units') event.target.dataset.edited = '1';
+    const err = $('#manual-error', form); if (err) err.hidden = true;
+    refreshManualSummary(form);
+    persistManualDraft(form);
+  });
+  el.manualBody.addEventListener('change', (event) => {
+    const form = event.target.closest('#manual-form');
+    if (!form) return;
+    const name = event.target.name;
+    if (name === 'vehicleId' || name === 'type') {
+      const v = getVehicle(form.elements.vehicleId.value);
+      const type = form.elements.type.value === 'monthly' ? 'monthly' : 'daily';
+      // Always refresh or clear the rate so an old daily/monthly price never lingers.
+      const rate = vehicleRateFor(v, type);
+      form.elements.rate.value = String(rate);
+    }
+    if (name === 'pickup') {
+      const pick = event.target.value;
+      if (Store.isIso(pick)) {
+        const ret = form.elements.return;
+        if (!Store.isIso(ret.value) || ret.value <= pick) ret.value = Store.addDays(pick, 1);
+      }
+    }
+    const err = $('#manual-error', form); if (err) err.hidden = true;
+    refreshManualSummary(form);
+    persistManualDraft(form);
+  });
+  el.manualBody.addEventListener('submit', (event) => {
+    if (event.target.id !== 'manual-form') return;
+    event.preventDefault();
+    submitManualForm(event.target);
+  });
+  el.vehicleBody.addEventListener('submit', (event) => {
+    if (event.target.id !== 'vehicle-form') return;
+    event.preventDefault();
+    submitVehicleForm(event.target);
+  });
+  el.vehicleBody.addEventListener('input', () => { const err = $('#vehicle-error', el.vehicleBody); if (err) err.hidden = true; });
+
+  el.bookingBody.addEventListener('input', (event) => {
+    if (!state.openBookingId || !event.target || !event.target.closest) return;
+    const payForm = event.target.closest('#booking-pay-form');
+    if (payForm) {
+      writeDraft(DRAFT.payment + ':' + state.openBookingId, {
+        paid: payForm.elements.paid ? payForm.elements.paid.value : '',
+        method: payForm.elements.method ? payForm.elements.method.value : '',
+        note: payForm.elements.paymentNote ? payForm.elements.paymentNote.value : '',
+      });
+    }
+    const noteForm = event.target.closest('#booking-note-form');
+    if (noteForm) writeDraft(DRAFT.note + ':' + state.openBookingId, noteForm.elements.adminNote ? noteForm.elements.adminNote.value : '');
+  });
+
+  el.bookingBody.addEventListener('submit', (event) => {
+    if (event.target.id === 'booking-pay-form') {
+      event.preventDefault();
+      const b = bookingById(state.openBookingId);
+      if (!b) return;
+      const amount = Store.round2(Math.max(0, Number(event.target.elements.paid.value) || 0));
+      const method = event.target.elements.method.value || '';
+      const note = String(event.target.elements.paymentNote.value || '').trim();
+      const t = Store.calcTotals(b);
+      if (!(amount > 0)) return showBookingActionMsg('กรุณากรอกยอดรับชำระครั้งนี้มากกว่า 0 บาท', 'danger');
+      if (t.balance <= 0) return showBookingActionMsg('ไม่มียอดค้างชำระ — ไม่บันทึกเพิ่ม', 'danger');
+      if (amount > t.balance + 0.009) return showBookingActionMsg(`ยอดรับชำระเกินยอดคงเหลือ (${money(t.balance)} บาท)`, 'danger');
+      if (['cancelled'].includes(b.status)) return showBookingActionMsg('รายการยกเลิกแล้ว — บันทึกชำระไม่ได้', 'danger');
+      const backup = JSON.parse(JSON.stringify(state.db));
+      const now = Store.nowIso();
+      b.payments = Array.isArray(b.payments) ? b.payments : [];
+      const seq = b.payments.length + 1;
+      b.payments.push({ id: 'pay-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5), at: now, amount, method, note, kind: 'rent' });
+      b.paymentMethod = method;
+      b.paymentNote = note;
+      b.paidAmount = Store.calcTotals(b).paid;
+      b.updatedAt = now;
+      b.history = b.history || [];
+      b.history.push({ at: now, type: 'payment', label: `รับชำระงวดที่ ${seq} ${money(amount)} บาท${method ? ' (' + (METHOD_LABEL[method] || method) + ')' : ''}` });
+      Store.logActivity(state.db, { at: now, type: 'payment', bookingId: b.id, label: `${b.ref}: รับชำระงวดที่ ${seq} ${money(amount)} บาท` });
+      if (!Store.save(state.db)) {
+        state.db = backup;
+        renderAll();
+        renderBookingDetail(b.id);
+        const msgNode = $('.booking-action-msg', el.bookingBody);
+        if (msgNode) { msgNode.className = 'booking-action-msg is-error'; msgNode.textContent = 'บันทึกการชำระไม่สำเร็จ: พื้นที่จัดเก็บเต็มหรือถูกปิด — งวดเดิมยังอยู่'; msgNode.hidden = false; }
+        toast('บันทึกการชำระไม่สำเร็จ');
+        return;
+      }
+      writeDraft(DRAFT.payment + ':' + b.id, null);
+      renderAll();
+      renderBookingDetail(b.id);
+      toast(`บันทึกชำระงวดที่ ${seq} · ${money(amount)} บาทแล้ว`);
+      return;
+    }
+    if (event.target.id === 'booking-note-form') {
+      event.preventDefault();
+      const b = bookingById(state.openBookingId);
+      if (!b) return;
+      const backup = JSON.parse(JSON.stringify(state.db));
+      const now = Store.nowIso();
+      b.adminNote = String(event.target.elements.adminNote.value || '').trim().slice(0, 500);
+      b.updatedAt = now;
+      if (!Store.save(state.db)) {
+        state.db = backup;
+        renderAll();
+        renderBookingDetail(b.id);
+        const msgNode = $('.booking-action-msg', el.bookingBody);
+        if (msgNode) { msgNode.className = 'booking-action-msg is-error'; msgNode.textContent = 'บันทึกโน้ตไม่สำเร็จ — ข้อความยังอยู่ในช่อง'; msgNode.hidden = false; }
+        toast('บันทึกโน้ตไม่สำเร็จ');
+        return;
+      }
+      writeDraft(DRAFT.note + ':' + b.id, null);
+      renderAll();
+      renderBookingDetail(b.id);
+      toast('บันทึกโน้ตภายในแล้ว');
+    }
+  });
+
+  document.addEventListener('submit', (event) => {
+    if (event.target.id === 'settings-form') {
+      event.preventDefault();
+      submitSettingsForm(event.target);
+      return;
+    }
+    if (event.target.id === 'doc-reissue-form') {
+      event.preventDefault();
+      const b = bookingById(state.doc.bookingId);
+      if (!b) return;
+      const types = state.doc.type === 'contract' ? 'contract' : 'invoice';
+      const reasonInput = event.target.elements.reason;
+      const reason = String(reasonInput && reasonInput.value || '').trim() || 'แก้ไขข้อมูลหลังออกเอกสาร';
+      const version = issueDocVersion(b.id, types, reason);
+      if (!version) return;
+      state.doc.versionId = version.id;
+      renderDocDialog();
+      toast(`ออกเอกสารฉบับที่ ${version.version} แล้ว · ฉบับเดิมยังเปิดได้`);
+      return;
+    }
+    const closureForm = event.target.closest && event.target.closest('[data-closure-form]');
+    if (closureForm) {
+      event.preventDefault();
+      const vid = closureForm.dataset.closureForm;
+      const err = closureForm.querySelector('[data-closure-error]');
+      const fail = (msg) => { if (err) { err.textContent = msg; err.hidden = false; } toast(msg); };
+      const from = closureForm.elements.from.value;
+      const to = closureForm.elements.to.value;
+      const fromTime = closureForm.elements.fromTime.value;
+      const toTime = closureForm.elements.toTime.value;
+      if (!Store.isIso(from) || !Store.isIso(to)) return fail('กรุณาเลือกวันที่เริ่มและสิ้นสุดช่วงปิดซ่อม');
+      if (to < from) return fail('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
+      const draftClosure = { from, fromTime, to, toTime, reason: String(closureForm.elements.reason.value || '').trim() };
+      const range = Store.closureInterval(draftClosure);
+      if (!range) return fail('ช่วงเวลาปิดซ่อมไม่ถูกต้อง หรือสิ้นสุดไม่หลังเริ่มต้น');
+      if (Store.todayIso() > to) return fail('ไม่สามารถเพิ่มช่วงปิดซ่อมย้อนหลังได้');
+      const conflicts = Store.closureConflictsFor(state.db, vid, draftClosure);
+      if (conflicts.length) {
+        return fail(`เพิ่มช่วงปิดซ่อมไม่ได้: ทับคิวยืนยัน/กันคิว/กำลังเช่าที่มีอยู่ — ${conflicts.map((o) => conflictSummaryText(o)).join(', ')} · เลือกช่วงเวลาอื่นหรือยกเลิก/เลื่อนคิวก่อน`);
+      }
+      const backup = JSON.parse(JSON.stringify(state.db));
+      const added = Store.addMaintenance(state.db, vid, draftClosure);
+      if (!added) { state.db = backup; return fail('เพิ่มช่วงปิดซ่อมไม่สำเร็จ: ทับคิวที่มีอยู่หรือช่วงเวลาไม่ถูกต้อง'); }
+      Store.logActivity(state.db, { type: 'vehicle', label: `เพิ่มช่วงปิดซ่อมรถ ${vehicleLabel(vid) || vid}: ${from} → ${to}${draftClosure.reason ? ' · ' + draftClosure.reason : ''}` });
+      if (!Store.save(state.db)) { state.db = backup; renderAll(); return fail('บันทึกช่วงปิดซ่อมไม่สำเร็จ: พื้นที่จัดเก็บเต็มหรือถูกปิด'); }
+      state.closureVehicleId = '';
+      renderAll();
+      toast('เพิ่มช่วงปิดซ่อมแล้ว — ช่วงนั้นจะจองไม่ได้');
+      return;
+    }
+  });
+
+  el.confirmOk.addEventListener('click', () => finishConfirm(true));
+  el.confirmCancel.addEventListener('click', () => finishConfirm(false));
+  el.confirmDialog.addEventListener('cancel', (event) => { event.preventDefault(); finishConfirm(false); });
+  el.confirmDialog.addEventListener('click', (event) => { if (event.target === el.confirmDialog) finishConfirm(false); });
+  [el.bookingDialog, el.manualDialog, el.vehicleDialog, el.docDialog].forEach((dialog) => {
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(dialog); });
+  });
+
+  // tab links inside content are handled by the document click delegate; external hash changes:
+  window.addEventListener('hashchange', () => {
+    const tab = currentHashTab();
+    if (tab && tab !== state.tab) applyTab(tab, true);
+  });
+
+  // Store updates from another tab (e.g. a customer submits the booking page while Admin is open)
+  window.addEventListener('storage', (event) => {
+    if (event.key === Store.DB_KEY) {
+      state.db = Store.load();
+      renderAll();
+      if (el.bookingDialog.open && state.openBookingId) renderBookingDetail(state.openBookingId);
+      if (el.docDialog.open && state.doc.bookingId) renderDocDialog();
+    }
+  });
+  window.addEventListener('safeway:db-changed', () => {
+    state.db = Store.load();
+    renderAll();
+    if (el.bookingDialog.open && state.openBookingId) renderBookingDetail(state.openBookingId);
+  });
+
+  document.addEventListener('safeway:role-changed', () => applyRoleVisibility());
+  // Release expired holds even when the page stays open on the same screen.
+  window.setInterval(() => {
+    if (root.dataset.role !== 'admin' || !state.started) return;
+    if (!Store.expireHolds(state.db, Date.now())) return;
+    if (Store.save(state.db)) {
+      renderAll();
+      if (el.bookingDialog.open && state.openBookingId) renderBookingDetail(state.openBookingId);
+    } else {
+      state.db = Store.load();
+      renderAll();
+    }
+  }, 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && root.dataset.role === 'admin') {
+      state.db = Store.load();
+      renderAll();
+    }
+  });
+
+  applyRoleVisibility();
+})();

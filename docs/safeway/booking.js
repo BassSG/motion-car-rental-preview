@@ -96,6 +96,13 @@
   const copyButton = document.querySelector('#copy-message');
   const copyStatus = document.querySelector('#copy-status');
   const prefillNote = document.querySelector('#prefill-note');
+  const customerName = document.querySelector('#customer-name');
+  const customerPhone = document.querySelector('#customer-phone');
+  const customerLine = document.querySelector('#customer-line');
+  const adminSaveNote = document.querySelector('#admin-save-note');
+  const submitDemoButton = document.querySelector('#submit-demo-request');
+  const submissionKeyPrefix = 'safeway-booking-demo-request-v1:';
+  let savingDemoRequest = false;
   const summary = {
     type: document.querySelector('#summary-type'),
     pickup: document.querySelector('#summary-pickup'),
@@ -130,6 +137,14 @@
     preview.hidden = true;
     lineLink.href = shopLine;
     message.value = '';
+    if (adminSaveNote) {
+      adminSaveNote.hidden = true;
+      adminSaveNote.classList.remove('is-error');
+    }
+    if (submitDemoButton) {
+      submitDemoButton.disabled = false;
+      submitDemoButton.textContent = 'ส่งคำขอทดลองเข้า Admin';
+    }
     if (copyStatus) {
       copyStatus.textContent = '';
       copyStatus.classList.remove('is-error');
@@ -138,14 +153,222 @@
 
   function buildMessage() {
     const model = modelInput.value.trim();
-    return [
+    const name = customerName ? customerName.value.trim() : '';
+    const phone = customerPhone ? customerPhone.value.trim() : '';
+    const lineId = customerLine ? customerLine.value.trim() : '';
+    const lines = [
       'สวัสดีค่ะ/ครับ ขอสอบถามรถว่าง SafewayCarRentals',
       'เช่า' + rentalLabel(selectedRentalType()),
       'รับรถ ' + thaiLongDate(pickup.value),
       'คืนรถ ' + thaiLongDate(returnDate.value),
       model ? 'สนใจ/รายละเอียด: ' + model : 'ขอคำแนะนำรุ่นที่ว่าง',
       'รบกวนแจ้งค่าเช่า ค่ารับและส่ง และเงินประกันด้วยค่ะ/ครับ',
-    ].join('\n');
+    ];
+    if (name) lines.push('ชื่อผู้จอง: ' + name);
+    const contact = [phone, lineId ? 'LINE ' + lineId : ''].filter(Boolean).join(' / ');
+    if (contact) lines.push('ติดต่อกลับ: ' + contact);
+    return lines.join('\n');
+  }
+
+  function buildDemoRequestPayload() {
+    return {
+      pickup: pickup.value,
+      return: returnDate.value,
+      type: selectedRentalType(),
+      preferredModel: modelInput.value.trim().slice(0, 120),
+      customer: {
+        name: customerName ? customerName.value.trim().slice(0, 80) : '',
+        phone: customerPhone ? customerPhone.value.trim().slice(0, 30) : '',
+        lineId: customerLine ? customerLine.value.trim().slice(0, 60) : '',
+      },
+      customerNote: modelInput.value.trim().slice(0, 400),
+      message: message.value,
+    };
+  }
+
+  function matchesDemoRequest(record, payload) {
+    if (!record || record.source !== 'website' || record.demo === true) return false;
+    return record.pickup === payload.pickup
+      && record.return === payload.return
+      && record.type === payload.type
+      && record.preferredModel === payload.preferredModel
+      && record.customerNote === payload.customerNote
+      && record.message === payload.message
+      && String(record.customer && record.customer.name || '') === payload.customer.name
+      && String(record.customer && record.customer.phone || '') === payload.customer.phone
+      && String(record.customer && record.customer.lineId || '') === payload.customer.lineId;
+  }
+
+  async function fingerprintDemoRequest(payload) {
+    if (!window.crypto || !window.crypto.subtle || typeof window.TextEncoder !== 'function') {
+      throw new Error('fingerprint-unavailable');
+    }
+    const bytes = new window.TextEncoder().encode(JSON.stringify(payload));
+    const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function readRequestStore(Store) {
+    if (!Store || typeof Store.DB_KEY !== 'string' || typeof Store.load !== 'function') {
+      throw new Error('store-unavailable');
+    }
+    const raw = window.localStorage.getItem(Store.DB_KEY);
+    if (!raw) throw new Error('store-readback-unavailable');
+    const persisted = JSON.parse(raw);
+    const current = Store.load();
+    if (!persisted || !Array.isArray(persisted.bookings) || !current || !Array.isArray(current.bookings)) {
+      throw new Error('store-readback-invalid');
+    }
+    return { persisted: persisted.bookings, current: current.bookings };
+  }
+
+  function findStoredRequest(Store, id, ref, payload) {
+    const rows = readRequestStore(Store);
+    const persisted = rows.persisted.find((booking) => booking.id === id && booking.ref === ref);
+    const current = rows.current.find((booking) => booking.id === id && booking.ref === ref);
+    if (!persisted || !current || persisted.source !== 'website' || persisted.demo === true) return null;
+    if (payload && (!matchesDemoRequest(persisted, payload) || !matchesDemoRequest(current, payload))) return null;
+    return persisted;
+  }
+
+  function saveSubmissionMarker(key, marker) {
+    window.localStorage.setItem(key, JSON.stringify(marker));
+  }
+
+  function removeSubmissionMarker(key) {
+    try { window.localStorage.removeItem(key); } catch (error) {}
+  }
+
+  function setDemoRequestStatus(text, isError = false) {
+    if (!adminSaveNote) return;
+    adminSaveNote.hidden = false;
+    adminSaveNote.textContent = text;
+    adminSaveNote.classList.toggle('is-error', isError);
+  }
+
+  function confirmDemoRequest(ref, wasAlreadySaved = false) {
+    setDemoRequestStatus(
+      (wasAlreadySaved ? 'คำขอนี้ถูกบันทึกไว้แล้ว' : 'บันทึกคำขอทดลองสำเร็จ')
+        + ' · เลขอ้างอิง ' + ref + ' · ดูได้ในโหมด Admin ของเบราว์เซอร์นี้',
+    );
+    if (submitDemoButton) submitDemoButton.textContent = 'ส่งคำขอทดลองแล้ว';
+    const payload = buildDemoRequestPayload();
+    if (payload.customer.name || payload.customer.phone || payload.customer.lineId) {
+      try { window.localStorage.setItem('safeway-customer-last', JSON.stringify(payload.customer)); } catch (error) {}
+    }
+  }
+
+  async function saveRequestToAdminInbox() {
+    if (!submitDemoButton || savingDemoRequest || preview.hidden) return;
+    syncDateLimits(form);
+    updateSummary();
+    if (!form.reportValidity()) return;
+
+    savingDemoRequest = true;
+    submitDemoButton.disabled = true;
+    submitDemoButton.setAttribute('aria-busy', 'true');
+    if (adminSaveNote) {
+      adminSaveNote.hidden = true;
+      adminSaveNote.classList.remove('is-error');
+    }
+
+    let keepButtonDisabled = false;
+    let markerKey = '';
+    let expectedRef = '';
+    try {
+      const Store = window.SafewayStore;
+      if (!Store || typeof Store.addWebsiteRequest !== 'function') throw new Error('store-unavailable');
+      const payload = buildDemoRequestPayload();
+      const fingerprint = await fingerprintDemoRequest(payload);
+      markerKey = submissionKeyPrefix + fingerprint;
+      const rows = readRequestStore(Store);
+      let marker = null;
+      const markerText = window.localStorage.getItem(markerKey);
+      if (markerText) marker = JSON.parse(markerText);
+
+      if (marker && (marker.state === 'saved' || marker.state === 'pending') && marker.id && marker.ref) {
+        const existing = findStoredRequest(Store, marker.id, marker.ref, payload);
+        if (existing) {
+          confirmDemoRequest(existing.ref, true);
+          keepButtonDisabled = true;
+          return;
+        }
+        if (marker.state === 'saved') {
+          const changed = rows.persisted.some((booking) => booking.id === marker.id && booking.ref === marker.ref);
+          setDemoRequestStatus(
+            changed
+              ? 'ข้อมูลของคำขอเดิมเปลี่ยนไปแล้ว จึงหยุดไว้เพื่อไม่สร้างซ้ำหรือแก้ทับรายการ กรุณาตรวจในโหมด Admin'
+              : 'ไม่พบคำขอเดิมในข้อมูลของเบราว์เซอร์นี้ จึงยังไม่สร้างรายการซ้ำ กรุณาตรวจโหมด Admin ก่อนส่งใหม่',
+            true,
+          );
+          return;
+        }
+      }
+
+      if (marker && marker.state === 'pending' && marker.ref) {
+        const pending = rows.persisted.find((booking) => booking.ref === marker.ref);
+        const currentPending = pending && rows.current.find((booking) => booking.id === pending.id && booking.ref === pending.ref);
+        if (pending) {
+          if ((!marker.id || pending.id === marker.id)
+            && matchesDemoRequest(pending, payload)
+            && currentPending
+            && matchesDemoRequest(currentPending, payload)) {
+            saveSubmissionMarker(markerKey, { state: 'saved', id: pending.id, ref: pending.ref });
+            confirmDemoRequest(pending.ref, true);
+            keepButtonDisabled = true;
+          } else {
+            setDemoRequestStatus('มีรายการอื่นใช้เลขอ้างอิงที่กำลังตรวจสอบ จึงหยุดไว้เพื่อไม่แก้ทับรายการนั้น', true);
+          }
+          return;
+        }
+        removeSubmissionMarker(markerKey);
+      }
+
+      const numberSource = JSON.parse(JSON.stringify(Store.load()));
+      if (typeof Store.nextNumbers !== 'function') throw new Error('request-number-unavailable');
+      expectedRef = Store.nextNumbers(numberSource).ref;
+      if (!expectedRef) throw new Error('request-number-unavailable');
+      saveSubmissionMarker(markerKey, { state: 'pending', ref: expectedRef });
+
+      let returned;
+      try {
+        returned = Store.addWebsiteRequest(payload);
+      } catch (error) {
+        const afterError = readRequestStore(Store);
+        const committed = afterError.persisted.find((booking) => booking.ref === expectedRef);
+        const stillReadable = committed && afterError.current.some((booking) => booking.id === committed.id && booking.ref === committed.ref);
+        const currentCommitted = committed && afterError.current.find((booking) => booking.id === committed.id && booking.ref === committed.ref);
+        if (committed && stillReadable && matchesDemoRequest(committed, payload) && matchesDemoRequest(currentCommitted, payload)) {
+          saveSubmissionMarker(markerKey, { state: 'saved', id: committed.id, ref: committed.ref });
+          confirmDemoRequest(committed.ref);
+          keepButtonDisabled = true;
+          return;
+        }
+        removeSubmissionMarker(markerKey);
+        throw error;
+      }
+
+      if (returned && returned.id && returned.ref) {
+        try { saveSubmissionMarker(markerKey, { state: 'pending', id: returned.id, ref: returned.ref }); } catch (error) {}
+      }
+      const stored = returned && returned.id && returned.ref
+        ? findStoredRequest(Store, returned.id, returned.ref, payload)
+        : null;
+      if (!stored) {
+        setDemoRequestStatus('ยังยืนยันการบันทึกไม่ได้ จึงยังไม่มีเลขรับเรื่องแสดง กรุณาลองใหม่อีกครั้ง', true);
+        return;
+      }
+
+      try { saveSubmissionMarker(markerKey, { state: 'saved', id: stored.id, ref: stored.ref }); } catch (error) {}
+      confirmDemoRequest(stored.ref);
+      keepButtonDisabled = true;
+    } catch (error) {
+      setDemoRequestStatus('บันทึกคำขอทดลองไม่สำเร็จ ยังไม่มีเลขรับเรื่องแสดง กรุณาตรวจข้อมูลแล้วลองใหม่', true);
+    } finally {
+      savingDemoRequest = false;
+      submitDemoButton.removeAttribute('aria-busy');
+      submitDemoButton.disabled = keepButtonDisabled;
+    }
   }
 
   function fitMessageHeight() {
@@ -169,7 +392,6 @@
       copyStatus.textContent = '';
       copyStatus.classList.remove('is-error');
     }
-
     if (!options.auto) {
       if (previewTitle) {
         previewTitle.focus({ preventScroll: true });
@@ -189,6 +411,12 @@
     updateSummary();
   });
   form.addEventListener('submit', (event) => showPreview(event));
+
+  if (submitDemoButton) {
+    submitDemoButton.addEventListener('click', () => {
+      void saveRequestToAdminInbox();
+    });
+  }
 
   if (copyButton) {
     copyButton.addEventListener('click', async () => {
@@ -255,6 +483,16 @@
     modelInput.value = requestedModel;
     prefilled = true;
   }
+
+  // Convenience: remember the visitor's own contact details on this device only.
+  try {
+    const last = JSON.parse(window.localStorage.getItem('safeway-customer-last') || 'null');
+    if (last && typeof last === 'object') {
+      if (customerName && !customerName.value) customerName.value = String(last.name || '').slice(0, 80);
+      if (customerPhone && !customerPhone.value) customerPhone.value = String(last.phone || '').slice(0, 40);
+      if (customerLine && !customerLine.value) customerLine.value = String(last.lineId || '').slice(0, 60);
+    }
+  } catch (error) {}
 
   syncDateLimits(form);
   if (prefillNote && prefilled) prefillNote.hidden = false;

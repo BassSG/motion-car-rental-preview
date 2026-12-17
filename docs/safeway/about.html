@@ -9,14 +9,51 @@
   <meta name="supported-color-schemes" content="light dark">
   <script>
     (function () {
+      var root = document.documentElement;
       var saved = null;
       try { saved = window.localStorage.getItem('safeway-theme'); } catch (error) {}
       var theme = saved === 'light' || saved === 'dark'
         ? saved
         : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      document.documentElement.dataset.theme = theme;
+      root.dataset.theme = theme;
+      var savedRole = null;
+      try { savedRole = window.localStorage.getItem('safeway-role'); } catch (error) {}
+      root.dataset.role = savedRole === 'admin' ? 'admin' : 'user';
       var meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', theme === 'dark' ? '#07111f' : '#142b4b');
+
+      // Some Android browsers (Samsung Internet "Force Dark mode for web content") repaint all
+      // colours even when a site ships its own dark theme. Canvas pixels are not repainted, so a
+      // white SVG probe drawn to a canvas reads back dimmed while that transform is active; the
+      // root flag then lets site.css use pre-compensated colours that come out as the curated
+      // navy and champagne-gold dark theme.
+      var PROBE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%23fff'/%3E%3C/svg%3E";
+      function readProbe(done) {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) { done(255); return; }
+            ctx.drawImage(img, 0, 0, 1, 1);
+            var px = ctx.getImageData(0, 0, 1, 1).data;
+            done(px[3] > 240 ? px[0] : 255);
+          } catch (error) { done(255); }
+        };
+        img.onerror = function () { done(255); };
+        img.src = PROBE;
+      }
+      function applyProbe(sample) {
+        if (sample > 90 && sample < 240) root.dataset.forcedDark = 'on';
+        else delete root.dataset.forcedDark;
+      }
+      readProbe(applyProbe);
+      window.addEventListener('pageshow', function () { readProbe(applyProbe); });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) readProbe(applyProbe);
+      });
     })();
   </script>
   <meta name="mobile-web-app-capable" content="yes">
@@ -36,6 +73,27 @@
   <a class="skip" href="#main">ข้ามไปเนื้อหา</a>
 
   <header class="site-header">
+  <div class="role-bar">
+    <div class="shell role-bar-inner">
+      <span class="role-bar-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
+        <span>Safeway Car Rentals <small>· พรีวิวเว็บลูกค้า</small></span>
+      </span>
+      <div class="role-bar-right">
+        <span class="role-bar-hint">มุมมอง</span>
+        <div class="role-switch" role="group" aria-label="สลับโหมดผู้ใช้ (User) และผู้ดูแล (Admin)">
+          <button type="button" class="role-option" data-role-set="user" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
+            <span>User</span>
+          </button>
+          <button type="button" class="role-option" data-role-set="admin" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
+            <span>Admin</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
     <div class="shell masthead">
       <a class="brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
         <img class="brand-logo" src="assets/safeway-profile.jpg" width="48" height="48" alt="">
@@ -64,6 +122,21 @@
       </div>
     </div>
   </header>
+
+  <div class="admin-ribbon" data-admin-ribbon>
+    <div class="shell admin-ribbon-inner">
+      <span class="admin-ribbon-label">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
+        <span><strong>โหมดผู้ดูแล (Admin)</strong><small>คุณกำลังดูหน้าเว็บลูกค้าในมุมมองผู้ดูแล</small></span>
+      </span>
+      <span class="admin-ribbon-links">
+        <a class="btn btn-sm admin-ribbon-open" href="admin.html">เปิดหลังบ้าน Admin</a>
+        <a class="admin-ribbon-link" href="admin.html#bookings">กล่องจอง <b data-admin-new-count hidden>0</b></a>
+        <a class="admin-ribbon-link" href="admin.html#calendar">ปฏิทินรถ</a>
+        <a class="admin-ribbon-link" href="admin.html#documents">บิล/สัญญา</a>
+      </span>
+    </div>
+  </div>
 
   <main id="main">
     <!-- Sub hero -->
