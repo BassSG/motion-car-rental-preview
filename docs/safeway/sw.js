@@ -1,0 +1,88 @@
+/* Safeway Car Rentals · offline app shell (same-origin Safeway files only) */
+const CACHE_PREFIX = 'safeway-shell-';
+const CACHE = CACHE_PREFIX + 'v1';
+const BASE = new URL('./', self.location.href).href;
+const PRECACHE = [
+  '',
+  'index.html',
+  'cars.html',
+  'about.html',
+  'booking.html',
+  'site.css',
+  'site.js',
+  'booking.js',
+  'manifest.json',
+  'assets/icon-180.png',
+  'assets/icon-192.png',
+  'assets/icon-512.png',
+  'assets/icon-maskable-512.png',
+  'assets/safeway-profile.jpg',
+  'assets/safeway-yaris-ativ.jpg',
+].map((file) => new URL(file, BASE).href);
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+        .map((key) => caches.delete(key)),
+    );
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  const scopeUrl = new URL(self.registration.scope);
+  if (!url.pathname.startsWith(scopeUrl.pathname)) return;
+
+  // Pages: fresh when online, cached copy when offline (query params are handled by the page).
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      try {
+        const fresh = await fetch(request);
+        if (fresh && fresh.ok && !url.search) cache.put(request, fresh.clone());
+        return fresh;
+      } catch (error) {
+        const cached = await cache.match(request, { ignoreSearch: true });
+        if (cached) return cached;
+        const fallback = await cache.match(new URL('index.html', BASE).href);
+        if (fallback) return fallback;
+        return new Response('ออฟไลน์อยู่ กรุณาเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่อีกครั้ง', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+    })());
+    return;
+  }
+
+  // Local CSS, JS, icons and images: cached copy first, then network.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+    try {
+      const fresh = await fetch(request);
+      if (fresh && fresh.ok && !url.search) cache.put(request, fresh.clone());
+      return fresh;
+    } catch (error) {
+      return new Response('', { status: 504, statusText: 'Offline' });
+    }
+  })());
+});

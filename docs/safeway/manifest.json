@@ -1,0 +1,65 @@
+{
+  "id": "/motion-car-rental-preview/safeway/",
+  "name": "Safeway Car Rentals",
+  "short_name": "Safeway",
+  "description": "Safeway Car Rentals รถเช่ารายวันและรายเดือนในกรุงเทพฯ ดูรถและเตรียมคำขอจองผ่าน LINE @safeway789",
+  "lang": "th",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#fffdf9",
+  "theme_color": "#142b4b",
+  "categories": ["travel", "business"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "ดูรถ",
+      "short_name": "ดูรถ",
+      "description": "ดูภาพและรายละเอียดรถจากโพสต์ของร้าน",
+      "url": "./cars.html",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "จองรถ",
+      "short_name": "จองรถ",
+      "description": "เตรียมข้อความสอบถามรถว่างผ่าน LINE @safeway789",
+      "url": "./booking.html",
+      "icons": [
+        {
+          "src": "assets/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}
