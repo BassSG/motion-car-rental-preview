@@ -4,10 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#142b4b">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07111f">
+  <meta name="theme-color" content="#142b4b">
   <meta name="color-scheme" content="light dark">
   <meta name="supported-color-schemes" content="light dark">
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = window.localStorage.getItem('safeway-theme'); } catch (error) {}
+      var theme = saved === 'light' || saved === 'dark'
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = theme;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#07111f' : '#142b4b');
+    })();
+  </script>
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Safeway">
@@ -58,11 +69,23 @@
     <!-- Sub hero -->
     <section class="subhero subhero--plain" aria-labelledby="cars-title">
       <div class="shell">
-        <nav class="crumbs" aria-label="เส้นทางในเว็บ">
-          <a href="index.html">หน้าแรก</a>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">ดูรถ</span>
-        </nav>
+        <div class="subhero-top">
+          <nav class="crumbs" aria-label="เส้นทางในเว็บ">
+            <a href="index.html">หน้าแรก</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">ดูรถ</span>
+          </nav>
+          <div class="theme-switch" role="group" aria-label="เลือกโทนสีหน้าจอ">
+            <button type="button" class="theme-option" data-theme-set="light" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              <span>สว่าง</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-set="dark" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+              <span>มืด</span>
+            </button>
+          </div>
+        </div>
         <p class="eyebrow">ดูรถ · Showroom</p>
         <h1 id="cars-title">ดูรถและรายละเอียดก่อนตัดสินใจ</h1>
         <p class="subhero-lead">ดูภาพและข้อมูลรถจากโพสต์ของร้าน เมื่อเจอรุ่นที่สนใจแล้วค่อยกด “จองรุ่นนี้” เพื่อให้ร้านตรวจคิวและยืนยันราคาในหน้าจองรถ</p>

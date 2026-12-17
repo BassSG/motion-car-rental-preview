@@ -255,4 +255,72 @@
   window.addEventListener('appinstalled', markInstalled);
 
   if (isIos) showInstallBanner('ios');
+
+  // Light / dark theme switch: manual choice is saved; otherwise follow the device.
+  const THEME_KEY = 'safeway-theme';
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  const themeButtons = Array.from(document.querySelectorAll('[data-theme-set]'));
+  const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+  function getSavedTheme() {
+    try {
+      const value = window.localStorage.getItem(THEME_KEY);
+      return value === 'light' || value === 'dark' ? value : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function applyTheme(theme, persist = false) {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    if (themeMeta) themeMeta.setAttribute('content', next === 'dark' ? '#07111f' : '#142b4b');
+    themeButtons.forEach((button) => {
+      const active = button.dataset.themeSet === next;
+      button.setAttribute('aria-pressed', String(active));
+      button.classList.toggle('is-active', active);
+    });
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_KEY, next);
+      } catch (error) {
+        // Storage can be unavailable in private browsing; the choice still applies to this page.
+      }
+    }
+  }
+
+  let activeTheme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  applyTheme(activeTheme);
+
+  themeButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      activeTheme = button.dataset.themeSet === 'dark' ? 'dark' : 'light';
+      applyTheme(activeTheme, true);
+    });
+  });
+
+  const onSystemThemeChange = (event) => {
+    if (getSavedTheme()) return;
+    activeTheme = event.matches ? 'dark' : 'light';
+    applyTheme(activeTheme);
+  };
+  if (typeof darkQuery.addEventListener === 'function') {
+    darkQuery.addEventListener('change', onSystemThemeChange);
+  } else if (typeof darkQuery.addListener === 'function') {
+    darkQuery.addListener(onSystemThemeChange);
+  }
+
+  window.addEventListener('storage', (event) => {
+    if (event.key !== THEME_KEY) return;
+    if (event.newValue === 'light' || event.newValue === 'dark') {
+      activeTheme = event.newValue;
+      applyTheme(activeTheme);
+    }
+  });
+
+  window.addEventListener('pageshow', () => {
+    const saved = getSavedTheme();
+    activeTheme = saved || (darkQuery.matches ? 'dark' : 'light');
+    applyTheme(activeTheme);
+  });
 })();
