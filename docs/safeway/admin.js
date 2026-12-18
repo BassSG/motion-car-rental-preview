@@ -2958,12 +2958,14 @@
       const action = node.action && typeof node.action === 'object' ? node.action : {};
       const label = String(action.label || node.label || 'ปุ่ม').slice(0, 40);
       const tone = node.style === 'secondary' ? 'secondary' : node.style === 'link' ? 'link' : 'primary';
-      const color = flexColor(node.color, tone === 'primary' ? '#C9A15A' : '#08182C');
+      const color = flexColor(node.color, tone === 'primary' ? '#A67C2E' : tone === 'secondary' ? '#EFE9DD' : '#08182C');
       const style = [];
       if (tone === 'primary') {
-        style.push('background:' + color, 'color:' + flexTextOn(color), 'border:1px solid transparent');
+        // LINE primary buttons force white text regardless of fill colour.
+        style.push('background:' + color, 'color:#FFFFFF', 'border:1px solid transparent');
       } else if (tone === 'secondary') {
-        style.push('background:transparent', 'color:' + color, 'border:1.5px solid ' + color);
+        // LINE secondary buttons force near-black text; mirror that exactly so light fills are visible.
+        style.push('background:' + color, 'color:#111111', 'border:1px solid rgba(15,23,42,.08)');
       } else {
         style.push('background:transparent', 'color:' + color, 'border:0');
       }
