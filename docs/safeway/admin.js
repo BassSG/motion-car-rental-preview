@@ -201,11 +201,84 @@
   function getVehicle(id) {
     return (state.db.vehicles || []).find((v) => v.id === id) || null;
   }
-  function vehicleRateFor(vehicle, type) {
+  function currentProvincePricing() {
+    const settings = state.db && state.db.settings ? state.db.settings : {};
+    return Store.normalizeProvincePricing(settings.provincePricing);
+  }
+
+  function vehicleBaseRateFor(vehicle, type) {
     if (!vehicle) return 0;
     if (type === 'monthly') return Math.max(0, Number(vehicle.monthlyRate) || 0);
     return Math.max(0, Number(vehicle.dailyRate) || 0);
   }
+
+  function vehicleRateFor(vehicle, type, provinceCode) {
+    if (!vehicle) return 0;
+    const base = vehicleBaseRateFor(vehicle, type);
+    const code = Store.normalizeProvinceCode(provinceCode || 'bangkok') || 'bangkok';
+    return Store.provinceRate(base, code, currentProvincePricing());
+  }
+
+  function provinceOptionsHtml(selected) {
+    const active = Store.normalizeProvinceCode(selected || 'bangkok') || 'bangkok';
+    const groups = [
+      ['กรุงเทพฯ และปริมณฑล (ราคาเดียวกัน)', Store.PROVINCES.filter((p) => p.zone === 'bangkok_vicinity')],
+      ['ภาคกลาง (ต่างจังหวัด)', Store.PROVINCES.filter((p) => p.zone === 'upcountry' && p.region === 'central')],
+      ['ภาคตะวันออก', Store.PROVINCES.filter((p) => p.region === 'east')],
+      ['ภาคตะวันตก', Store.PROVINCES.filter((p) => p.region === 'west')],
+      ['ภาคตะวันออกเฉียงเหนือ', Store.PROVINCES.filter((p) => p.region === 'northeast')],
+      ['ภาคเหนือ', Store.PROVINCES.filter((p) => p.region === 'north')],
+      ['ภาคใต้', Store.PROVINCES.filter((p) => p.region === 'south')],
+    ];
+    return groups.map(([label, list]) => `<optgroup label="${esc(label)}">${list.map((p) => `<option value="${esc(p.code)}"${p.code === active ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('');
+  }
+
+  function provincePricingEditorHtml(pricing) {
+    const list = Store.listProvinces(pricing);
+    const byCode = Object.fromEntries(list.map((p) => [p.code, p]));
+    const exampleVehicle = (state.db.vehicles || []).find((v) => v && v.status === 'ready' && vehicleBaseRateFor(v, 'daily') > 0) || null;
+    const base = exampleVehicle ? vehicleBaseRateFor(exampleVehicle, 'daily') : 1500;
+    const exampleText = (code) => `${exampleVehicle ? 'เช่น ' + exampleVehicle.name + ' ' : ''}≈ ${money(Store.round2(base * (byCode[code] ? byCode[code].multiplier : 1)))} บาท/วัน`;
+    const fieldHtml = (key, label, code, multiplier) => `<label class="admin-field admin-province-field">
+      <span>${esc(label)}</span>
+      <span class="admin-province-input"><em>×</em><input name="provincePrice_${esc(key)}" data-province-price="${esc(key)}" type="number" min="0.10" max="10" step="0.01" inputmode="decimal" value="${esc(Number(multiplier).toFixed(2))}" aria-label="ตัวคูณราคาปลายทาง ${esc(label)}"></span>
+      <small>${esc(exampleText(code))}</small>
+    </label>`;
+    const vicinityCode = 'bangkok';
+    const shared = fieldHtml('bangkok_vicinity', 'กรุงเทพฯ และปริมณฑล (กรุงเทพฯ นนทบุรี ปทุมธานี สมุทรปราการ สมุทรสาคร นครปฐม)', vicinityCode, byCode[vicinityCode].multiplier);
+    const regions = [
+      ['central', 'ภาคกลาง (นอกปริมณฑล)'],
+      ['east', 'ภาคตะวันออก'],
+      ['west', 'ภาคตะวันตก'],
+      ['northeast', 'ภาคตะวันออกเฉียงเหนือ'],
+      ['north', 'ภาคเหนือ'],
+      ['south', 'ภาคใต้'],
+    ];
+    const groups = regions.map(([region, label]) => {
+      const items = list.filter((p) => p.zone === 'upcountry' && p.region === region);
+      return `<div class="admin-province-region"><h4>${esc(label)} <span>${items.length} จังหวัด</span></h4><div class="admin-province-grid">${items.map((p) => fieldHtml(p.code, p.name, p.code, p.multiplier)).join('')}</div></div>`;
+    }).join('');
+    return `<div class="admin-province-editor">
+      <div class="admin-province-shared"><h3>กรุงเทพฯ และปริมณฑล · ราคาเดียวกันทั้งโซน</h3><div class="admin-province-grid admin-province-grid--shared">${shared}</div></div>
+      <details class="admin-province-details">
+        <summary>ตั้งราคาต่างจังหวัดรายจังหวัด (${Store.UPCOUNTRY_CODES.length} จังหวัด) <span>แตะเพื่อเปิด/ปิด</span></summary>
+        <div class="admin-province-groups">${groups}</div>
+      </details>
+      <p class="admin-province-note">ตัวคูณราคาปลายทางจะคูณกับค่าเช่าพื้นฐานของรถแต่ละคัน — ${exampleVehicle ? esc(exampleVehicle.name) + ' ' + money(base) + ' บาท/วัน × 1.20 = ' + money(Store.round2(base * 1.2)) + ' บาท/วัน' : 'ค่าเริ่มต้นเป็นตัวอย่าง ปรับทุกจังหวัดก่อนเปิดใช้จริง'} · ค่าเริ่มต้นเป็นราคาตัวอย่าง ปรับได้ทุกจังหวัด</p>
+    </div>`;
+  }
+
+  function collectProvincePricingFromForm(form) {
+    const raw = {};
+    const shared = form.elements['provincePrice_bangkok_vicinity'];
+    if (shared) raw.bangkok_vicinity = shared.value;
+    Store.UPCOUNTRY_CODES.forEach((code) => {
+      const input = form.elements['provincePrice_' + code];
+      if (input) raw[code] = input.value;
+    });
+    return Store.validateProvincePricingInput(raw);
+  }
+
   function rateRequiredMessage(type, vehicle) {
     if (type === 'monthly') return `ยังไม่ได้ระบุค่าเช่ารายเดือนที่ตกลง${vehicle ? ' ของ ' + vehicle.name : ''} — กด “แก้ไขการจอง” แล้วกรอกราคาต่อเดือนก่อนยืนยัน (ห้ามใช้ราคารายวันแทน)`;
     return 'ยังไม่ได้ระบุค่าเช่าที่ตกลง — กด “แก้ไขการจอง” แล้วกรอกราคาต่อหน่วยก่อนยืนยัน';
@@ -579,7 +652,7 @@
     if (state.filters.source !== 'all') list = list.filter((b) => b.source === state.filters.source);
     if (q) {
       list = list.filter((b) => {
-        const hay = [b.ref, b.customer && b.customer.name, b.customer && b.customer.phone, b.customer && b.customer.lineId, b.preferredModel, vehicleLabel(b.vehicleId)].join(' ').toLowerCase();
+        const hay = [b.ref, b.customer && b.customer.name, b.customer && b.customer.phone, b.customer && b.customer.lineId, b.preferredModel, vehicleLabel(b.vehicleId), b.destinationProvinceName].join(' ').toLowerCase();
         return hay.includes(q);
       });
     }
@@ -613,7 +686,7 @@
         <span class="booking-row-main">
           <span class="booking-row-ref"><strong>${esc(b.ref)}</strong> ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</span>
           <span class="booking-row-name">${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')} <small>${esc(b.customer.phone || b.customer.lineId || 'ไม่มีข้อมูลติดต่อ')}</small></span>
-          <span class="booking-row-car">${esc(vehicle)} <small>${TYPE_LABEL[b.type] || 'รายวัน'} · ${b.pickupTime ? 'รับ ' + esc(b.pickupTime) + ' ' : ''}${b.returnTime ? 'คืน ' + esc(b.returnTime) : ''}</small></span>
+          <span class="booking-row-car">${esc(vehicle)} <small>${TYPE_LABEL[b.type] || 'รายวัน'}${b.destinationProvinceName ? ' · ปลายทาง ' + esc(b.destinationProvinceName) : ''} · ${b.pickupTime ? 'รับ ' + esc(b.pickupTime) + ' ' : ''}${b.returnTime ? 'คืน ' + esc(b.returnTime) : ''}</small></span>
           <span class="booking-row-date">${esc(dateRange(b))}</span>
         </span>
         <span class="booking-row-side">
@@ -1336,6 +1409,34 @@
   }
 
   // ---------- BOOKING DETAIL ----------
+  const IDENTITY_DOC_LABELS = {
+    id_card: 'บัตรประชาชน',
+    driver_license: 'ใบขับขี่',
+    identity: 'เอกสารยืนยันตัวตน (บัตรประชาชน/ใบขับขี่)',
+  };
+  const IDENTITY_SOURCE_LABELS = { web: 'หน้าเว็บ', line: 'LINE' };
+  const IDENTITY_STATUS_LABELS = { submitted: 'รอตรวจสอบ', verified: 'ตรวจสอบแล้ว', rejected: 'ต้องส่งใหม่' };
+
+  function identityDocsHtml(docs) {
+    const list = Array.isArray(docs) ? docs.slice().reverse() : [];
+    if (!list.length) {
+      return '<div class="detail-note" data-identity-empty><strong>ยังไม่ได้รับเอกสารยืนยันตัวตน:</strong> รอลูกค้าส่งบัตรประชาชนหรือใบขับขี่ — เอกสารจากหน้าเว็บและ LINE จะแสดงที่นี่รวมกัน</div>';
+    }
+    return `<div class="detail-docs" data-identity-docs>${list.map((d, idx) => {
+      const typeLabel = IDENTITY_DOC_LABELS[d.docType] || d.docTypeLabel || 'เอกสารยืนยันตัวตน';
+      const sourceLabel = IDENTITY_SOURCE_LABELS[d.source] || d.sourceLabel || '—';
+      const statusLabel = IDENTITY_STATUS_LABELS[d.status] || d.status || 'รอตรวจสอบ';
+      const previewUrl = /^https?:\/\//i.test(String(d.previewUrl || '')) ? String(d.previewUrl) : '';
+      const bits = ['ส่งผ่าน ' + sourceLabel, d.createdAt ? thaiDateTime(d.createdAt) : '', d.originalName || ''].filter(Boolean).join(' · ');
+      return `<div data-identity-doc="${esc(d.id != null ? d.id : idx)}" data-identity-type="${esc(d.docType || 'identity')}">
+        <span class="detail-doc-label">${esc(typeLabel)} <span class="admin-chip admin-chip--source">${esc(sourceLabel)}</span></span>
+        <strong>${esc(statusLabel)}</strong>
+        <small>${esc(bits)}${d.rejectReason ? ' · ' + esc(d.rejectReason) : ''}</small>
+        ${previewUrl ? `<a class="btn btn-gold btn-sm" href="${esc(previewUrl)}" target="_blank" rel="noopener noreferrer" data-identity-preview>เปิดดูรูปเอกสาร ↗</a>` : '<span class="admin-muted">เปิดดูรูปได้เมื่อซิงก์กับเซิร์ฟเวอร์ LINE OA</span>'}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
   function conflictAlertFor(b) {
     if (!b) return '';
     if (b.status === 'new') {
@@ -1401,6 +1502,10 @@
     const refunds = (b.depositRefunds || []).map((r) => `<li><span>${esc(thaiDateTime(r.at))} · คืนเงินประกัน${r.note ? ' · ' + esc(r.note) : ''}</span><strong>-${money(r.amount)} บาท</strong></li>`).join('');
     const invCount = b.docs && b.docs.versions ? (b.docs.versions.invoice || []).length : 0;
     const conCount = b.docs && b.docs.versions ? (b.docs.versions.contract || []).length : 0;
+    const destInfo = Store.provinceInfo(b.destinationProvince || b.destinationProvinceName || '');
+    const destName = b.destinationProvinceName || (destInfo ? destInfo.name : '');
+    const destZoneLabel = (destInfo ? destInfo.zoneLabel : '') || b.destinationZoneLabel || '';
+    const destMultiplier = Number(b.provinceMultiplier) > 0 ? Number(b.provinceMultiplier) : 1;
 
     el.bookingBody.innerHTML = `
       <div class="admin-dialog-head">
@@ -1430,11 +1535,12 @@
             <div><dt>ชื่อ</dt><dd>${esc(cust.name || '—')}</dd></div>
             <div><dt>เบอร์โทร</dt><dd>${cust.phone ? `<a href="tel:${esc(cust.phone.replace(/[^\d+]/g, ''))}">${esc(cust.phone)}</a>` : '—'}</dd></div>
             <div><dt>LINE ID</dt><dd>${esc(cust.lineId || '—')}</dd></div>
+            <div><dt>บัญชี LINE ที่ผูกกับการจอง</dt><dd data-booking-line-link>${b.lineUserId ? 'ผูกบัญชี LINE แล้ว · ' + esc(cust.name || 'ลูกค้า LINE') + ' (แอดมินเห็นว่าเป็นผู้กดจอง)' : (b.source === 'line' ? 'จองผ่าน LINE (ไม่มีรหัสผู้ใช้ในโหมดพรีวิว)' : 'ยังไม่ผูกบัญชี LINE — จองผ่านเว็บ/ฟอร์มหรือยังไม่ได้ซิงก์')}</dd></div>
             <div><dt>อีเมล</dt><dd>${esc(cust.email || '—')}</dd></div>
             <div><dt>ที่อยู่</dt><dd>${esc(cust.address || '—')}</dd></div>
             <div><dt>ช่องทาง / สร้างเมื่อ</dt><dd>${esc(Store.SOURCES[b.source] || b.source || '—')} · ${esc(thaiDateTime(b.createdAt))}</dd></div>
           </dl>
-          <p class="admin-muted">โหมดทดลองไม่เก็บหรือแสดงข้อมูลอัตลักษณ์ส่วนบุคคลหรือเอกสารสิทธิ์จริง</p>
+          <p class="admin-muted">ข้อมูลลูกค้าส่วนอื่นเป็นข้อมูลสมมติสำหรับพรีวิว — เอกสารยืนยันตัวตนที่ลูกค้าส่งจะแสดงในกล่อง “เอกสารยืนยันตัวตนลูกค้า” ด้านล่าง และต้องเก็บเป็นความลับ</p>
           ${b.customerNote ? `<p class="detail-note"><strong>หมายเหตุลูกค้า:</strong> ${esc(b.customerNote)}</p>` : ''}
           ${b.cancelReason ? `<p class="detail-note detail-note--danger"><strong>เหตุผลที่ยกเลิก:</strong> ${esc(b.cancelReason)}</p>` : ''}
         </section>
@@ -1444,6 +1550,7 @@
           <dl class="detail-dl">
             <div><dt>รถที่จัดให้</dt><dd>${v ? esc(v.name) + (v.plate ? ' · ' + esc(v.plate) : '') + (v.color ? ' · ' + esc(v.color) : '') : '<span class="admin-warnish">ยังไม่ระบุรถ</span>'}</dd></div>
             <div><dt>รุ่นที่ลูกค้าสนใจ</dt><dd>${esc(b.preferredModel || '—')}</dd></div>
+            <div><dt>จังหวัดปลายทาง</dt><dd data-booking-destination>${destName ? esc(destName) + (destZoneLabel ? ' <small class="admin-muted">· ' + esc(destZoneLabel) + ((destInfo && destInfo.zone === 'upcountry') || (Number(b.provinceMultiplier) > 0 && b.provinceMultiplier !== 1) ? ' · ตัวคูณ ' + destMultiplier.toFixed(2) : '') + '</small>' : '') : '<span class="admin-warnish">ยังไม่ระบุ (ข้อมูลก่อนเพิ่มฟีเจอร์)</span>'}</dd></div>
             <div><dt>วันรับรถ</dt><dd>${esc(thaiDateLong(b.pickup))}${b.pickupTime ? ' · ' + esc(b.pickupTime) + ' น.' : (b.status === 'new' ? ' · ยังไม่ระบุเวลา' : ' · ไม่ระบุเวลา')}</dd></div>
             <div><dt>วันคืนรถ</dt><dd>${esc(thaiDateLong(b.return))}${b.returnTime ? ' · ' + esc(b.returnTime) + ' น.' : (b.status === 'new' ? ' · ยังไม่ระบุเวลา' : ' · ไม่ระบุเวลา')}</dd></div>
             <div><dt>ช่วงเวลาที่กันไว้</dt><dd>${esc(timeRange(b))}</dd></div>
@@ -1494,6 +1601,12 @@
             <div><span class="detail-doc-label">สัญญาเช่ารถ</span><strong>${esc(b.contractNo || '—')}</strong><small>${conCount ? 'ออกแล้ว ' + conCount + ' ฉบับ · ล่าสุด ' + esc(thaiDate(String(b.docs.contractIssuedAt).slice(0, 10))) : 'ยังไม่ได้พิมพ์/ออกเอกสาร'}</small><button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">เปิดสัญญา</button></div>
           </div>
           <p class="admin-muted">เอกสารทุกฉบับเป็นตัวอย่าง · เก็บสำเนาฉบับเดิมและออกฉบับใหม่แยกได้ในหน้าต่างเอกสาร</p>
+        </section>
+
+        <section class="detail-box detail-box--identity" data-booking-identity>
+          <h3>เอกสารยืนยันตัวตนลูกค้า (บัตรประชาชน / ใบขับขี่)</h3>
+          ${identityDocsHtml(b.identityDocuments)}
+          <p class="admin-muted">เอกสารจากหน้าเว็บลูกค้าและ LINE ถูกบันทึกเข้าที่การจองเดียวกัน — เอกสารส่วนบุคคล กรุณาเก็บเป็นความลับและไม่ส่งต่อ</p>
         </section>
 
         <section class="detail-box">
@@ -1593,7 +1706,7 @@
         return fail(`ยืนยันไม่ได้ เพราะทับกับคิวยืนยัน/กันคิว/ช่วงปิดซ่อม: ${conflicts.map((o) => conflictSummaryText(o)).join(', ')} · ${freeSuggestionHtml(b)}`);
       }
       const existingRate = Number(b.rate) > 0 ? Number(b.rate) : 0;
-      const finalRate = existingRate > 0 ? existingRate : vehicleRateFor(v, b.type);
+      const finalRate = existingRate > 0 ? existingRate : vehicleRateFor(v, b.type, b.destinationProvince);
       if (!(finalRate > 0)) return fail(rateRequiredMessage(b.type, v));
       const extra = { holdExpiresAt: '' };
       if (existingRate <= 0) {
@@ -1692,6 +1805,8 @@
       pickupTime: '09:00',
       return: (opts.prefill && opts.prefill.pickup) ? Store.addDays(opts.prefill.pickup, 1) : Store.addDays(today, 1),
       returnTime: '09:00',
+      destinationProvince: (opts.prefill && opts.prefill.province) || 'bangkok',
+      destinationProvinceName: '',
       vehicleId: (opts.prefill && opts.prefill.vehicleId) || '',
       preferredModel: '',
       rate: 0,
@@ -1708,9 +1823,12 @@
       customer: {},
     };
     const cust = draft.customer || {};
+    const draftProvince = Store.provinceInfo(draft.destinationProvince || draft.destinationProvinceName || '') || Store.provinceInfo('bangkok');
+    draft.destinationProvince = draftProvince.code;
+    draft.destinationProvinceName = draftProvince.name;
     if (!editing) {
       const v = getVehicle(draft.vehicleId);
-      draft.rate = vehicleRateFor(v, draft.type);
+      draft.rate = vehicleRateFor(v, draft.type, draft.destinationProvince);
     }
     const units = Number(draft.billingUnits) > 0 ? Number(draft.billingUnits) : Store.defaultUnits(draft);
     el.manualTitle.textContent = editing ? `แก้ไขการจอง · ${editing.ref}` : 'เพิ่มการจองด้วยมือ';
@@ -1732,8 +1850,8 @@
           <div class="admin-form-grid">
             <label class="admin-field"><span>ชื่อ-นามสกุล <b>*</b></span><input name="name" type="text" maxlength="80" value="${esc(cust.name || '')}" placeholder="เช่น ลูกค้าทดสอบ ใจดี (ไม่ใช่ข้อมูลจริง)" autocomplete="off"></label>
             <label class="admin-field"><span>เบอร์โทร <b>*</b></span><input name="phone" type="text" inputmode="tel" maxlength="40" value="${esc(cust.phone || '')}" placeholder="เช่น 080-000-0000"></label>
-            <label class="admin-field"><span>LINE ID</span><input name="lineId" type="text" maxlength="60" value="${esc(cust.lineId || '')}" placeholder="เช่น @demo-line"></label>
-            <label class="admin-field"><span>อีเมล</span><input name="email" type="email" maxlength="80" value="${esc(cust.email || '')}" placeholder="ถ้ามี"></label>
+            <label class="admin-field"><span>LINE ID (ไม่บังคับ)</span><input name="lineId" type="text" maxlength="60" value="${esc(cust.lineId || '')}" placeholder="เช่น @demo-line"></label>
+            <label class="admin-field"><span>อีเมล <b>*</b></span><input name="email" type="email" maxlength="120" value="${esc(cust.email || '')}" placeholder="เช่น name@example.com (ข้อมูลสมมติ)"></label>
             <label class="admin-field admin-field--full"><span>ที่อยู่สำหรับออกสัญญา</span><input name="address" type="text" maxlength="180" value="${esc(cust.address || '')}" placeholder="บ้านเลขที่ / ถนน / เขต / จังหวัด (ข้อมูลสมมติ)"></label>
           </div>
         </fieldset>
@@ -1743,6 +1861,10 @@
           <div class="admin-form-grid">
             <label class="admin-field admin-field--full"><span>รถในร้าน</span>
               <select name="vehicleId">${vehicleOptions(draft.vehicleId || '', true)}</select>
+            </label>
+            <label class="admin-field admin-field--full"><span>จังหวัดปลายทางที่จะนำรถไป <b>*</b></span>
+              <select name="destinationProvince">${provinceOptionsHtml(draft.destinationProvince)}</select>
+              <small class="admin-muted" data-province-rate-hint></small>
             </label>
             <label class="admin-field"><span>ประเภทการเช่า</span>
               <select name="type">
@@ -1819,6 +1941,7 @@
       pickupTime: get('pickupTime'),
       return: get('return'),
       returnTime: get('returnTime'),
+      destinationProvince: Store.normalizeProvinceCode(get('destinationProvince') || 'bangkok') || 'bangkok',
       vehicleId: get('vehicleId'),
       preferredModel: (get('preferredModel') || '').trim(),
       hasPreferredField: Boolean(form.elements.preferredModel),
@@ -1853,13 +1976,20 @@
       data.billingUnits = Math.max(1, Math.round(Number(unitsEl.value) || 1));
     }
     if (data.depositAmount <= 0) data.depositStatus = 'none';
+    const province = Store.provinceInfo(data.destinationProvince) || Store.provinceInfo('bangkok');
+    const pricing = currentProvincePricing();
+    const multiplier = Store.provinceMultiplierFor(pricing, province.code);
     const t = Store.calcTotals(data);
     const summary = $('#manual-summary', form);
     const rateHint = form.querySelector('[data-rate-hint]');
+    const provinceHint = form.querySelector('[data-province-rate-hint]');
+    if (provinceHint) {
+      provinceHint.textContent = `${province.zoneLabel}${province.zone === 'upcountry' ? ' · ตัวคูณ ' + multiplier.toFixed(2) : ' · ราคาเดียวกับกรุงเทพฯ'} — ระบบคิดค่าเช่าตามจังหวัดให้อัตโนมัติ (แก้ราคาที่ตกลงเองได้)`;
+    }
     if (rateHint) {
       const v = getVehicle(data.vehicleId);
-      rateHint.textContent = data.type === 'monthly' && v && vehicleRateFor(v, 'monthly') <= 0 && !(data.rate > 0)
-        ? 'ยังไม่มีราคารายเดือนในระบบ — กรุณากรอกราคาที่ตกลงก่อนยืนยัน'
+      rateHint.textContent = data.type === 'monthly' && v && vehicleRateFor(v, 'monthly', province.code) <= 0 && !(data.rate > 0)
+        ? 'ยังไม่มีราคารายเดือนในระบบ — กรุณากรอกราคาที่ตกลงก่อนยืนยัน (ห้ามใช้ราคารายวันแทน)'
         : '';
     }
     if (!summary) return;
@@ -1867,6 +1997,7 @@
     summary.innerHTML = `
       <div><span>ระยะเวลา</span><strong>${days} วัน</strong></div>
       <div><span>ช่วงเวลา (ไทย)</span><strong>${esc(Store.isIso(pick) && Store.isIso(ret) ? timeRange({ pickup: pick, pickupTime: data.pickupTime, return: ret, returnTime: data.returnTime }) : 'ยังไม่ครบ')}</strong></div>
+      <div><span>จังหวัดปลายทาง</span><strong>${esc(province.name)} · ×${multiplier.toFixed(2)}</strong></div>
       <div><span>ค่าเช่า ${t.units} ${esc(UNIT_LABEL[data.type])} × ${money(t.rate)}</span><strong>${money(t.rent)} บาท</strong></div>
       <div><span>รวมค่าเช่า + บริการ - ส่วนลด</span><strong>${money(t.total)} บาท</strong></div>
       <div><span>ชำระแล้ว / คงเหลือ</span><strong>${money(t.paid)} / ${money(t.balance)} บาท</strong></div>`;
@@ -1880,7 +2011,10 @@
       toast(msg);
     };
     if (!data.customer.name) return fail('กรุณากรอกชื่อลูกค้า (ข้อมูลสมมติ)');
-    if (!data.customer.phone && !data.customer.lineId) return fail('กรุณากรอกเบอร์โทรหรือ LINE ID อย่างน้อยหนึ่งช่อง');
+    if (!data.customer.phone) return fail('กรุณากรอกเบอร์โทรติดต่อ');
+    if (!data.customer.email) return fail('กรุณากรอกอีเมล');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.customer.email)) return fail('กรุณากรอกอีเมลให้ถูกต้อง เช่น name@example.com');
+    // LINE ID is optional; name, phone and email are required for every booking.
     // Refresh from storage so overdue holds are released with history and conflicts are checked against latest data.
     state.db = Store.load();
     const db = state.db;
@@ -1896,6 +2030,13 @@
     }
     const vehicle = data.vehicleId ? getVehicle(data.vehicleId) : null;
     if (data.vehicleId && !vehicle) return fail('ไม่พบรถที่เลือกในระบบ');
+    const destination = Store.provinceInfo(data.destinationProvince);
+    if (!destination) return fail('กรุณาเลือกจังหวัดปลายทางที่จะนำรถไป (กรุงเทพฯ และปริมณฑลราคาเดียวกัน · ต่างจังหวัดคิดราคาตามจังหวัด)');
+    data.destinationProvince = destination.code;
+    data.destinationProvinceName = destination.name;
+    data.destinationZone = destination.zone;
+    data.destinationZoneLabel = destination.zoneLabel;
+    data.provinceMultiplier = Store.provinceMultiplierFor(currentProvincePricing(), destination.code);
     if (['pending', 'confirmed', 'picked_up', 'returned', 'closed'].includes(status) && !vehicle) {
       return fail('กรุณาเลือกรถในร้านก่อนบันทึกในสถานะนี้');
     }
@@ -1945,6 +2086,7 @@
       return: data.return,
       returnTime: data.returnTime,
       type: data.type,
+      destinationProvince: data.destinationProvince,
       rate: data.rate,
       billingUnits: data.billingUnits,
       deliveryFee: data.deliveryFee,
@@ -2002,7 +2144,7 @@
         update.holdExpiresAt = '';
       }
       if (status === 'cancelled' && !update.cancelReason && !existing.cancelReason) update.cancelReason = 'ยกเลิกผ่านฟอร์มแก้ไขการจอง';
-      const docsChanged = scheduleChanged || Number(data.rate) !== Number(existing.rate) || Number(data.billingUnits) !== Number(existing.billingUnits) || Number(data.deliveryFee) !== Number(existing.deliveryFee) || Number(data.discount) !== Number(existing.discount);
+      const docsChanged = scheduleChanged || String(existing.destinationProvince || '') !== String(data.destinationProvince || '') || Number(data.rate) !== Number(existing.rate) || Number(data.billingUnits) !== Number(existing.billingUnits) || Number(data.deliveryFee) !== Number(existing.deliveryFee) || Number(data.discount) !== Number(existing.discount);
       Object.assign(existing, update);
       existing.customer = Store.sanitizeCustomer(update.customer);
       existing.payments = Array.isArray(existing.payments) ? existing.payments : [];
@@ -2061,7 +2203,7 @@
       docs: { invoiceIssuedAt: '', contractIssuedAt: '', versions: { invoice: [], contract: [] } },
       cancelReason: '',
       message: '',
-      history: [{ at: now, type: 'created', label: `บันทึกการจองด้วยมือ (${Store.SOURCES[data.source] || data.source})${status === 'pending' ? ' · กันคิวชั่วคราว' : ''}` }].concat(paidNow > 0 ? [{ at: now, type: 'payment', label: `รับชำระครั้งแรก ${money(paidNow)} บาท (${Store.SOURCES[data.source] || data.source})` }] : []),
+      history: [{ at: now, type: 'created', label: `บันทึกการจองด้วยมือ (${Store.SOURCES[data.source] || data.source}) · จังหวัดปลายทาง ${destination.name}${status === 'pending' ? ' · กันคิวชั่วคราว' : ''}` }].concat(paidNow > 0 ? [{ at: now, type: 'payment', label: `รับชำระครั้งแรก ${money(paidNow)} บาท (${Store.SOURCES[data.source] || data.source})` }] : []),
     });
     delete booking.hasPreferredField;
     booking.customer = Store.sanitizeCustomer(booking.customer);
@@ -2251,10 +2393,10 @@
 
   function exportCsv() {
     const list = filteredBookings();
-    const headers = ['เลขอ้างอิง', 'วันที่สร้าง', 'สถานะ', 'ช่องทาง', 'ชื่อลูกค้า', 'เบอร์โทร', 'LINE ID', 'รถ', 'วันรับรถ', 'เวลารับ', 'วันคืนรถ', 'เวลาคืน', 'ประเภท', 'จำนวนหน่วย', 'อัตราต่อหน่วย', 'ค่ารับส่ง', 'ส่วนลด', 'ยอดรวมค่าเช่า', 'ชำระแล้ว', 'คงเหลือ', 'เงินประกัน', 'สถานะเงินประกัน', 'วิธีชำระ', 'ใบแจ้งหนี้', 'สัญญาเช่า', 'หมายเหตุภายใน'];
+    const headers = ['เลขอ้างอิง', 'วันที่สร้าง', 'สถานะ', 'ช่องทาง', 'ชื่อลูกค้า', 'เบอร์โทร', 'LINE ID', 'รถ', 'จังหวัดปลายทาง', 'วันรับรถ', 'เวลารับ', 'วันคืนรถ', 'เวลาคืน', 'ประเภท', 'จำนวนหน่วย', 'อัตราต่อหน่วย', 'ค่ารับส่ง', 'ส่วนลด', 'ยอดรวมค่าเช่า', 'ชำระแล้ว', 'คงเหลือ', 'เงินประกัน', 'สถานะเงินประกัน', 'วิธีชำระ', 'ใบแจ้งหนี้', 'สัญญาเช่า', 'หมายเหตุภายใน'];
     const rows = list.map((b) => {
       const t = Store.calcTotals(b);
-      return [b.ref, thaiDateTime(b.createdAt), (Store.STATUS[b.status] || {}).label || b.status, Store.SOURCES[b.source] || b.source, b.customer.name, b.customer.phone, b.customer.lineId, vehicleLabel(b.vehicleId) || b.preferredModel, b.pickup, b.pickupTime, b.return, b.returnTime, TYPE_LABEL[b.type] || b.type, t.units, Store.formatAmount(t.rate), Store.formatAmount(t.delivery), Store.formatAmount(t.discount), Store.formatAmount(t.total), Store.formatAmount(t.paid), Store.formatAmount(t.balance), Store.formatAmount(t.deposit), DEPOSIT_LABEL[b.depositStatus] || '', METHOD_LABEL[b.paymentMethod] || '', b.invoiceNo, b.contractNo, b.adminNote].map((v) => csvCell(v, false)).join(',');
+      return [b.ref, thaiDateTime(b.createdAt), (Store.STATUS[b.status] || {}).label || b.status, Store.SOURCES[b.source] || b.source, b.customer.name, b.customer.phone, b.customer.lineId, vehicleLabel(b.vehicleId) || b.preferredModel, b.destinationProvinceName || '', b.pickup, b.pickupTime, b.return, b.returnTime, TYPE_LABEL[b.type] || b.type, t.units, Store.formatAmount(t.rate), Store.formatAmount(t.delivery), Store.formatAmount(t.discount), Store.formatAmount(t.total), Store.formatAmount(t.paid), Store.formatAmount(t.balance), Store.formatAmount(t.deposit), DEPOSIT_LABEL[b.depositStatus] || '', METHOD_LABEL[b.paymentMethod] || '', b.invoiceNo, b.contractNo, b.adminNote].map((v) => csvCell(v, false)).join(',');
     });
     const csv = '\uFEFF' + headers.map((h) => csvCell(h, true)).join(',') + '\r\n' + rows.join('\r\n');
     try {
@@ -2298,7 +2440,14 @@
           <label class="admin-field admin-field--full"><span>ข้อความท้ายบิล / ใบเสร็จ</span><textarea name="invoiceNote" rows="2" maxlength="300">${esc(s.invoiceNote || '')}</textarea></label>
           <label class="admin-field admin-field--full"><span>ข้อตกลงและเงื่อนไขในสัญญาเช่า (บรรทัดละข้อ — ปรับได้ตามเงื่อนไขจริงของร้าน)</span><textarea name="contractTerms" rows="8" maxlength="3000">${esc(s.contractTerms || '')}</textarea></label>
         </div>
-        <div class="admin-alert admin-alert--danger" id="settings-error" role="alert" hidden></div>
+        <div class="admin-card-head admin-settings-subhead">
+          <div>
+            <h2>ราคาตามจังหวัดปลายทาง (กรุงเทพฯ–ปริมณฑลราคาเดียวกัน · ต่างจังหวัดแยกตามจังหวัด)</h2>
+            <p class="admin-muted">ตัวคูณนี้ใช้กับค่าเช่าพื้นฐานของรถแต่ละคันเมื่อลูกค้าเลือกจังหวัดปลายทาง — ค่าที่นี่ใช้กับงานในเบราว์เซอร์/คู่มือจองมือ ส่วนเว็บลูกค้าจริงใช้ค่าที่บันทึกในแท็บ “LINE OA” (Worker)</p>
+          </div>
+        </div>
+        ${provincePricingEditorHtml(Store.normalizeProvincePricing(s.provincePricing))}
+        <div class="admin-alert admin-alert--danger" id="settings-error" role="alert" hidden></div></div>
         <div class="admin-form-actions"><button class="btn btn-gold" type="submit">บันทึกการตั้งค่า</button></div>
       </form>
 
@@ -2358,7 +2507,10 @@
     s.holdMinutes = Math.max(1, Math.round(Number(s.holdMinutes) || 30));
     s.invoiceNote = get('invoiceNote').trim();
     s.contractTerms = get('contractTerms').trim();
-    Store.logActivity(state.db, { type: 'settings', label: 'บันทึกการตั้งค่าร้านและเอกสาร (รวมบัฟเฟอร์/อายุกันคิว)' });
+    const checkedPricing = collectProvincePricingFromForm(form);
+    if (!checkedPricing.ok) return fail(checkedPricing.error || 'ข้อมูลราคาตามจังหวัดไม่ถูกต้อง (ตัวคูณต้องอยู่ระหว่าง 0.10 ถึง 10.00)');
+    s.provincePricing = checkedPricing.pricing;
+    Store.logActivity(state.db, { type: 'settings', label: 'บันทึกการตั้งค่าร้าน เอกสาร และราคาตามจังหวัดปลายทาง (รวมบัฟเฟอร์/อายุกันคิว)' });
     if (!Store.save(state.db)) {
       state.db = backup;
       return fail('บันทึกการตั้งค่าไม่สำเร็จ: พื้นที่จัดเก็บในเบราว์เซอร์เต็มหรือถูกปิด — ค่าที่พิมพ์ยังอยู่ในฟอร์ม');
@@ -2575,6 +2727,14 @@
     const returnDate = isoDate(linePick(src.returnDate, src.return), base.return);
     const pickupTime = clock(linePick(src.pickupTime, base.pickupTime), base.pickupTime);
     const returnTime = clock(linePick(src.returnTime, base.returnTime), base.returnTime);
+    const destinationRaw = linePick(src.destinationProvince, src.destination_province, '') || linePick(src.destinationProvinceName, src.destination_province_name, '') || base.destinationProvince || '';
+    const destinationProvince = Store.normalizeProvinceCode(destinationRaw) || '';
+    const destinationInfo = destinationProvince ? Store.provinceInfo(destinationProvince) : null;
+    const destinationProvinceName = String(lineText(linePick(src.destinationProvinceName, src.destination_province_name, ''), '') || base.destinationProvinceName || (destinationInfo ? destinationInfo.name : '')).slice(0, 80);
+    const destinationZone = destinationInfo ? destinationInfo.zone : '';
+    const destinationZoneLabel = destinationInfo ? destinationInfo.zoneLabel : '';
+    const rawProvinceMultiplier = lineNum(linePick(src.provinceMultiplier, src.province_multiplier, base.provinceMultiplier), 1);
+    const provinceMultiplier = rawProvinceMultiplier > 0 ? Store.round2(rawProvinceMultiplier) : 1;
 
     const customerSrc = src.customer && typeof src.customer === 'object' ? src.customer : {};
     const customerBase = base.customer && typeof base.customer === 'object' ? base.customer : {};
@@ -2696,6 +2856,9 @@
     const slips = Array.isArray(src.slips)
       ? src.slips.map((s) => (s && typeof s === 'object' ? { ...s } : null)).filter(Boolean)
       : (Array.isArray(base.slips) ? base.slips.map((s) => ({ ...s })) : []);
+    const identityDocuments = Array.isArray(src.identityDocuments)
+      ? src.identityDocuments.map((d) => (d && typeof d === 'object' ? { ...d } : null)).filter(Boolean)
+      : (Array.isArray(base.identityDocuments) ? base.identityDocuments.map((d) => ({ ...d })) : []);
 
     const billingUnits = src.billingUnits !== undefined && src.billingUnits !== null
       ? Math.max(1, Math.round(lineNum(src.billingUnits, 1)))
@@ -2725,6 +2888,11 @@
       pickupTime,
       return: returnDate,
       returnTime,
+      destinationProvince,
+      destinationProvinceName,
+      destinationZone,
+      destinationZoneLabel,
+      provinceMultiplier,
       vehicleId: src.vehicleId !== undefined ? String(src.vehicleId || '') : String(base.vehicleId || ''),
       preferredModel,
       billingUnits,
@@ -2753,6 +2921,7 @@
       docs,
       documents,
       slips,
+      identityDocuments,
       history,
       lineUserId: String(linePick(src.lineUserId, base.lineUserId, '') || ''),
       statusUrl: String(linePick(src.statusUrl, base.statusUrl, '') || ''),
@@ -2793,6 +2962,13 @@
     if (!boot || typeof boot !== 'object') return { vehicles: 0, bookings: 0 };
     let vehicleCount = 0;
     let bookingCount = 0;
+    let settingsChanged = false;
+    state.db.settings = Object.assign(Store.defaultSettings(), state.db.settings || {});
+    const serverSettings = boot.settings && typeof boot.settings === 'object' ? boot.settings : null;
+    if (serverSettings && serverSettings.provincePricing) {
+      state.db.settings.provincePricing = Store.normalizeProvincePricing(serverSettings.provincePricing);
+      settingsChanged = true;
+    }
     state.db.vehicles = Array.isArray(state.db.vehicles) ? state.db.vehicles : [];
     (Array.isArray(boot.vehicles) ? boot.vehicles : []).forEach((raw) => {
       if (!raw || typeof raw !== 'object') return;
@@ -2809,7 +2985,7 @@
       if (!String(raw.ref || raw.id || '').trim()) return;
       if (mergeWorkerBooking(raw)) bookingCount += 1;
     });
-    if (vehicleCount || bookingCount) {
+    if (vehicleCount || bookingCount || settingsChanged) {
       try { Store.save(state.db); } catch (error) { /* keep the merged view in memory if storage is full */ }
     }
     return { vehicles: vehicleCount, bookings: bookingCount };
@@ -3203,6 +3379,7 @@
         pictureUrl: c.pictureUrl || '',
         lineUserId: c.lineUserId || '',
         phone: c.phone || '',
+        email: c.email || '',
         isFollowing: Boolean(c.isFollowing),
         bookingCount: Number(c.bookingCount) || 0,
         updatedAt: c.lastSeenAt || c.lastFollowedAt || c.joinedAt || '',
@@ -3212,6 +3389,7 @@
         pictureUrl: '',
         lineUserId: '',
         phone: '',
+        email: '',
         isFollowing: c.isFollowing,
         bookingCount: c.bookingCount,
         updatedAt: c.lastSeenAt || '',
@@ -3226,12 +3404,12 @@
       ${rows.length ? `<div class="line-table-wrap"><table class="line-table">
         <thead><tr><th>ลูกค้า</th><th>สถานะติดตาม</th><th>จำนวนการจอง</th><th>อัปเดตล่าสุด</th></tr></thead>
         <tbody>${rows.map((c) => `<tr data-line-customer-row>
-          <td><div class="line-cust-cell">${c.pictureUrl ? `<img class="line-cust-avatar" src="${esc(c.pictureUrl)}" alt="" loading="lazy">` : `<span class="line-cust-avatar line-cust-avatar--initial" aria-hidden="true">${esc(String(c.displayName || 'L').trim().slice(0, 1))}</span>`}<div><strong>${esc(c.displayName)}</strong><small>${c.local ? esc(c.phone || 'บันทึกจากหน้าเว็บในเครื่องนี้') : esc(c.phone || maskUserId(c.lineUserId))}</small></div></div></td>
+          <td><div class="line-cust-cell">${c.pictureUrl ? `<img class="line-cust-avatar" src="${esc(c.pictureUrl)}" alt="" loading="lazy">` : `<span class="line-cust-avatar line-cust-avatar--initial" aria-hidden="true">${esc(String(c.displayName || 'L').trim().slice(0, 1))}</span>`}<div><strong>${esc(c.displayName)}</strong><small>${c.local ? esc(c.phone || 'บันทึกจากหน้าเว็บในเครื่องนี้') : esc([c.phone, c.email].filter(Boolean).join(' · ') || maskUserId(c.lineUserId))}</small></div></div></td>
           <td>${c.isFollowing === true ? '<span class="line-chip is-ok">ติดตามอยู่</span>' : c.isFollowing === false ? '<span class="line-chip is-muted">เลิกติดตาม</span>' : '<span class="line-chip is-muted">ในเครื่อง</span>'}</td>
           <td><strong>${esc(String(c.bookingCount))}</strong> การจอง</td>
           <td>${esc(c.updatedAt ? thaiDateTime(c.updatedAt) : '—')}</td>
         </tr>`).join('')}</tbody>
-      </table></div>` : '<div class="admin-empty"><strong>ยังไม่มีลูกค้า LINE OA ในระบบ</strong><p>เมื่อมีลูกค้าเพิ่มเพื่อน LINE OA หรือจองรถผ่าน LINE ระบบจะแสดงรายชื่อที่นี่โดยอัตโนมัติ</p></div>'}
+      </table></div>` : '<div class="admin-empty"><strong>ยังไม่มีลูกค้า LINE OA ในระบบ</strong><p>เมื่อลูกค้าเพิ่มเพื่อน LINE OA หรือกดเปิดหน้าจองผ่าน LIFF/จองรถผ่าน LINE ระบบจะบันทึกรายชื่อไว้ที่นี่อัตโนมัติ รวมถึงลูกค้าเดิมที่ไม่ต้องบล็อกแล้วแอดใหม่</p></div>'}
     </section>`;
   }
 
@@ -3355,6 +3533,7 @@
         paymentNote: server.paymentNote || '',
         lineBasicId: server.lineBasicId || '',
         shopName: server.shopName || '',
+        provincePricing: Store.normalizeProvincePricing(server.provincePricing || local.provincePricing),
       };
     }
     return {
@@ -3370,6 +3549,7 @@
       paymentNote: local.paymentNote || '',
       lineBasicId: '',
       shopName: local.shopName || '',
+      provincePricing: Store.normalizeProvincePricing(local.provincePricing),
     };
   }
 
@@ -3401,6 +3581,28 @@
         <div class="admin-form-actions">
           <button type="submit" class="btn btn-gold" id="line-settings-submit">บันทึกการตั้งค่าขึ้นเซิร์ฟเวอร์</button>
           <span class="line-hint">คีย์ลับ LINE ทั้งหมดอยู่ใน Worker Secrets เท่านั้น — ฟอร์มนี้ไม่รับหรือเก็บ token/secret</span>
+        </div>
+      </form>
+    </section>`;
+  }
+
+  function lineProvincePricingCardHtml() {
+    const v = lineSettingsValues();
+    const connected = Boolean(LineBridge && LineBridge.enabled && LineBridge.hasAdminKey());
+    return `<section class="admin-card line-settings-card line-province-card" aria-labelledby="line-province-title">
+      <div class="admin-card-head">
+        <div>
+          <h2 id="line-province-title">ราคาตามจังหวัดปลายทาง (ใช้กับเว็บจองและ Worker จริง)</h2>
+          <p class="admin-muted">กรุงเทพฯ และปริมณฑลใช้ตัวคูณเดียวกัน · ต่างจังหวัดแยกตัวคูณรายจังหวัด — บันทึกลง <code>settings.province_pricing</code> ของ Worker เมื่อลูกค้าจอง ระบบจะคิดค่าเช่าจากราคารถ × ตัวคูณจังหวัดนั้นทันที</p>
+        </div>
+        <span class="line-chip ${connected ? 'is-ok' : 'is-warn'}">${connected ? 'พร้อมบันทึกขึ้นเซิร์ฟเวอร์' : 'ต้องซิงก์เซิร์ฟเวอร์ก่อน'}</span>
+      </div>
+      <form id="line-province-form" class="admin-form line-settings-form" novalidate>
+        ${provincePricingEditorHtml(v.provincePricing)}
+        <p class="line-form-msg" id="line-province-msg" role="status" hidden></p>
+        <div class="admin-form-actions">
+          <button type="submit" class="btn btn-gold" id="line-province-submit">บันทึกราคาตามจังหวัดขึ้นเซิร์ฟเวอร์</button>
+          <span class="line-hint">ค่าเริ่มต้นเป็นราคาตัวอย่างแยกตามภาค — ตรวจราคาจริงกับร้านก่อนเปิดรับจอง</span>
         </div>
       </form>
     </section>`;
@@ -3476,6 +3678,7 @@
       ${lineGalleryCardHtml()}
       ${lineLogsCardHtml()}
       ${lineSettingsCardHtml()}
+      ${lineProvincePricingCardHtml()}
     </div>`;
     renderFlexGallery();
   }
@@ -3579,6 +3782,46 @@
     lineState.message = 'บันทึกคีย์สำหรับเรียกเซิร์ฟเวอร์แล้ว (เก็บเฉพาะในเบราว์เซอร์นี้) กำลังซิงก์ข้อมูล…';
     lineState.messageTone = 'info';
     void syncLineHub({ manual: true });
+  }
+
+  async function handleLineProvinceSettingsSubmit(form) {
+    if (!form) return;
+    const msg = $('#line-province-msg');
+    const setMsg = (text, isError) => {
+      if (!msg) return;
+      msg.hidden = !text;
+      msg.textContent = text || '';
+      msg.className = 'line-form-msg ' + (isError ? 'is-error' : 'is-success');
+    };
+    if (!LineBridge || !LineBridge.enabled) { setMsg('ต้องเชื่อมต่อเซิร์ฟเวอร์ LINE OA ก่อนบันทึกราคาตามจังหวัด', true); return; }
+    if (!LineBridge.hasAdminKey()) { setMsg('กรุณาใส่ Admin API Key แล้วซิงก์ข้อมูลก่อนบันทึกราคาตามจังหวัด', true); return; }
+    const checked = collectProvincePricingFromForm(form);
+    if (!checked.ok) { setMsg(checked.error || 'ข้อมูลราคาตามจังหวัดไม่ถูกต้อง', true); return; }
+    const submitBtn = $('#line-province-submit');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.setAttribute('aria-busy', 'true'); submitBtn.textContent = 'กำลังบันทึก…'; }
+    const res = await LineBridge.updateSettings({ provincePricing: checked.pricing });
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.removeAttribute('aria-busy'); submitBtn.textContent = 'บันทึกราคาตามจังหวัดขึ้นเซิร์ฟเวอร์'; }
+    if (res && res.ok) {
+      const saved = Store.normalizeProvincePricing(res.settings && res.settings.provincePricing ? res.settings.provincePricing : checked.pricing);
+      if (lineState.bootstrap) {
+        lineState.bootstrap.settings = { ...(lineState.bootstrap.settings || {}), ...(res.settings || {}), provincePricing: saved };
+      }
+      try {
+        state.db = Store.load();
+        state.db.settings = Object.assign(Store.defaultSettings(), state.db.settings || {});
+        state.db.settings.provincePricing = saved;
+        Store.save(state.db);
+      } catch (error) { /* local preview sync is best-effort */ }
+      lineState.message = 'บันทึกราคาตามจังหวัดปลายทางขึ้นเซิร์ฟเวอร์แล้ว — เว็บจองและ Worker ใช้ราคาชุดนี้';
+      lineState.messageTone = 'success';
+      renderLineHub();
+      toast('บันทึกราคาตามจังหวัดขึ้นเซิร์ฟเวอร์แล้ว');
+    } else {
+      let message = (res && res.error) || 'บันทึกราคาตามจังหวัดไม่สำเร็จ';
+      if (res && res.status === 401) message = 'Admin API Key ไม่ถูกต้องหรือไม่มีสิทธิ์';
+      setMsg(message, true);
+      toast(message);
+    }
   }
 
   async function handleLineSettingsSubmit(form) {
@@ -4071,11 +4314,12 @@
     const form = event.target.closest('#manual-form');
     if (!form) return;
     const name = event.target.name;
-    if (name === 'vehicleId' || name === 'type') {
+    if (name === 'vehicleId' || name === 'type' || name === 'destinationProvince') {
       const v = getVehicle(form.elements.vehicleId.value);
       const type = form.elements.type.value === 'monthly' ? 'monthly' : 'daily';
-      // Always refresh or clear the rate so an old daily/monthly price never lingers.
-      const rate = vehicleRateFor(v, type);
+      const provinceCode = form.elements.destinationProvince ? form.elements.destinationProvince.value : 'bangkok';
+      // Always refresh or clear the rate so an old daily/monthly/province price never lingers.
+      const rate = vehicleRateFor(v, type, provinceCode);
       form.elements.rate.value = String(rate);
     }
     if (name === 'pickup') {
@@ -4188,6 +4432,11 @@
     if (event.target.id === 'line-settings-form') {
       event.preventDefault();
       void handleLineSettingsSubmit(event.target);
+      return;
+    }
+    if (event.target.id === 'line-province-form') {
+      event.preventDefault();
+      void handleLineProvinceSettingsSubmit(event.target);
       return;
     }
     if (event.target.id === 'settings-form') {

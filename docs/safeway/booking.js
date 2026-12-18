@@ -88,16 +88,20 @@
 
   const pickup = form.querySelector('input[name="pickup"]');
   const returnDate = form.querySelector('input[name="return"]');
+  const destinationSelect = form.querySelector('#destination-province');
+  const priceEstimate = document.querySelector('#price-estimate');
   const modelInput = form.querySelector('input[name="model"]');
   const preview = document.querySelector('#message-preview');
   const previewTitle = document.querySelector('#message-title');
   const lineLink = document.querySelector('#line-message');
   const message = document.querySelector('#message');
+  const previewContactWarning = document.querySelector('#preview-contact-warning');
   const copyButton = document.querySelector('#copy-message');
   const copyStatus = document.querySelector('#copy-status');
   const prefillNote = document.querySelector('#prefill-note');
   const customerName = document.querySelector('#customer-name');
   const customerPhone = document.querySelector('#customer-phone');
+  const customerEmail = document.querySelector('#customer-email');
   const customerLine = document.querySelector('#customer-line');
   const adminSaveNote = document.querySelector('#admin-save-note');
   const submitDemoButton = document.querySelector('#submit-demo-request');
@@ -115,16 +119,163 @@
     type: document.querySelector('#summary-type'),
     pickup: document.querySelector('#summary-pickup'),
     returnDate: document.querySelector('#summary-return'),
+    province: document.querySelector('#summary-province'),
     model: document.querySelector('#summary-model'),
   };
+
+  const FALLBACK_PROVINCE = Object.freeze({
+    code: 'bangkok',
+    name: 'กรุงเทพมหานคร',
+    zone: 'bangkok_vicinity',
+    zoneLabel: 'กรุงเทพฯ และปริมณฑล (ราคาเดียวกัน)',
+  });
 
   function selectedRentalType() {
     const checked = form.querySelector('input[name="rental-type"]:checked');
     return checked && checked.value === 'monthly' ? 'monthly' : 'daily';
   }
 
+  function selectedProvince() {
+    const Store = window.SafewayStore;
+    const raw = destinationSelect ? destinationSelect.value : '';
+    try {
+      const info = Store && typeof Store.provinceInfo === 'function' ? Store.provinceInfo(raw) : null;
+      if (info) return info;
+    } catch (error) { /* fall through to Bangkok default */ }
+    return FALLBACK_PROVINCE;
+  }
+
+  function currentProvincePricing() {
+    const Store = window.SafewayStore;
+    if (!Store) return {};
+    try {
+      const cfg = LineBridge && typeof LineBridge.getConfig === 'function' ? LineBridge.getConfig() : null;
+      if (cfg && cfg.provincePricing) return Store.normalizeProvincePricing(cfg.provincePricing);
+      const db = Store.load();
+      return Store.normalizeProvincePricing(db && db.settings ? db.settings.provincePricing : null);
+    } catch (error) {
+      return Store.defaultProvincePricing();
+    }
+  }
+
+  function estimateVehicles() {
+    const cfg = LineBridge && typeof LineBridge.getConfig === 'function' ? LineBridge.getConfig() : null;
+    let list = cfg && cfg.ok !== false && Array.isArray(cfg.vehicles) ? cfg.vehicles.filter((v) => v && v.status === 'ready') : [];
+    if (!list.length) {
+      try {
+        const db = window.SafewayStore ? window.SafewayStore.load() : null;
+        list = (db && Array.isArray(db.vehicles) ? db.vehicles : []).filter((v) => v && v.status === 'ready');
+      } catch (error) { list = []; }
+    }
+    return list;
+  }
+
+  function findEstimateVehicle(vehicles) {
+    const list = Array.isArray(vehicles) ? vehicles : [];
+    if (!list.length) return null;
+    const wanted = String(modelInput ? modelInput.value : '').trim().toLowerCase();
+    if (wanted) {
+      const exact = list.find((v) => String(v.name || '').toLowerCase() === wanted || String(v.shortName || v.short || '').toLowerCase() === wanted);
+      if (exact) return exact;
+      const partial = list.find((v) => {
+        const name = String(v.name || '').toLowerCase();
+        const short = String(v.shortName || v.short || '').toLowerCase();
+        return (name && (wanted.includes(name) || name.includes(wanted))) || (short && wanted.includes(short));
+      });
+      if (partial) return partial;
+    }
+    return list[0];
+  }
+
+  function renderPriceEstimate() {
+    if (!priceEstimate) return;
+    const Store = window.SafewayStore;
+    if (!Store) { priceEstimate.hidden = true; return; }
+    const provinceInfo = selectedProvince();
+    const pricing = currentProvincePricing();
+    const multiplier = Number(pricing[provinceInfo.code]) > 0 ? Number(pricing[provinceInfo.code]) : 1;
+    const vehicle = findEstimateVehicle(estimateVehicles());
+    const type = selectedRentalType();
+    const unitLabel = type === 'monthly' ? 'เดือน' : 'วัน';
+    let text = '';
+    if (vehicle) {
+      const baseRate = type === 'monthly' && Number(vehicle.monthlyRate) > 0
+        ? Number(vehicle.monthlyRate)
+        : (Number(vehicle.dailyRate) || 0);
+      if (baseRate > 0) {
+        const rate = Store.provinceRate(baseRate, provinceInfo.code, pricing);
+        const hasRange = isIsoDate(pickup.value) && isIsoDate(returnDate.value) && returnDate.value >= pickup.value;
+        const zoneNote = provinceInfo.zone === 'bangkok_vicinity' ? 'กรุงเทพฯ และปริมณฑลราคาเดียวกัน' : 'ต่างจังหวัด · ราคาตามจังหวัด';
+        const multiplierText = multiplier.toFixed(2);
+        if (hasRange) {
+          const days = Math.max(1, Store.diffDays(pickup.value, returnDate.value));
+          const units = type === 'monthly' ? Math.max(1, Math.ceil(days / 30)) : days;
+          const total = Store.round2(rate * units);
+          text = 'ประเมินราคาเบื้องต้น: ' + vehicle.name + ' · ' + units + ' ' + unitLabel + ' × ' + Store.money(rate) + ' บาท = ' + Store.money(total) + ' บาท (' + provinceInfo.name + ' · ' + zoneNote + ' · ตัวคูณ ' + multiplierText + ') — ยังไม่รวมค่าบริการรับ–ส่งและส่วนลด';
+        } else {
+          text = 'อัตราตามจังหวัด (' + provinceInfo.name + '): ' + vehicle.name + ' ' + Store.money(rate) + ' บาท/' + unitLabel + ' · ตัวคูณ ' + multiplierText + ' (' + zoneNote + ')';
+        }
+      }
+    }
+    if (!text) text = 'จังหวัดปลายทาง: ' + provinceInfo.name + ' · ' + provinceInfo.zoneLabel + ' · ตัวคูณ ' + multiplier.toFixed(2);
+    priceEstimate.textContent = text;
+    priceEstimate.hidden = false;
+  }
+
   function rentalLabel(type) {
     return type === 'monthly' ? 'รายเดือน' : 'รายวัน';
+  }
+
+  function contactEmail() {
+    return customerEmail ? customerEmail.value.trim().slice(0, 120) : '';
+  }
+
+  function isValidEmail(value) {
+    const email = String(value || '').trim();
+    return email.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+  }
+
+  // Required booking fields: name, phone, email. LINE ID stays optional.
+  // Whitespace-only values pass the native `required` check, so custom messages cover both.
+  function validateContactFields() {
+    let ok = true;
+    if (customerName) {
+      const missing = !customerName.value.trim();
+      customerName.setCustomValidity(missing ? 'กรุณากรอกชื่อผู้จอง' : '');
+      if (missing) ok = false;
+    }
+    if (customerPhone) {
+      const missing = !customerPhone.value.trim();
+      customerPhone.setCustomValidity(missing ? 'กรุณากรอกเบอร์โทรติดต่อ' : '');
+      if (missing) ok = false;
+    }
+    if (customerEmail) {
+      const email = contactEmail();
+      const message = !email ? 'กรุณากรอกอีเมล' : (isValidEmail(email) ? '' : 'กรุณากรอกอีเมลให้ถูกต้อง เช่น name@example.com');
+      customerEmail.setCustomValidity(message);
+      if (message) ok = false;
+    }
+    return ok;
+  }
+
+  function contactFieldsReady() {
+    const name = customerName ? customerName.value.trim() : '';
+    const phone = customerPhone ? customerPhone.value.trim() : '';
+    return Boolean(name && phone && isValidEmail(contactEmail()));
+  }
+
+  function updatePreviewContactWarning() {
+    if (!previewContactWarning) return;
+    previewContactWarning.hidden = contactFieldsReady();
+  }
+
+  // Auto-preview on landing (before the visitor fills contact fields) only checks the schedule.
+  function scheduleFieldsValid() {
+    if (!pickup.value || !returnDate.value) return false;
+    if (pickup.validity && !pickup.validity.valid) return false;
+    if (returnDate.validity && !returnDate.validity.valid) return false;
+    if (destinationSelect && destinationSelect.validity && !destinationSelect.validity.valid) return false;
+    return true;
   }
 
   function setSummaryValue(node, text, isEmpty) {
@@ -137,12 +288,31 @@
     setSummaryValue(summary.type, rentalLabel(selectedRentalType()), false);
     setSummaryValue(summary.pickup, pickup.value ? thaiShortDate(pickup.value) : 'ยังไม่เลือก', !pickup.value);
     setSummaryValue(summary.returnDate, returnDate.value ? thaiShortDate(returnDate.value) : 'ยังไม่เลือก', !returnDate.value);
+    setSummaryValue(summary.province, selectedProvince().name, false);
     const model = modelInput.value.trim();
     setSummaryValue(summary.model, model || 'ให้ร้านแนะนำ', !model);
+    renderPriceEstimate();
   }
 
+  // v7 dedupe fingerprint shape stays exactly the same (pickup, return, type, preferredModel,
+  // customer, customerNote, message). The destination province lives inside the human-readable
+  // message (so changing it changes the fingerprint) and is added separately when saving.
   function currentFormSnapshot() {
-    try { return JSON.stringify(buildDemoRequestPayload()); } catch (error) { return ''; }
+    try {
+      const payload = buildDemoRequestPayload();
+      payload.destinationProvince = selectedProvince().code;
+      payload.customerEmail = contactEmail();
+      return JSON.stringify(payload);
+    } catch (error) { return ''; }
+  }
+
+  function buildStorePayload(payload) {
+    const province = selectedProvince();
+    return Object.assign({}, payload, {
+      destinationProvince: province.code,
+      destinationProvinceName: province.name,
+      customer: Object.assign({}, payload.customer || {}, { email: contactEmail() }),
+    });
   }
 
   function hidePreview() {
@@ -186,15 +356,45 @@
     if (!customer) return;
     const displayName = String(customer.displayName || '').trim() || 'ลูกค้า LINE';
     const pictureUrl = String(customer.pictureUrl || '').trim();
+    const storedPhone = String(customer.phone || '').trim().slice(0, 40);
+    const storedEmail = String(customer.email || '').trim().slice(0, 120);
+    // A verified LINE session may replace auto-prefilled local values, but never overwrite
+    // something the visitor typed themselves.
+    const canPrefill = (field) => Boolean(field && (!field.value.trim() || field.dataset.prefilled === '1'));
     if (lineBanner) lineBanner.hidden = false;
     if (lineBannerName) lineBannerName.textContent = displayName;
     if (lineBannerAvatar) {
       lineBannerAvatar.src = pictureUrl || LINE_FALLBACK_AVATAR;
       lineBannerAvatar.alt = 'รูปโปรไฟล์ LINE ของ ' + displayName;
     }
-    if (customerName && !customerName.value.trim()) customerName.value = displayName.slice(0, 80);
-    if (customerLine && !customerLine.value.trim()) customerLine.value = ('LINE: ' + displayName).slice(0, 60);
+    if (canPrefill(customerName)) {
+      customerName.value = displayName.slice(0, 80);
+      delete customerName.dataset.prefilled;
+    }
+    if (canPrefill(customerPhone) && storedPhone) {
+      customerPhone.value = storedPhone;
+      customerPhone.setCustomValidity('');
+      delete customerPhone.dataset.prefilled;
+    }
+    if (canPrefill(customerEmail) && isValidEmail(storedEmail)) {
+      customerEmail.value = storedEmail;
+      customerEmail.setCustomValidity('');
+      delete customerEmail.dataset.prefilled;
+    }
+    if (canPrefill(customerLine)) {
+      customerLine.value = ('LINE: ' + displayName).slice(0, 60);
+      delete customerLine.dataset.prefilled;
+    }
     updateSummary();
+    // If the automatic preview already opened before LIFF finished resolving, refresh it with the
+    // captured customer profile / saved contact details so the first message is complete.
+    if (!preview.hidden) {
+      message.value = buildMessage();
+      lineLink.href = shopLine + '/?' + encodeURIComponent(message.value);
+      updatePreviewContactWarning();
+      previewSnapshot = currentFormSnapshot();
+      fitMessageHeight();
+    }
   }
 
   function liveLineFriendInfo() {
@@ -295,13 +495,22 @@
       noteBits.push('รุ่นที่ลูกค้าสนใจเป็นพิเศษ: ' + payload.preferredModel);
     }
     if (payload.message) noteBits.push(payload.message);
+    const province = selectedProvince();
     const body = {
       pickup: payload.pickup,
       return: payload.return,
       type: payload.type,
       pickupTime: '09:00',
       returnTime: '09:00',
-      customer: { ...(payload.customer || {}) },
+      destinationProvince: payload.destinationProvince || province.code,
+      destinationProvinceName: payload.destinationProvinceName || province.name,
+      customer: {
+        ...(payload.customer || {}),
+        name: String((payload.customer && payload.customer.name) || '').trim(),
+        phone: String((payload.customer && payload.customer.phone) || '').trim(),
+        email: String((payload.customer && payload.customer.email) || contactEmail()).trim().slice(0, 120),
+        lineId: String((payload.customer && payload.customer.lineId) || '').trim().slice(0, 60),
+      },
       customerNote: noteBits.filter(Boolean).join('\n').slice(0, 800),
       notifyLine: true,
     };
@@ -353,18 +562,22 @@
     const model = modelInput.value.trim();
     const name = customerName ? customerName.value.trim() : '';
     const phone = customerPhone ? customerPhone.value.trim() : '';
+    const email = contactEmail();
     const lineId = customerLine ? customerLine.value.trim() : '';
+    const province = selectedProvince();
     const lines = [
       'สวัสดีค่ะ/ครับ ขอสอบถามรถว่าง SafewayCarRentals',
       'เช่า' + rentalLabel(selectedRentalType()),
       'รับรถ ' + thaiLongDate(pickup.value),
       'คืนรถ ' + thaiLongDate(returnDate.value),
+      'จังหวัดปลายทาง: ' + province.name + ' (' + (province.zone === 'bangkok_vicinity' ? 'กรุงเทพฯ และปริมณฑลราคาเดียวกัน' : 'ต่างจังหวัด ราคาตามจังหวัด') + ')',
       model ? 'สนใจ/รายละเอียด: ' + model : 'ขอคำแนะนำรุ่นที่ว่าง',
       'รบกวนแจ้งค่าเช่า ค่ารับและส่ง และเงินประกันด้วยค่ะ/ครับ',
     ];
     if (name) lines.push('ชื่อผู้จอง: ' + name);
-    const contact = [phone, lineId ? 'LINE ' + lineId : ''].filter(Boolean).join(' / ');
-    if (contact) lines.push('ติดต่อกลับ: ' + contact);
+    if (phone) lines.push('เบอร์โทรติดต่อ: ' + phone);
+    if (email) lines.push('อีเมล: ' + email);
+    if (lineId) lines.push('LINE ID: ' + lineId);
     return lines.join('\n');
   }
 
@@ -386,14 +599,19 @@
 
   function matchesDemoRequest(record, payload) {
     if (!record || record.source !== 'website' || record.demo === true) return false;
+    const hasProvince = Object.prototype.hasOwnProperty.call(payload, 'destinationProvince');
+    const recordProvince = String(record.destinationProvince || 'bangkok');
+    const hasEmail = Boolean(payload.customer && Object.prototype.hasOwnProperty.call(payload.customer, 'email'));
     return record.pickup === payload.pickup
       && record.return === payload.return
       && record.type === payload.type
+      && (!hasProvince || recordProvince === String(payload.destinationProvince || 'bangkok'))
       && record.preferredModel === payload.preferredModel
       && record.customerNote === payload.customerNote
       && record.message === payload.message
       && String(record.customer && record.customer.name || '') === payload.customer.name
       && String(record.customer && record.customer.phone || '') === payload.customer.phone
+      && (!hasEmail || String(record.customer && record.customer.email || '') === String(payload.customer.email || ''))
       && String(record.customer && record.customer.lineId || '') === payload.customer.lineId;
   }
 
@@ -453,8 +671,14 @@
     // Keep the visible confirmation stable if a browser fires a no-op change event on blur.
     previewSnapshot = currentFormSnapshot();
     const payload = buildDemoRequestPayload();
-    if (payload.customer.name || payload.customer.phone || payload.customer.lineId) {
-      try { window.localStorage.setItem('safeway-customer-last', JSON.stringify(payload.customer)); } catch (error) {}
+    const savedContact = {
+      name: payload.customer.name,
+      phone: payload.customer.phone,
+      email: contactEmail(),
+      lineId: payload.customer.lineId,
+    };
+    if (savedContact.name || savedContact.phone || savedContact.email || savedContact.lineId) {
+      try { window.localStorage.setItem('safeway-customer-last', JSON.stringify(savedContact)); } catch (error) {}
     }
     // If this local request was already synced to the Worker earlier, show its status link again
     // without creating a duplicate booking on the server.
@@ -468,6 +692,7 @@
     if (!submitDemoButton || savingDemoRequest || preview.hidden) return;
     syncDateLimits(form);
     updateSummary();
+    validateContactFields();
     if (!form.reportValidity()) return;
 
     savingDemoRequest = true;
@@ -485,6 +710,7 @@
       const Store = window.SafewayStore;
       if (!Store || typeof Store.addWebsiteRequest !== 'function') throw new Error('store-unavailable');
       const payload = buildDemoRequestPayload();
+      const storePayload = buildStorePayload(payload);
       const fingerprint = await fingerprintDemoRequest(payload);
       markerKey = submissionKeyPrefix + fingerprint;
       const rows = readRequestStore(Store);
@@ -493,7 +719,7 @@
       if (markerText) marker = JSON.parse(markerText);
 
       if (marker && (marker.state === 'saved' || marker.state === 'pending') && marker.id && marker.ref) {
-        const existing = findStoredRequest(Store, marker.id, marker.ref, payload);
+        const existing = findStoredRequest(Store, marker.id, marker.ref, storePayload);
         if (existing) {
           confirmDemoRequest(existing.ref, true);
           keepButtonDisabled = true;
@@ -516,9 +742,9 @@
         const currentPending = pending && rows.current.find((booking) => booking.id === pending.id && booking.ref === pending.ref);
         if (pending) {
           if ((!marker.id || pending.id === marker.id)
-            && matchesDemoRequest(pending, payload)
+            && matchesDemoRequest(pending, storePayload)
             && currentPending
-            && matchesDemoRequest(currentPending, payload)) {
+            && matchesDemoRequest(currentPending, storePayload)) {
             saveSubmissionMarker(markerKey, { state: 'saved', id: pending.id, ref: pending.ref });
             confirmDemoRequest(pending.ref, true);
             keepButtonDisabled = true;
@@ -538,16 +764,16 @@
 
       let returned;
       try {
-        returned = Store.addWebsiteRequest(payload);
+        returned = Store.addWebsiteRequest(storePayload);
       } catch (error) {
         const afterError = readRequestStore(Store);
         const committed = afterError.persisted.find((booking) => booking.ref === expectedRef);
         const stillReadable = committed && afterError.current.some((booking) => booking.id === committed.id && booking.ref === committed.ref);
         const currentCommitted = committed && afterError.current.find((booking) => booking.id === committed.id && booking.ref === committed.ref);
-        if (committed && stillReadable && matchesDemoRequest(committed, payload) && matchesDemoRequest(currentCommitted, payload)) {
+        if (committed && stillReadable && matchesDemoRequest(committed, storePayload) && matchesDemoRequest(currentCommitted, storePayload)) {
           saveSubmissionMarker(markerKey, { state: 'saved', id: committed.id, ref: committed.ref });
           confirmDemoRequest(committed.ref);
-          void syncBookingToLine(committed.ref, payload);
+          void syncBookingToLine(committed.ref, storePayload);
           keepButtonDisabled = true;
           return;
         }
@@ -559,7 +785,7 @@
         try { saveSubmissionMarker(markerKey, { state: 'pending', id: returned.id, ref: returned.ref }); } catch (error) {}
       }
       const stored = returned && returned.id && returned.ref
-        ? findStoredRequest(Store, returned.id, returned.ref, payload)
+        ? findStoredRequest(Store, returned.id, returned.ref, storePayload)
         : null;
       if (!stored) {
         setDemoRequestStatus('ยังยืนยันการบันทึกไม่ได้ จึงยังไม่มีเลขรับเรื่องแสดง กรุณาลองใหม่อีกครั้ง', true);
@@ -568,7 +794,7 @@
 
       try { saveSubmissionMarker(markerKey, { state: 'saved', id: stored.id, ref: stored.ref }); } catch (error) {}
       confirmDemoRequest(stored.ref);
-      void syncBookingToLine(stored.ref, payload);
+      void syncBookingToLine(stored.ref, storePayload);
       keepButtonDisabled = true;
     } catch (error) {
       setDemoRequestStatus('บันทึกคำขอทดลองไม่สำเร็จ ยังไม่มีเลขรับเรื่องแสดง กรุณาตรวจข้อมูลแล้วลองใหม่', true);
@@ -590,10 +816,16 @@
     if (event) event.preventDefault();
     syncDateLimits(form);
     updateSummary();
-    if (!form.reportValidity()) return;
+    if (options.auto) {
+      if (!scheduleFieldsValid()) return;
+    } else {
+      validateContactFields();
+      if (!form.reportValidity()) return;
+    }
 
     message.value = buildMessage();
     lineLink.href = shopLine + '/?' + encodeURIComponent(message.value);
+    updatePreviewContactWarning();
     preview.hidden = false;
     previewSnapshot = currentFormSnapshot();
     fitMessageHeight();
@@ -628,6 +860,14 @@
   form.addEventListener('input', handleFormEdited);
   form.addEventListener('change', handleFormEdited);
   form.addEventListener('submit', (event) => showPreview(event));
+  [customerName, customerPhone, customerEmail].forEach((field) => {
+    if (!field) return;
+    field.addEventListener('input', () => {
+      field.setCustomValidity('');
+      delete field.dataset.prefilled;
+    });
+  });
+  if (customerLine) customerLine.addEventListener('input', () => { delete customerLine.dataset.prefilled; });
 
   if (submitDemoButton) {
     submitDemoButton.addEventListener('click', () => {
@@ -695,6 +935,17 @@
     prefilled = true;
   }
 
+  const requestedProvince = params.get('province') || params.get('destinationProvince') || params.get('destination') || '';
+  if (requestedProvince && destinationSelect) {
+    const province = window.SafewayStore && typeof window.SafewayStore.provinceInfo === 'function'
+      ? window.SafewayStore.provinceInfo(requestedProvince)
+      : null;
+    if (province) {
+      destinationSelect.value = province.code;
+      prefilled = true;
+    }
+  }
+
   const requestedModel = (params.get('model') || '').trim().slice(0, 100);
   if (requestedModel) {
     modelInput.value = requestedModel;
@@ -705,9 +956,17 @@
   try {
     const last = JSON.parse(window.localStorage.getItem('safeway-customer-last') || 'null');
     if (last && typeof last === 'object') {
-      if (customerName && !customerName.value) customerName.value = String(last.name || '').slice(0, 80);
-      if (customerPhone && !customerPhone.value) customerPhone.value = String(last.phone || '').slice(0, 40);
-      if (customerLine && !customerLine.value) customerLine.value = String(last.lineId || '').slice(0, 60);
+      const prefillLocal = (field, value) => {
+        if (!field || field.value.trim()) return;
+        const text = String(value || '').trim();
+        if (!text) return;
+        field.value = text;
+        field.dataset.prefilled = '1';
+      };
+      prefillLocal(customerName, String(last.name || '').slice(0, 80));
+      prefillLocal(customerPhone, String(last.phone || '').slice(0, 40));
+      prefillLocal(customerEmail, String(last.email || '').slice(0, 120));
+      prefillLocal(customerLine, String(last.lineId || '').slice(0, 60));
     }
   } catch (error) {}
 

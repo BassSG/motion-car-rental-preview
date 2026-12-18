@@ -851,6 +851,8 @@ button {
 .select,
 .textarea,
 .field input[type="text"],
+.field input[type="tel"],
+.field input[type="email"],
 .field input[type="date"],
 .field select {
   display: block;
@@ -954,6 +956,34 @@ button {
   font-size: 0.78rem;
   line-height: 1.55;
   color: var(--soft);
+}
+
+.price-estimate {
+  margin-top: 0.6rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--gold-500);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--navy-800);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+html[data-theme="dark"] .price-estimate {
+  border-color: #29425f;
+  border-left-color: var(--gold-400);
+  background: #0b1a2c;
+  color: #f3f6fb;
+}
+
+html[data-forced-dark="on"] .price-estimate {
+  border-color: #051b35;
+  border-left-color: #523909;
+  background: #d6e8fe;
+  color: #0f223a;
 }
 
 /* ---------- Trust strip ---------- */
@@ -8475,6 +8505,8 @@ button.cal-cell:hover {
   html[data-theme="dark"] .select,
   html[data-theme="dark"] .textarea,
   html[data-theme="dark"] .field input[type="text"],
+  html[data-theme="dark"] .field input[type="tel"],
+  html[data-theme="dark"] .field input[type="email"],
   html[data-theme="dark"] .field input[type="date"],
   html[data-theme="dark"] .field select,
   html[data-theme="dark"] .preview-box textarea {
@@ -9518,7 +9550,7 @@ html[data-forced-dark="on"] .field-label span, html[data-forced-dark="on"] .fiel
   color: #778ba2;
 }
 
-html[data-forced-dark="on"] .input, html[data-forced-dark="on"] .select, html[data-forced-dark="on"] .textarea, html[data-forced-dark="on"] .field input[type="text"], html[data-forced-dark="on"] .field input[type="date"], html[data-forced-dark="on"] .field select {
+html[data-forced-dark="on"] .input, html[data-forced-dark="on"] .select, html[data-forced-dark="on"] .textarea, html[data-forced-dark="on"] .field input[type="text"], html[data-forced-dark="on"] .field input[type="tel"], html[data-forced-dark="on"] .field input[type="email"], html[data-forced-dark="on"] .field input[type="date"], html[data-forced-dark="on"] .field select {
   border: 1.5px solid #051b35;
   background: #ffffff;
   color: #eff2f7;
@@ -12264,7 +12296,7 @@ html[data-forced-dark="on"] .form-card, html[data-forced-dark="on"] .side-card {
   background: #d6e8fe;
 }
 
-html[data-forced-dark="on"] .input, html[data-forced-dark="on"] .select, html[data-forced-dark="on"] .textarea, html[data-forced-dark="on"] .field input[type="text"], html[data-forced-dark="on"] .field input[type="date"], html[data-forced-dark="on"] .field select, html[data-forced-dark="on"] .preview-box textarea {
+html[data-forced-dark="on"] .input, html[data-forced-dark="on"] .select, html[data-forced-dark="on"] .textarea, html[data-forced-dark="on"] .field input[type="text"], html[data-forced-dark="on"] .field input[type="tel"], html[data-forced-dark="on"] .field input[type="email"], html[data-forced-dark="on"] .field input[type="date"], html[data-forced-dark="on"] .field select, html[data-forced-dark="on"] .preview-box textarea {
   border-color: #07203d;
   background: #111e2d;
   color: #eff2f7;
@@ -14187,6 +14219,36 @@ html[data-theme="dark"] .portal-finance-row.is-highlight {
   overflow-wrap: anywhere;
 }
 
+.portal-upload .portal-identity-type {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 22rem;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.portal-upload > .portal-form-hint {
+  margin: 0;
+}
+
+.portal-subsection {
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--line);
+}
+
+.portal-subsection > h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.92rem;
+  color: var(--ink);
+}
+
+.portal-subsection > .portal-form-hint {
+  margin: 0 0 0.7rem;
+}
+
 .portal-form-actions {
   display: flex;
   flex-wrap: wrap;
@@ -15749,6 +15811,174 @@ html[data-theme="dark"] .line-quota-track {
 
 .line-settings-form .admin-form-actions .line-hint {
   flex: 1 1 14rem;
+}
+
+/* Destination-province price editor (Admin Settings + LINE OA Worker settings) */
+.admin-settings-subhead {
+  margin-top: 0.4rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.admin-province-editor {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.admin-province-shared {
+  padding: 0.75rem 0.8rem;
+  border: 1px solid rgba(201, 161, 90, 0.45);
+  border-radius: 1rem;
+  background: linear-gradient(135deg, rgba(201, 161, 90, 0.1), rgba(246, 234, 210, 0.24));
+}
+
+.admin-province-shared h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  color: var(--navy-800);
+}
+
+.admin-province-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.admin-province-grid--shared {
+  grid-template-columns: minmax(0, 16rem);
+}
+
+.admin-province-field {
+  padding: 0.5rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--paper);
+  align-content: start;
+}
+
+.admin-province-field > span:first-child {
+  color: var(--navy-800);
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.admin-province-input {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.admin-province-input em {
+  color: var(--gold-ink, #7d5a22);
+  font-style: normal;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.admin-province-field .admin-province-input input {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 0.6rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.admin-province-field small {
+  color: var(--soft);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.admin-province-details {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--ivory);
+  overflow: clip;
+}
+
+.admin-province-details summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.7rem;
+  padding: 0.7rem 0.8rem;
+  cursor: pointer;
+  color: var(--navy-800);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.admin-province-details summary span {
+  color: var(--soft);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.admin-province-groups {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.2rem 0.8rem 0.85rem;
+}
+
+.admin-province-region h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  margin: 0 0 0.4rem;
+  color: var(--navy-800);
+  font-size: 0.78rem;
+}
+
+.admin-province-region h4 span {
+  color: var(--soft);
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+.admin-province-note {
+  margin: 0;
+  color: var(--soft);
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+html[data-theme="dark"] .admin-province-shared {
+  background: rgba(201, 161, 90, 0.12);
+  border-color: rgba(201, 161, 90, 0.4);
+}
+
+html[data-theme="dark"] .admin-province-shared h3,
+html[data-theme="dark"] .admin-province-field > span:first-child,
+html[data-theme="dark"] .admin-province-details summary,
+html[data-theme="dark"] .admin-province-region h4 {
+  color: #f3f6fb;
+}
+
+html[data-theme="dark"] .admin-province-field,
+html[data-theme="dark"] .admin-province-details {
+  border-color: var(--line);
+  background: #0b1a2c;
+}
+
+html[data-theme="dark"] .admin-province-field small,
+html[data-theme="dark"] .admin-province-note,
+html[data-theme="dark"] .admin-province-details summary span {
+  color: #9fb3c8;
+}
+
+@media (max-width: 640px) {
+  .admin-province-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  }
+  .admin-province-grid--shared {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Quick LINE OA action bar inside Booking / Doc dialogs */

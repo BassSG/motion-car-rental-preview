@@ -97,6 +97,12 @@
     other: 'รายการอื่น',
   };
   const ACTOR_LABEL = { customer: 'ลูกค้า', admin: 'ร้าน', system: 'ระบบ', line: 'LINE' };
+  const IDENTITY_TYPE_LABEL = {
+    id_card: 'บัตรประชาชน',
+    driver_license: 'ใบขับขี่',
+    identity: 'เอกสารยืนยันตัวตน (บัตรประชาชน/ใบขับขี่)',
+  };
+  const IDENTITY_SOURCE_LABEL = { web: 'หน้าเว็บ', line: 'LINE' };
 
   const CONTRACT_TERMS = [
     'ผู้เช่าตรวจสภาพรถ อุปกรณ์ และน้ำมันก่อนรับรถ และต้องส่งคืนในสภาพเดิมตามที่รับไป',
@@ -118,8 +124,10 @@
     data: null,
     demo: false,
     lastSlipResult: null,
+    lastIdentityResult: null,
     lastSignResult: null,
     slipImage: null, // { dataUrl, width, height, bytes, sourceWidth, sourceHeight }
+    identityImages: {}, // keyed by form prefix: identity | identity-only
     firstRevealDone: false,
   };
 
@@ -170,6 +178,11 @@
         returnTime: '10:00',
         pickupDateText: thaiDate(pickup),
         returnDateText: thaiDate(ret),
+        destinationProvince: 'bangkok',
+        destinationProvinceName: 'กรุงเทพมหานคร',
+        destinationZone: 'bangkok_vicinity',
+        destinationZoneLabel: 'กรุงเทพฯ และปริมณฑล (ราคาเดียวกัน)',
+        provinceMultiplier: 1,
         rentalType: 'daily',
         rentalTypeLabel: 'รายวัน',
         unitLabel: 'วัน',
@@ -204,6 +217,7 @@
         createdAt,
         updatedAt: approvedAt,
         canSubmitSlip: true,
+        canSubmitIdentity: true,
         canSignContract: true,
         statusUrl,
         invoiceUrl: statusUrl + '#documents',
@@ -243,6 +257,7 @@
       },
       documents: [],
       slips: [],
+      identityDocuments: [],
       payments: [],
       timeline: [
         { eventType: 'created', label: 'สร้างคำขอจองออนไลน์ BK-2569-0001', actor: 'customer', createdAt },
@@ -266,6 +281,9 @@
       settings: { ...settings, paymentInfo: payInfo },
       documents: Array.isArray(data.documents) ? data.documents : (Array.isArray(booking.documents) ? booking.documents : []),
       slips: Array.isArray(data.slips) ? data.slips : [],
+      identityDocuments: Array.isArray(data.identityDocuments)
+        ? data.identityDocuments
+        : (Array.isArray(booking.identityDocuments) ? booking.identityDocuments : []),
       payments: Array.isArray(data.payments) ? data.payments : [],
       timeline: Array.isArray(data.timeline) ? data.timeline : [],
     };
@@ -428,6 +446,7 @@
       <div class="portal-facts">
         <div class="portal-fact"><span>วันรับรถ</span><strong>${esc(pickupText)}</strong></div>
         <div class="portal-fact"><span>วันคืนรถ</span><strong>${esc(returnText)}</strong></div>
+        ${clean(b.destinationProvinceName, '') ? `<div class="portal-fact" data-portal-destination><span>จังหวัดปลายทาง</span><strong>${esc(clean(b.destinationProvinceName, ''))}</strong><small>${esc(clean(b.destinationZoneLabel, ''))}${num(b.provinceMultiplier) > 0 && clean(b.destinationZone, '') === 'upcountry' ? ' · ตัวคูณ ' + num(b.provinceMultiplier).toFixed(2) : ''}</small></div>` : ''}
         <div class="portal-fact"><span>รถที่จัดให้</span><strong>${esc(vehicleName)}</strong><small>${esc(plateBits || 'รายละเอียดรถตามที่ตรวจรับ')}</small></div>
         <div class="portal-fact"><span>ประเภทการเช่า</span><strong>${esc(typeLabel)} · ${units} ${esc(unitLabel)}</strong><small>อัตรา ${baht(b.rate)} / ${esc(unitLabel)}</small></div>
       </div>
@@ -511,13 +530,28 @@
   function slipResultHtml(result) {
     if (!result) return '';
     const slip = result.slip || {};
+    const identity = result.identityDocument || result.identity || null;
+    const identityText = identity ? ' · แนบ' + esc(IDENTITY_TYPE_LABEL[clean(identity.docType)] || 'เอกสารยืนยันตัวตน') + 'แล้ว' : '';
     const count = Array.isArray(result.notifications) ? result.notifications.filter((n) => n && n.ok !== false).length : 0;
     return `<div class="portal-result portal-result--success" id="slip-result" role="status">
       <span class="portal-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
       <div>
-        <strong>${state.demo ? 'โหมดตัวอย่าง: จำลองการส่งแจ้งโอนแล้ว' : 'ส่งแจ้งโอนแล้ว · รอแอดมินตรวจสอบยอด'}</strong>
-        <p>ยอดโอน ${baht(result.amount)} · วันที่ ${esc(thaiDate(result.transferDate))}${result.transferTime ? ' เวลา ' + esc(result.transferTime) + ' น.' : ''} · ${esc(METHOD_LABEL[result.method] || result.method || 'โอนเงิน')}${slip.hasImage || result.hasImage ? ' · แนบรูปสลิปแล้ว' : ''}</p>
-        ${state.demo ? '<p>หน้านี้เป็นข้อมูลสมมติ ยังไม่มีการส่งข้อมูลขึ้นเซิร์ฟเวอร์จริง</p>' : `<p>ระบบแจ้งเตือน LINE แล้ว ${count} รายการ — สถานะมัดจำจะเปลี่ยนเป็น “ยืนยันมัดจำแล้ว” เมื่อร้านตรวจสอบยอดเรียบร้อย</p>`}
+        <strong>${state.demo ? 'โหมดตัวอย่าง: จำลองการส่งแจ้งโอน + เอกสารแล้ว' : 'ส่งแจ้งโอนและเอกสารแล้ว · รอแอดมินตรวจสอบ'}</strong>
+        <p>ยอดโอน ${baht(result.amount)} · วันที่ ${esc(thaiDate(result.transferDate))}${result.transferTime ? ' เวลา ' + esc(result.transferTime) + ' น.' : ''} · ${esc(METHOD_LABEL[result.method] || result.method || 'โอนเงิน')}${slip.hasImage || result.hasImage ? ' · แนบรูปสลิปแล้ว' : ''}${identityText}</p>
+        ${state.demo ? '<p>หน้านี้เป็นข้อมูลสมมติ ยังไม่มีการส่งข้อมูลขึ้นเซิร์ฟเวอร์จริง</p>' : `<p>ระบบแจ้งเตือน LINE แล้ว ${count} รายการ — สถานะมัดจำจะเปลี่ยนเป็น “ยืนยันมัดจำแล้ว” เมื่อร้านตรวจสอบยอดและเอกสารเรียบร้อย</p>`}
+      </div>
+    </div>`;
+  }
+
+  function identityResultHtml(doc) {
+    if (!doc) return '';
+    const label = IDENTITY_TYPE_LABEL[clean(doc.docType)] || clean(doc.docTypeLabel, 'เอกสารยืนยันตัวตน');
+    const sourceLabel = IDENTITY_SOURCE_LABEL[clean(doc.source)] || clean(doc.sourceLabel, 'หน้าเว็บ');
+    return `<div class="portal-result portal-result--success" id="identity-result" role="status">
+      <span class="portal-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+      <div>
+        <strong>${state.demo ? 'โหมดตัวอย่าง: จำลองการส่งเอกสารยืนยันตัวตนแล้ว' : 'ส่งเอกสารยืนยันตัวตนแล้ว · รอแอดมินตรวจสอบ'}</strong>
+        <p>${esc(label)} · ${esc(thaiDateTime(doc.createdAt || new Date().toISOString()))} · ส่งผ่าน ${esc(sourceLabel)} — เอกสารบันทึกเข้าที่การจองเดียวกันกับสลิป</p>
       </div>
     </div>`;
   }
@@ -544,6 +578,55 @@
     </div>`;
   }
 
+  function identityHistoryHtml(docs) {
+    if (!docs || !docs.length) return '';
+    const badge = (status) => {
+      if (status === 'verified') return '<span class="portal-pill portal-pill--ok">ตรวจสอบแล้ว</span>';
+      if (status === 'rejected') return '<span class="portal-pill portal-pill--danger">ต้องส่งใหม่</span>';
+      return '<span class="portal-pill portal-pill--warn">รอตรวจสอบ</span>';
+    };
+    return `<div class="portal-history-block" data-identity-history>
+      <h3>เอกสารยืนยันตัวตนที่ส่งไว้</h3>
+      <ul class="portal-history-list">
+        ${docs.map((d) => `<li>
+          <div class="portal-history-main">
+            <strong>${esc(IDENTITY_TYPE_LABEL[clean(d.docType)] || clean(d.docTypeLabel, 'เอกสารยืนยันตัวตน'))}${d.hasImage ? ' · มีรูปเอกสาร' : ''}</strong>
+            <span>${esc(thaiDateTime(d.createdAt))} · ส่งผ่าน ${esc(IDENTITY_SOURCE_LABEL[clean(d.source)] || clean(d.sourceLabel, 'หน้าเว็บ'))}${d.originalName ? ' · ' + esc(d.originalName) : ''}</span>
+            ${d.status === 'rejected' && d.rejectReason ? `<span class="portal-history-reason">เหตุผล: ${esc(d.rejectReason)}</span>` : ''}
+          </div>
+          ${badge(clean(d.status, 'submitted'))}
+        </li>`).join('')}
+      </ul>
+    </div>`;
+  }
+
+  function identityUploadFieldsHtml(prefix = 'identity') {
+    const id = (suffix) => prefix + '-' + suffix;
+    return `<div class="portal-field-full portal-upload" data-identity-upload="${esc(prefix)}">
+      <span class="portal-label">เอกสารยืนยันตัวตน <small>(จำเป็น · เลือกบัตรประชาชนหรือใบขับขี่อย่างน้อย 1 อย่าง)</small></span>
+      <label class="portal-identity-type" for="${esc(id('doc-type'))}"><span>ประเภทเอกสาร</span>
+        <select id="${esc(id('doc-type'))}" name="identityDocType" data-identity-doc-type="${esc(prefix)}">
+          <option value="id_card">บัตรประชาชน</option>
+          <option value="driver_license">ใบขับขี่</option>
+        </select>
+      </label>
+      <div class="portal-upload-row">
+        <label class="btn btn-outline-navy btn-sm portal-upload-btn" for="${esc(id('file'))}">เลือกรูปเอกสาร</label>
+        <input id="${esc(id('file'))}" name="identityFile" type="file" accept="image/png,image/jpeg,image/webp,image/*" class="visually-hidden" data-identity-file="${esc(prefix)}">
+        <span class="portal-upload-status" id="${esc(id('file-status'))}">ยังไม่ได้เลือกรูป</span>
+      </div>
+      <div class="portal-upload-preview" id="${esc(id('preview-wrap'))}" hidden>
+        <img id="${esc(id('preview'))}" alt="ตัวอย่างเอกสารยืนยันตัวตนที่แนบ" width="96" height="96">
+        <div>
+          <strong id="${esc(id('preview-meta'))}"></strong>
+          <button type="button" class="btn btn-outline-navy btn-sm" id="${esc(id('file-remove'))}" data-identity-remove="${esc(prefix)}">ลบรูปนี้ออก</button>
+        </div>
+      </div>
+      <input type="hidden" id="${esc(id('image-data'))}" name="identityImageBase64" value="" data-identity-image-data="${esc(prefix)}">
+      <p class="portal-form-hint">ส่งข้อมูลเข้าที่การจองนี้ทันที — ร้านจะเห็นทั้งจากเว็บไซต์และ LINE ในที่เดียวกัน</p>
+    </div>`;
+  }
+
   function slipFormHtml(b) {
     const today = todayBangkok();
     const maxDate = addDays(today, 1);
@@ -563,7 +646,7 @@
         </label>
         <label class="portal-field-full"><span>หมายเหตุ (ถ้ามี)</span><input id="slip-note" name="note" type="text" maxlength="300" autocomplete="off" placeholder="เช่น โอนจากบัญชีชื่อ… / เลขอ้างอิงรายการโอน"></label>
         <div class="portal-field-full portal-upload">
-          <span class="portal-label">แนบรูปสลิป <small>(ไม่บังคับ · รองรับ JPG, PNG, WEBP — ระบบย่อขนาดให้อัตโนมัติ)</small></span>
+          <span class="portal-label">แนบรูปสลิปโอนมัดจำ <small>(จำเป็น · รองรับ JPG, PNG, WEBP — ระบบย่อขนาดให้อัตโนมัติ)</small></span>
           <div class="portal-upload-row">
             <label class="btn btn-outline-navy btn-sm portal-upload-btn" for="slip-file">เลือกรูปสลิป</label>
             <input id="slip-file" name="slipFile" type="file" accept="image/png,image/jpeg,image/webp,image/*" class="visually-hidden">
@@ -578,13 +661,29 @@
           </div>
           <input type="hidden" id="slip-image-data" name="slipImageBase64" value="">
         </div>
+        ${identityUploadFieldsHtml('identity')}
       </div>
       <p id="slip-form-msg" class="portal-form-msg" role="status" hidden></p>
       <div class="portal-form-actions">
-        <button type="submit" id="slip-submit" class="btn btn-gold btn-lg">ส่งแจ้งโอน / แนบสลิป</button>
-        <span class="portal-form-hint">ส่งแล้วระบบจะแจ้งแอดมินทันที และส่งข้อความยืนยันกลับทาง LINE</span>
+        <button type="submit" id="slip-submit" class="btn btn-gold btn-lg">ส่งสลิป + เอกสารยืนยันตัวตน</button>
+        <span class="portal-form-hint">ส่งแล้วระบบจะแจ้งแอดมินทันที และส่งข้อความยืนยันกลับทาง LINE — ข้อมูลทั้งสองอย่างอยู่ในการจองเดียวกัน</span>
       </div>
     </form>`;
+  }
+
+  function identityStandaloneHtml() {
+    return `<div class="portal-subsection" data-identity-standalone>
+      <h3>ส่งเอกสารยืนยันตัวตนเพิ่มเติม</h3>
+      <p class="portal-form-hint">ใช้สำหรับส่งบัตรประชาชนหรือใบขับขี่ (เช่น กรณีส่งสลิปผ่าน LINE แล้ว หรือต้องการเพิ่มเอกสาร) เอกสารจะเข้าที่การจองนี้ทันที</p>
+      <form id="identity-only-form" class="portal-form" novalidate>
+        <div class="portal-form-grid">${identityUploadFieldsHtml('identity-only')}</div>
+        <p id="identity-only-form-msg" class="portal-form-msg" role="status" hidden></p>
+        <div class="portal-form-actions">
+          <button type="submit" id="identity-only-submit" class="btn btn-gold btn-lg">ส่งเอกสารยืนยันตัวตน</button>
+          <span class="portal-form-hint">เอกสารจะไปอยู่ที่การจองเดียวกันกับสลิป และแสดงในหลังบ้านแอดมินทันที</span>
+        </div>
+      </form>
+    </div>`;
   }
 
   function renderSlip() {
@@ -597,19 +696,27 @@
     const canSubmit = state.demo
       ? !['cancelled', 'returned', 'closed', 'picked_up'].includes(status)
       : Boolean(b.canSubmitSlip);
+    const canIdentity = state.demo
+      ? status === 'confirmed'
+      : (b.canSubmitIdentity !== undefined ? Boolean(b.canSubmitIdentity) : status === 'confirmed');
+    const hasSlipHistory = Array.isArray(d.slips) && d.slips.length > 0;
     let body = '';
     if (state.lastSlipResult) body += slipResultHtml(state.lastSlipResult);
+    if (state.lastIdentityResult) body += identityResultHtml(state.lastIdentityResult);
     if (canSubmit) {
       body += slipFormHtml(b);
     } else {
       let reason = 'ขณะนี้ยังไม่เปิดให้แจ้งโอนผ่านหน้าเว็บ กรุณาติดต่อร้านทาง LINE';
       if (status === 'cancelled') reason = 'รายการจองนี้ถูกยกเลิกแล้ว จึงไม่สามารถแจ้งโอนหรือแนบสลิปได้';
       else if (status === 'pending' || status === 'new') reason = 'รอแอดมินอนุมัติการจองก่อน จึงจะแจ้งโอนมัดจำจองได้ — ระบบจะส่ง Flex แจ้งเตือนพร้อมลิงก์แจ้งโอนเมื่ออนุมัติแล้ว';
-      else if (status === 'picked_up' || status === 'returned' || status === 'closed') reason = 'รายการนี้เข้าสู่ขั้นตอนรับรถ/คืนรถแล้ว ไม่ต้องแจ้งโอนมัดจำอีก';
-      else if (deposit === 'confirmed') reason = 'ร้านยืนยันรับมัดจำการจองนี้แล้ว ไม่ต้องส่งสลิปซ้ำ — ยอดคงเหลือวันรับรถชำระที่ร้านตอนรับรถ';
+      else if (status === 'picked_up') reason = 'รายการนี้เข้าสู่ขั้นตอนรับรถแล้ว ไม่ต้องแจ้งโอนมัดจำอีก — หากต้องการส่งเอกสารยืนยันตัวตนเพิ่มเติม สามารถส่งได้ด้านล่าง';
+      else if (status === 'returned' || status === 'closed') reason = 'รายการนี้เข้าสู่ขั้นตอนรับรถ/คืนรถแล้ว ไม่ต้องแจ้งโอนมัดจำอีก';
+      else if (deposit === 'confirmed') reason = 'ร้านยืนยันรับมัดจำการจองนี้แล้ว ไม่ต้องส่งสลิปซ้ำ — หากยังไม่ได้ส่งบัตรประชาชนหรือใบขับขี่ สามารถส่งเอกสารยืนยันตัวตนเพิ่มเติมได้ด้านล่าง';
       body += `<div class="portal-notice"><span class="portal-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><p>${esc(reason)}</p></div>`;
     }
+    if (canIdentity && (!canSubmit || hasSlipHistory)) body += identityStandaloneHtml();
     body += slipsHistoryHtml(d.slips);
+    body += identityHistoryHtml(d.identityDocuments);
     node.innerHTML = body;
   }
 
@@ -907,8 +1014,10 @@
     state.token = token;
     state.demo = false;
     state.lastSlipResult = null;
+    state.lastIdentityResult = null;
     state.lastSignResult = null;
     state.slipImage = null;
+    state.identityImages = {};
     state.firstRevealDone = false;
     state.mode = 'loading';
     setView('loading');
@@ -934,8 +1043,10 @@
     state.token = '';
     state.data = normalizePayload(buildDemoData());
     state.lastSlipResult = null;
+    state.lastIdentityResult = null;
     state.lastSignResult = null;
     state.slipImage = null;
+    state.identityImages = {};
     state.firstRevealDone = true;
     renderPortal();
     try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (error) { window.scrollTo(0, 0); }
@@ -1124,6 +1235,63 @@
     }
   }
 
+  function identityFieldEls(prefix = 'identity') {
+    const id = (suffix) => '#' + prefix + '-' + suffix;
+    return {
+      docType: $(id('doc-type')),
+      input: $(id('file')),
+      hidden: $(id('image-data')),
+      wrap: $(id('preview-wrap')),
+      img: $(id('preview')),
+      meta: $(id('preview-meta')),
+      status: $(id('file-status')),
+    };
+  }
+
+  function resetIdentityImage(prefix = 'identity') {
+    delete state.identityImages[prefix];
+    const els = identityFieldEls(prefix);
+    if (els.input) { try { els.input.value = ''; } catch (error) {} }
+    if (els.hidden) { els.hidden.value = ''; delete els.hidden.dataset.originalName; }
+    if (els.wrap) els.wrap.hidden = true;
+    if (els.status) {
+      els.status.textContent = 'ยังไม่ได้เลือกรูป';
+      els.status.classList.remove('is-error', 'is-ok');
+    }
+  }
+
+  async function handleIdentityFileChange(input, prefix = 'identity') {
+    const file = input.files && input.files[0];
+    const els = identityFieldEls(prefix);
+    if (!file) return;
+    if (els.status) {
+      els.status.textContent = 'กำลังย่อขนาดรูปเอกสาร…';
+      els.status.classList.remove('is-error', 'is-ok');
+    }
+    try {
+      const result = await compressSlipImage(file);
+      state.identityImages[prefix] = { ...result, fileName: file.name || '' };
+      if (els.hidden) {
+        els.hidden.value = result.dataUrl;
+        els.hidden.dataset.originalName = String(file.name || '').slice(0, 120);
+      }
+      if (els.img) els.img.src = result.dataUrl;
+      if (els.meta) els.meta.textContent = 'แนบเอกสารยืนยันตัวตนแล้ว · ย่อเป็น ' + result.width + '×' + result.height + 'px · ประมาณ ' + Math.max(1, Math.round(result.bytes / 1024)) + ' KB';
+      if (els.wrap) els.wrap.hidden = false;
+      if (els.status) {
+        els.status.textContent = 'ย่อรูปสำเร็จ (' + result.sourceWidth + '×' + result.sourceHeight + ' → ' + result.width + '×' + result.height + 'px)';
+        els.status.classList.add('is-ok');
+      }
+    } catch (error) {
+      resetIdentityImage(prefix);
+      if (els.status) {
+        els.status.textContent = error && error.message ? error.message : 'แนบรูปเอกสารไม่สำเร็จ';
+        els.status.classList.add('is-error');
+      }
+      showToast((error && error.message) || 'แนบรูปเอกสารไม่สำเร็จ', true);
+    }
+  }
+
   function setFormMessage(sel, text, isError = false) {
     const node = $(sel);
     if (!node) return;
@@ -1169,20 +1337,63 @@
     if (!isIsoDate(transferDate)) { setFormMessage(msgSel, 'กรุณาเลือกวันที่โอนให้ถูกต้อง', true); return; }
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(transferTime)) { setFormMessage(msgSel, 'กรุณาระบุเวลาที่โอนในรูปแบบ ชม:นาที', true); return; }
     const image = state.slipImage || null;
-    const payload = { amount, transferDate, transferTime, method, note };
-    if (image && image.dataUrl) payload.slipImageBase64 = image.dataUrl;
+    if (!image || !image.dataUrl) {
+      setFormMessage(msgSel, 'กรุณาแนบรูปสลิปการโอนมัดจำ', true);
+      showToast('กรุณาแนบรูปสลิปการโอนมัดจำ', true);
+      return;
+    }
+    const identityType = clean(($('#identity-doc-type') || {}).value);
+    if (!['id_card', 'driver_license'].includes(identityType)) {
+      setFormMessage(msgSel, 'กรุณาเลือกประเภทเอกสารยืนยันตัวตน: บัตรประชาชน หรือใบขับขี่', true);
+      return;
+    }
+    const identityHidden = $('#identity-image-data');
+    const identityDataUrl = clean(identityHidden && identityHidden.value);
+    if (!identityDataUrl) {
+      setFormMessage(msgSel, 'กรุณาแนบรูปบัตรประชาชนหรือใบขับขี่', true);
+      showToast('กรุณาแนบรูปบัตรประชาชนหรือใบขับขี่', true);
+      return;
+    }
+    const identityOriginalName = clean(identityHidden && identityHidden.dataset.originalName).slice(0, 120);
+    const payload = {
+      amount,
+      transferDate,
+      transferTime,
+      method,
+      note,
+      slipImageBase64: image.dataUrl,
+      identityDocType: identityType,
+      identityImageBase64: identityDataUrl,
+      identityOriginalName,
+    };
 
     const button = $('#slip-submit');
     if (state.demo) {
-      const slip = { id: Date.now(), amount, transferDate, transferTime, method, note, status: 'submitted', hasImage: Boolean(image), createdAt: new Date().toISOString() };
+      const nowIso = new Date().toISOString();
+      const slip = { id: Date.now(), amount, transferDate, transferTime, method, note, status: 'submitted', hasImage: Boolean(image), createdAt: nowIso };
+      const identityDocument = {
+        id: Date.now() + 1,
+        bookingId: b.id || state.ref,
+        docType: identityType,
+        docTypeLabel: IDENTITY_TYPE_LABEL[identityType],
+        originalName: identityOriginalName,
+        source: 'web',
+        sourceLabel: 'หน้าเว็บ',
+        status: 'submitted',
+        hasImage: true,
+        createdAt: nowIso,
+      };
       state.data.slips.unshift(slip);
+      state.data.identityDocuments = state.data.identityDocuments || [];
+      state.data.identityDocuments.unshift(identityDocument);
       b.depositStatus = 'review';
       b.canSubmitSlip = true;
       b.paymentStatus = 'slip_review';
-      appendLocalEvent('slip_submitted', 'ลูกค้าแจ้งโอน ' + baht(amount) + ' · รอตรวจสอบสลิป (โหมดตัวอย่าง)', 'customer');
-      state.lastSlipResult = { amount, transferDate, transferTime, method, slip, notifications: [], demo: true };
+      appendLocalEvent('slip_submitted', 'ลูกค้าแจ้งโอน ' + baht(amount) + ' พร้อม' + IDENTITY_TYPE_LABEL[identityType] + ' · รอตรวจสอบ (โหมดตัวอย่าง)', 'customer');
+      state.lastSlipResult = { amount, transferDate, transferTime, method, slip, identityDocument, notifications: [], demo: true };
       state.slipImage = null;
-      showToast('โหมดตัวอย่าง: จำลองการส่งแจ้งโอนแล้ว');
+      resetIdentityImage('identity');
+      showToast('โหมดตัวอย่าง: จำลองการส่งแจ้งโอนและเอกสารแล้ว');
       renderPortal();
       const resNode = $('#slip-result');
       if (resNode) resNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1193,25 +1404,104 @@
       return;
     }
     setFormMessage(msgSel, '');
-    setButtonBusy(button, true, 'กำลังส่งแจ้งโอน…');
+    setButtonBusy(button, true, 'กำลังส่งสลิปและเอกสาร…');
     const res = await Line.submitSlip(state.ref, state.token, payload);
-    setButtonBusy(button, false, '', 'ส่งแจ้งโอน / แนบสลิป');
+    setButtonBusy(button, false, '', 'ส่งสลิป + เอกสารยืนยันตัวตน');
     if (!res || !res.ok) {
       setFormMessage(msgSel, clean(res && res.error, 'ส่งแจ้งโอนไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), true);
       showToast(clean(res && res.error, 'ส่งแจ้งโอนไม่สำเร็จ'), true);
       return;
     }
-    state.lastSlipResult = { amount, transferDate, transferTime, method, slip: res.slip || {}, notifications: Array.isArray(res.notifications) ? res.notifications : [] };
+    state.lastSlipResult = {
+      amount,
+      transferDate,
+      transferTime,
+      method,
+      slip: res.slip || {},
+      identityDocument: res.identityDocument || null,
+      notifications: Array.isArray(res.notifications) ? res.notifications : [],
+    };
     state.slipImage = null;
+    resetIdentityImage('identity');
+    if (res.identityDocument) {
+      state.data.identityDocuments = state.data.identityDocuments || [];
+      state.data.identityDocuments = [res.identityDocument, ...state.data.identityDocuments.filter((d) => d && d.id !== res.identityDocument.id)];
+    }
     if (res.booking && typeof res.booking === 'object') {
       state.data.booking = { ...state.data.booking, ...res.booking };
     } else {
       state.data.booking.depositStatus = 'review';
     }
-    appendLocalEvent('slip_submitted', 'ลูกค้าแจ้งโอน ' + baht(amount) + ' · รอตรวจสอบสลิป', 'customer');
-    showToast('ส่งแจ้งโอนแล้ว · รอแอดมินตรวจสอบยอด');
+    appendLocalEvent('slip_submitted', 'ลูกค้าแจ้งโอน ' + baht(amount) + ' พร้อม' + (IDENTITY_TYPE_LABEL[clean(res.identityDocument && res.identityDocument.docType)] || 'เอกสารยืนยันตัวตน'), 'customer');
+    showToast('ส่งสลิปและเอกสารแล้ว · รอแอดมินตรวจสอบ');
     renderPortal();
-    // Pull the authoritative state (slips list, timeline, deposit status) without blocking the confirmation.
+    // Pull the authoritative state (slips list, identity docs, timeline, deposit status) without blocking the confirmation.
+    refreshStatus({ silent: true }).then((ok) => { if (ok) renderPortal(); });
+  }
+
+  async function handleStandaloneIdentitySubmit(form) {
+    if (!state.data || !form) return;
+    const msgSel = '#identity-only-form-msg';
+    const docType = clean(($('#identity-only-doc-type') || {}).value);
+    if (!['id_card', 'driver_license'].includes(docType)) {
+      setFormMessage(msgSel, 'กรุณาเลือกประเภทเอกสาร: บัตรประชาชน หรือใบขับขี่', true);
+      return;
+    }
+    const hidden = $('#identity-only-image-data');
+    const imageDataUrl = clean(hidden && hidden.value);
+    if (!imageDataUrl) {
+      setFormMessage(msgSel, 'กรุณาแนบรูปบัตรประชาชนหรือใบขับขี่', true);
+      showToast('กรุณาแนบรูปบัตรประชาชนหรือใบขับขี่', true);
+      return;
+    }
+    const originalName = clean(hidden && hidden.dataset.originalName).slice(0, 120);
+    const button = $('#identity-only-submit');
+    if (state.demo) {
+      const nowIso = new Date().toISOString();
+      const identityDocument = {
+        id: Date.now(),
+        bookingId: state.data.booking.id || state.ref,
+        docType,
+        docTypeLabel: IDENTITY_TYPE_LABEL[docType],
+        originalName,
+        source: 'web',
+        sourceLabel: 'หน้าเว็บ',
+        status: 'submitted',
+        hasImage: true,
+        createdAt: nowIso,
+      };
+      state.data.identityDocuments = state.data.identityDocuments || [];
+      state.data.identityDocuments.unshift(identityDocument);
+      state.lastIdentityResult = identityDocument;
+      resetIdentityImage('identity-only');
+      appendLocalEvent('identity_submitted', 'ลูกค้าส่ง' + IDENTITY_TYPE_LABEL[docType] + 'ผ่านหน้าเว็บ · รอตรวจสอบ (โหมดตัวอย่าง)', 'customer');
+      showToast('โหมดตัวอย่าง: จำลองการส่งเอกสารยืนยันตัวตนแล้ว');
+      renderPortal();
+      const resNode = $('#identity-result');
+      if (resNode) resNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!Line || !Line.enabled) {
+      setFormMessage(msgSel, 'ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์ LINE — กรุณาเปิดผ่านลิงก์จาก LINE อีกครั้ง', true);
+      return;
+    }
+    setFormMessage(msgSel, '');
+    setButtonBusy(button, true, 'กำลังส่งเอกสารยืนยันตัวตน…');
+    const res = await Line.submitIdentityDocument(state.ref, state.token, { docType, identityImageBase64: imageDataUrl, originalName });
+    setButtonBusy(button, false, '', 'ส่งเอกสารยืนยันตัวตน');
+    if (!res || !res.ok) {
+      setFormMessage(msgSel, clean(res && res.error, 'ส่งเอกสารยืนยันตัวตนไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), true);
+      showToast(clean(res && res.error, 'ส่งเอกสารยืนยันตัวตนไม่สำเร็จ'), true);
+      return;
+    }
+    const identityDocument = res.identityDocument || {};
+    state.lastIdentityResult = identityDocument;
+    state.data.identityDocuments = state.data.identityDocuments || [];
+    state.data.identityDocuments = [identityDocument, ...state.data.identityDocuments.filter((d) => d && d.id !== identityDocument.id)];
+    resetIdentityImage('identity-only');
+    appendLocalEvent('identity_submitted', 'ลูกค้าส่ง' + (IDENTITY_TYPE_LABEL[docType] || 'เอกสารยืนยันตัวตน') + 'ผ่านหน้าเว็บ', 'customer');
+    showToast('ส่งเอกสารยืนยันตัวตนแล้ว · รอแอดมินตรวจสอบ');
+    renderPortal();
     refreshStatus({ silent: true }).then((ok) => { if (ok) renderPortal(); });
   }
 
@@ -1329,6 +1619,12 @@
         resetSlipImage();
         return;
       }
+      const identityRemove = target.closest('[data-identity-remove]');
+      if (identityRemove) {
+        event.preventDefault();
+        resetIdentityImage(identityRemove.getAttribute('data-identity-remove') || 'identity');
+        return;
+      }
     });
 
     document.addEventListener('submit', (event) => {
@@ -1340,6 +1636,9 @@
       } else if (form.id === 'slip-form') {
         event.preventDefault();
         void handleSlipSubmit(form);
+      } else if (form.id === 'identity-only-form') {
+        event.preventDefault();
+        void handleStandaloneIdentitySubmit(form);
       } else if (form.id === 'sign-form') {
         event.preventDefault();
         void handleSignSubmit(form);
@@ -1348,9 +1647,13 @@
 
     document.addEventListener('change', (event) => {
       const target = event.target;
-      if (target instanceof HTMLInputElement && target.id === 'slip-file') {
+      if (!(target instanceof HTMLInputElement)) return;
+      if (target.id === 'slip-file') {
         void handleSlipFileChange(target);
+        return;
       }
+      const prefix = target.getAttribute('data-identity-file');
+      if (prefix) void handleIdentityFileChange(target, prefix);
     });
   }
 

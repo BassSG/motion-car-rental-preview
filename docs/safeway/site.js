@@ -243,6 +243,242 @@
       return n.toLocaleString('en-US', { minimumFractionDigits: hasFraction ? 2 : 0, maximumFractionDigits: 2 });
     }
 
+    /* ---------- Destination provinces + per-province price multipliers ---------- */
+    // Mirrors worker/src/provinces.js: Bangkok + 5 vicinity provinces share one rate;
+    // every upcountry province has its own editable multiplier.
+    const PROVINCE_ZONE_LABELS = Object.freeze({
+      bangkok_vicinity: 'กรุงเทพฯ และปริมณฑล (ราคาเดียวกัน)',
+      upcountry: 'ต่างจังหวัด (ราคาตามจังหวัด)',
+    });
+    const PROVINCE_REGION_LABELS = Object.freeze({
+      central: 'ภาคกลาง',
+      east: 'ภาคตะวันออก',
+      west: 'ภาคตะวันตก',
+      northeast: 'ภาคตะวันออกเฉียงเหนือ',
+      north: 'ภาคเหนือ',
+      south: 'ภาคใต้',
+    });
+    const PROVINCE_REGION_DEFAULT_MULTIPLIER = Object.freeze({
+      central: 1.15,
+      east: 1.2,
+      west: 1.25,
+      northeast: 1.35,
+      north: 1.45,
+      south: 1.55,
+    });
+    const PROVINCE_RAW = [
+      ['bangkok', 'กรุงเทพมหานคร', 'vicinity', 'central'],
+      ['nonthaburi', 'นนทบุรี', 'vicinity', 'central'],
+      ['pathumthani', 'ปทุมธานี', 'vicinity', 'central'],
+      ['samutprakan', 'สมุทรปราการ', 'vicinity', 'central'],
+      ['samutsakhon', 'สมุทรสาคร', 'vicinity', 'central'],
+      ['nakhonpathom', 'นครปฐม', 'vicinity', 'central'],
+      ['ayutthaya', 'พระนครศรีอยุธยา', 'upcountry', 'central'],
+      ['angthong', 'อ่างทอง', 'upcountry', 'central'],
+      ['singburi', 'สิงห์บุรี', 'upcountry', 'central'],
+      ['chainat', 'ชัยนาท', 'upcountry', 'central'],
+      ['saraburi', 'สระบุรี', 'upcountry', 'central'],
+      ['lopburi', 'ลพบุรี', 'upcountry', 'central'],
+      ['suphanburi', 'สุพรรณบุรี', 'upcountry', 'central'],
+      ['samutsongkhram', 'สมุทรสงคราม', 'upcountry', 'central'],
+      ['uthaithani', 'อุทัยธานี', 'upcountry', 'central'],
+      ['nakhonsawan', 'นครสวรรค์', 'upcountry', 'central'],
+      ['kamphaengphet', 'กำแพงเพชร', 'upcountry', 'central'],
+      ['phichit', 'พิจิตร', 'upcountry', 'central'],
+      ['phitsanulok', 'พิษณุโลก', 'upcountry', 'central'],
+      ['sukhothai', 'สุโขทัย', 'upcountry', 'central'],
+      ['phetchabun', 'เพชรบูรณ์', 'upcountry', 'central'],
+      ['nakhonnayok', 'นครนายก', 'upcountry', 'east'],
+      ['prachinburi', 'ปราจีนบุรี', 'upcountry', 'east'],
+      ['chachoengsao', 'ฉะเชิงเทรา', 'upcountry', 'east'],
+      ['chonburi', 'ชลบุรี', 'upcountry', 'east'],
+      ['rayong', 'ระยอง', 'upcountry', 'east'],
+      ['chanthaburi', 'จันทบุรี', 'upcountry', 'east'],
+      ['trat', 'ตราด', 'upcountry', 'east'],
+      ['sakaeo', 'สระแก้ว', 'upcountry', 'east'],
+      ['kanchanaburi', 'กาญจนบุรี', 'upcountry', 'west'],
+      ['ratchaburi', 'ราชบุรี', 'upcountry', 'west'],
+      ['phetchaburi', 'เพชรบุรี', 'upcountry', 'west'],
+      ['prachuapkhirikhan', 'ประจวบคีรีขันธ์', 'upcountry', 'west'],
+      ['tak', 'ตาก', 'upcountry', 'west'],
+      ['nakhonratchasima', 'นครราชสีมา', 'upcountry', 'northeast'],
+      ['buriram', 'บุรีรัมย์', 'upcountry', 'northeast'],
+      ['surin', 'สุรินทร์', 'upcountry', 'northeast'],
+      ['sisaket', 'ศรีสะเกษ', 'upcountry', 'northeast'],
+      ['ubonratchathani', 'อุบลราชธานี', 'upcountry', 'northeast'],
+      ['yasothon', 'ยโสธร', 'upcountry', 'northeast'],
+      ['amnatcharoen', 'อำนาจเจริญ', 'upcountry', 'northeast'],
+      ['khonkaen', 'ขอนแก่น', 'upcountry', 'northeast'],
+      ['udonthani', 'อุดรธานี', 'upcountry', 'northeast'],
+      ['loei', 'เลย', 'upcountry', 'northeast'],
+      ['nongbualamphu', 'หนองบัวลำภู', 'upcountry', 'northeast'],
+      ['nongkhai', 'หนองคาย', 'upcountry', 'northeast'],
+      ['buengkan', 'บึงกาฬ', 'upcountry', 'northeast'],
+      ['sakonnakhon', 'สกลนคร', 'upcountry', 'northeast'],
+      ['nakhonphanom', 'นครพนม', 'upcountry', 'northeast'],
+      ['mukdahan', 'มุกดาหาร', 'upcountry', 'northeast'],
+      ['mahasarakham', 'มหาสารคาม', 'upcountry', 'northeast'],
+      ['roiet', 'ร้อยเอ็ด', 'upcountry', 'northeast'],
+      ['kalasin', 'กาฬสินธุ์', 'upcountry', 'northeast'],
+      ['chaiyaphum', 'ชัยภูมิ', 'upcountry', 'northeast'],
+      ['chiangmai', 'เชียงใหม่', 'upcountry', 'north'],
+      ['lamphun', 'ลำพูน', 'upcountry', 'north'],
+      ['lampang', 'ลำปาง', 'upcountry', 'north'],
+      ['uttaradit', 'อุตรดิตถ์', 'upcountry', 'north'],
+      ['phrae', 'แพร่', 'upcountry', 'north'],
+      ['nan', 'น่าน', 'upcountry', 'north'],
+      ['phayao', 'พะเยา', 'upcountry', 'north'],
+      ['chiangrai', 'เชียงราย', 'upcountry', 'north'],
+      ['maehongson', 'แม่ฮ่องสอน', 'upcountry', 'north'],
+      ['chumphon', 'ชุมพร', 'upcountry', 'south'],
+      ['ranong', 'ระนอง', 'upcountry', 'south'],
+      ['suratthani', 'สุราษฎร์ธานี', 'upcountry', 'south'],
+      ['phangnga', 'พังงา', 'upcountry', 'south'],
+      ['phuket', 'ภูเก็ต', 'upcountry', 'south'],
+      ['krabi', 'กระบี่', 'upcountry', 'south'],
+      ['nakhonsithammarat', 'นครศรีธรรมราช', 'upcountry', 'south'],
+      ['trang', 'ตรัง', 'upcountry', 'south'],
+      ['phatthalung', 'พัทลุง', 'upcountry', 'south'],
+      ['satun', 'สตูล', 'upcountry', 'south'],
+      ['songkhla', 'สงขลา', 'upcountry', 'south'],
+      ['pattani', 'ปัตตานี', 'upcountry', 'south'],
+      ['yala', 'ยะลา', 'upcountry', 'south'],
+      ['narathiwat', 'นราธิวาส', 'upcountry', 'south'],
+    ];
+    const PROVINCES = Object.freeze(PROVINCE_RAW.map(([code, name, zoneKind, region]) => {
+      const zone = zoneKind === 'vicinity' ? 'bangkok_vicinity' : 'upcountry';
+      return Object.freeze({
+        code,
+        name,
+        zone,
+        zoneLabel: PROVINCE_ZONE_LABELS[zone],
+        region,
+        regionLabel: PROVINCE_REGION_LABELS[region],
+        defaultMultiplier: zone === 'bangkok_vicinity' ? 1 : PROVINCE_REGION_DEFAULT_MULTIPLIER[region],
+      });
+    }));
+    const PROVINCE_MAP = Object.freeze(Object.fromEntries(PROVINCES.map((p) => [p.code, p])));
+    const VICINITY_CODES = Object.freeze(PROVINCES.filter((p) => p.zone === 'bangkok_vicinity').map((p) => p.code));
+    const UPCOUNTRY_CODES = Object.freeze(PROVINCES.filter((p) => p.zone === 'upcountry').map((p) => p.code));
+    const PROVINCE_ALIASES = (() => {
+      const map = new Map();
+      PROVINCES.forEach((p) => {
+        map.set(p.code.toLowerCase(), p.code);
+        map.set(p.code.toLowerCase().replace(/[^a-z0-9]/g, ''), p.code);
+        map.set(p.name.replace(/\s+/g, ''), p.code);
+      });
+      const extra = {
+        bangkok: 'bangkok', krungthep: 'bangkok', bkk: 'bangkok', pattaya: 'chonburi',
+        korat: 'nakhonratchasima', huahin: 'prachuapkhirikhan', phranakhonsiayutthaya: 'ayutthaya',
+        'กรุงเทพฯ': 'bangkok', 'กรุงเทพ': 'bangkok', 'กทม': 'bangkok', 'กทม.': 'bangkok',
+        'อยุธยา': 'ayutthaya', 'โคราช': 'nakhonratchasima', 'พัทยา': 'chonburi', 'หัวหิน': 'prachuapkhirikhan',
+      };
+      Object.entries(extra).forEach(([alias, code]) => { if (PROVINCE_MAP[code]) map.set(alias, code); });
+      return map;
+    })();
+
+    function normalizeProvinceCode(value) {
+      const raw = String(value == null ? '' : value).trim();
+      if (!raw) return '';
+      if (PROVINCE_MAP[raw]) return raw;
+      const lower = raw.toLowerCase();
+      if (PROVINCE_ALIASES.has(lower)) return PROVINCE_ALIASES.get(lower);
+      const compact = lower.replace(/[^a-z0-9]/g, '');
+      if (compact && PROVINCE_ALIASES.has(compact)) return PROVINCE_ALIASES.get(compact);
+      const thaiCompact = raw.replace(/\s+/g, '');
+      if (PROVINCE_ALIASES.has(thaiCompact)) return PROVINCE_ALIASES.get(thaiCompact);
+      return '';
+    }
+
+    function provinceInfo(value) {
+      const code = normalizeProvinceCode(value);
+      return code ? PROVINCE_MAP[code] : null;
+    }
+
+    function defaultProvincePricing() {
+      const out = {};
+      PROVINCES.forEach((p) => { out[p.code] = p.defaultMultiplier; });
+      return out;
+    }
+
+    function normalizeProvinceMultiplier(value, fallback) {
+      if (value === undefined || value === null || value === '') return fallback;
+      const n = Number(value);
+      if (!Number.isFinite(n) || n < 0.1 || n > 10) return fallback;
+      return round2(n);
+    }
+
+    function normalizeProvincePricing(raw) {
+      let source = raw;
+      if (typeof source === 'string') {
+        try { source = JSON.parse(source); } catch (error) { source = null; }
+      }
+      const out = defaultProvincePricing();
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return out;
+      let vicinity = null;
+      const candidates = [source.bangkok_vicinity, source.bangkok].concat(VICINITY_CODES.map((c) => source[c]));
+      for (let i = 0; i < candidates.length; i += 1) {
+        const n = normalizeProvinceMultiplier(candidates[i], null);
+        if (n !== null) { vicinity = n; break; }
+      }
+      VICINITY_CODES.forEach((code) => { if (vicinity !== null) out[code] = vicinity; });
+      UPCOUNTRY_CODES.forEach((code) => {
+        const n = normalizeProvinceMultiplier(source[code], null);
+        if (n !== null) out[code] = n;
+      });
+      return out;
+    }
+
+    function validateProvincePricingInput(raw) {
+      let source = raw;
+      if (typeof source === 'string') {
+        try { source = JSON.parse(source); } catch (error) { return { ok: false, error: 'ข้อมูลราคาตามจังหวัดไม่ใช่ JSON ที่ถูกต้อง' }; }
+      }
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return { ok: false, error: 'ข้อมูลราคาตามจังหวัดไม่ถูกต้อง' };
+      const out = defaultProvincePricing();
+      let vicinity = null;
+      const entries = Object.entries(source);
+      for (let i = 0; i < entries.length; i += 1) {
+        const key = String(entries[i][0] || '').trim();
+        const rawValue = entries[i][1];
+        if (key === 'bangkok_vicinity') {
+          const n = Number(rawValue);
+          if (!Number.isFinite(n) || n < 0.1 || n > 10) return { ok: false, error: 'ตัวคูณราคาของกรุงเทพฯ และปริมณฑลต้องอยู่ระหว่าง 0.10 ถึง 10.00' };
+          vicinity = round2(n);
+          continue;
+        }
+        const code = normalizeProvinceCode(key);
+        if (!code) return { ok: false, error: 'ไม่รู้จักจังหวัดรหัส "' + key + '"' };
+        const n = Number(rawValue);
+        if (!Number.isFinite(n) || n < 0.1 || n > 10) return { ok: false, error: 'ตัวคูณราคาของ ' + PROVINCE_MAP[code].name + ' ต้องอยู่ระหว่าง 0.10 ถึง 10.00' };
+        const rounded = round2(n);
+        if (PROVINCE_MAP[code].zone === 'bangkok_vicinity') {
+          if (vicinity === null) vicinity = rounded;
+        } else {
+          out[code] = rounded;
+        }
+      }
+      if (vicinity !== null) VICINITY_CODES.forEach((code) => { out[code] = vicinity; });
+      return { ok: true, pricing: out };
+    }
+
+    function provinceMultiplierFor(pricing, provinceValue) {
+      const code = normalizeProvinceCode(provinceValue);
+      if (!code) return 1;
+      return normalizeProvincePricing(pricing)[code];
+    }
+
+    function provinceRate(baseRate, provinceValue, pricing) {
+      const base = Number(baseRate);
+      if (!Number.isFinite(base) || base <= 0) return 0;
+      return round2(base * provinceMultiplierFor(pricing, provinceValue));
+    }
+
+    function listProvinces(pricing) {
+      const normalized = normalizeProvincePricing(pricing);
+      return PROVINCES.map((p) => Object.assign({}, p, { multiplier: normalized[p.code] }));
+    }
+
     function defaultSettings() {
       return {
         shopName: 'Safeway Car Rentals',
@@ -265,6 +501,7 @@
           '6. เงินประกันจะคืนให้เมื่อคืนรถครบถ้วนและไม่มีค่าเสียหายหรือค่าปรับค้างชำระ',
         ].join('\n'),
         invoiceNote: 'ขอบคุณที่ใช้บริการ Safeway Car Rentals · สอบถามหรือแจ้งโอนเงินได้ที่ LINE @safeway789 หรือโทร 081 619 9245',
+        provincePricing: defaultProvincePricing(),
       };
     }
 
@@ -333,7 +570,7 @@
         name: String(c.name || '').trim().slice(0, 120),
         phone: String(c.phone || '').trim().slice(0, 40),
         lineId: String(c.lineId || '').trim().slice(0, 60),
-        email: String(c.email || '').trim().slice(0, 80),
+        email: String(c.email || '').trim().slice(0, 120),
         address: String(c.address || '').trim().slice(0, 200),
       };
     }
@@ -413,6 +650,14 @@
       b.depositStatus = ['none', 'held', 'returned'].includes(b.depositStatus) ? b.depositStatus : 'none';
       if (b.depositAmount <= 0) b.depositStatus = 'none';
       b.customer = sanitizeCustomer(b.customer);
+      const destinationCode = normalizeProvinceCode(b.destinationProvince || '') || normalizeProvinceCode(b.destinationProvinceName || '');
+      const destinationInfo = destinationCode ? PROVINCE_MAP[destinationCode] : null;
+      b.destinationProvince = destinationCode || '';
+      b.destinationProvinceName = String(b.destinationProvinceName || (destinationInfo ? destinationInfo.name : '') || '').slice(0, 80);
+      b.destinationZone = destinationInfo ? destinationInfo.zone : '';
+      b.destinationZoneLabel = destinationInfo ? destinationInfo.zoneLabel : '';
+      const storedMultiplier = Number(b.provinceMultiplier);
+      b.provinceMultiplier = Number.isFinite(storedMultiplier) && storedMultiplier > 0 ? round2(storedMultiplier) : 1;
       b.customerNote = String(b.customerNote || '').slice(0, 500);
       b.adminNote = String(b.adminNote || '').slice(0, 500);
       b.cancelReason = String(b.cancelReason || '');
@@ -520,6 +765,7 @@
       out.settings.prepMinutes = Math.max(0, Math.round(Number(rawSettings.prepMinutes === undefined ? out.settings.bufferMinutes : rawSettings.prepMinutes) || 0));
       out.settings.holdMinutes = Math.max(1, Math.round(Number(out.settings.holdMinutes) || 30));
       out.settings.defaultDeposit = Math.max(0, Number(out.settings.defaultDeposit) || 0);
+      out.settings.provincePricing = normalizeProvincePricing(rawSettings.provincePricing);
       out.activity = Array.isArray(raw.activity) ? raw.activity : [];
       out.vehicles = raw.vehicles.map(normalizeVehicle);
       out.bookings = raw.bookings.filter((b) => b && typeof b === 'object').map(normalizeBooking);
@@ -581,6 +827,11 @@
           type: 'daily',
           pickupTime: '',
           returnTime: '',
+          destinationProvince: 'bangkok',
+          destinationProvinceName: 'กรุงเทพมหานคร',
+          destinationZone: 'bangkok_vicinity',
+          destinationZoneLabel: 'กรุงเทพฯ และปริมณฑล (ราคาเดียวกัน)',
+          provinceMultiplier: 1,
           vehicleId: '',
           preferredModel: '',
           billingUnits: null,
@@ -1003,6 +1254,12 @@
       if (pickup === ret && isTime(inp.pickupTime) && isTime(inp.returnTime) && inp.returnTime <= inp.pickupTime) {
         throw new Error('เวลาคืนรถต้องหลังจากเวลารับรถ');
       }
+      // New requests must name a destination province; older callers that omit it default to
+      // Bangkok & vicinity (shared multiplier 1.00) so existing preview data keeps working.
+      const requestedProvinceRaw = String(inp.destinationProvince || inp.destinationProvinceName || '').trim();
+      const requestedProvince = requestedProvinceRaw ? provinceInfo(requestedProvinceRaw) : provinceInfo('bangkok');
+      if (!requestedProvince) throw new Error('กรุณาเลือกจังหวัดปลายทางจากรายการจังหวัดของประเทศไทย');
+      const requestedMultiplier = provinceMultiplierFor(working.settings.provincePricing, requestedProvince.code);
 
       const existing = inp.updateId ? working.bookings.find((b) => b.id === inp.updateId) : null;
       if (existing && existing.status === 'new' && existing.source === 'website' && !existing.demo) {
@@ -1011,6 +1268,11 @@
         if ('pickupTime' in inp) existing.pickupTime = isTime(inp.pickupTime) ? inp.pickupTime : '';
         if ('returnTime' in inp) existing.returnTime = isTime(inp.returnTime) ? inp.returnTime : '';
         existing.type = inp.type === 'monthly' ? 'monthly' : 'daily';
+        existing.destinationProvince = requestedProvince.code;
+        existing.destinationProvinceName = requestedProvince.name;
+        existing.destinationZone = requestedProvince.zone;
+        existing.destinationZoneLabel = requestedProvince.zoneLabel;
+        existing.provinceMultiplier = requestedMultiplier;
         existing.preferredModel = String(inp.preferredModel || '').slice(0, 120);
         existing.customer = sanitizeCustomer(Object.assign({}, existing.customer, inp.customer || {}));
         existing.customerNote = String(inp.customerNote || '').slice(0, 400);
@@ -1038,6 +1300,11 @@
         pickupTime: isTime(inp.pickupTime) ? inp.pickupTime : '',
         return: ret,
         returnTime: isTime(inp.returnTime) ? inp.returnTime : '',
+        destinationProvince: requestedProvince.code,
+        destinationProvinceName: requestedProvince.name,
+        destinationZone: requestedProvince.zone,
+        destinationZoneLabel: requestedProvince.zoneLabel,
+        provinceMultiplier: requestedMultiplier,
         vehicleId: '',
         preferredModel: String(inp.preferredModel || '').slice(0, 120),
         billingUnits: null,
@@ -1060,7 +1327,7 @@
         createdAt: stamp,
         updatedAt: stamp,
         docs: { invoiceIssuedAt: '', contractIssuedAt: '', versions: { invoice: [], contract: [] } },
-        history: [{ at: stamp, type: 'created', label: 'รับคำขอจากหน้าเว็บ (User)' }],
+        history: [{ at: stamp, type: 'created', label: 'รับคำขอจากหน้าเว็บ (User) · จังหวัดปลายทาง ' + requestedProvince.name }],
       };
       working.bookings.push(booking);
       logActivity(working, { at: stamp, type: 'request-created', bookingId: booking.id, label: `รับคำขอใหม่จากหน้าเว็บ ${booking.ref} · ${booking.customer.name || 'ไม่ระบุชื่อ'}` });
@@ -1106,6 +1373,9 @@
       addMaintenance, removeMaintenance, unreturnedForVehicle, lateReturnInfo,
       suggestedVehicleIds, requestConflictHints, freeVehiclesFor,
       logActivity, addWebsiteRequest, sanitizeCustomer, normalizeDb,
+      PROVINCES, PROVINCE_MAP, VICINITY_CODES, UPCOUNTRY_CODES, PROVINCE_ZONE_LABELS, PROVINCE_REGION_LABELS,
+      normalizeProvinceCode, provinceInfo, defaultProvincePricing, normalizeProvincePricing,
+      validateProvincePricingInput, provinceMultiplierFor, provinceRate, listProvinces,
     };
   })();
   window.SafewayStore = SafewayStore;

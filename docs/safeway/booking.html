@@ -60,7 +60,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Safeway">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="จองรถ SafewayCarRentals เลือกแบบเช่ารายวันหรือรายเดือน วันรับ–คืน และรุ่นที่สนใจ หน้าเว็บเตรียมข้อความสอบถามให้ตรวจก่อนเปิด LINE @safeway789">
+  <meta name="description" content="จองรถ SafewayCarRentals เลือกแบบเช่ารายวันหรือรายเดือน วันรับ–คืน จังหวัดปลายทาง และรุ่นที่สนใจ — กรุงเทพฯ และปริมณฑลราคาเดียวกัน ต่างจังหวัดราคาตามจังหวัด">
   <title>จองรถ | SafewayCarRentals รถเช่ากรุงเทพฯ</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
@@ -162,8 +162,8 @@
           </div>
         </div>
         <p class="eyebrow">จองรถ · Booking Request</p>
-        <h1 id="booking-title">บอกวันและรุ่นที่สนใจ ให้ร้านเช็กคิวก่อนจอง</h1>
-        <p class="subhero-lead">กรอกแบบเช่า วันรับ–คืน รุ่นหรือรายละเอียดทริป และข้อมูลติดต่อ หน้าเว็บจะเตรียมข้อความให้ตรวจก่อนเปิด LINE @safeway789 ส่วนคำขอทดลองเข้า Admin ต้องกดส่งแยกต่างหาก ร้านจะยืนยันคิว ราคา และเงื่อนไขให้ทราบ</p>
+        <h1 id="booking-title">บอกวัน จังหวัดปลายทาง และรุ่นที่สนใจ ให้ร้านเช็กคิวก่อนจอง</h1>
+        <p class="subhero-lead">กรอกแบบเช่า วันรับ–คืน จังหวัดปลายทาง รุ่นหรือรายละเอียดทริป และข้อมูลติดต่อ หน้าเว็บจะประเมินราคาตามจังหวัดและเตรียมข้อความให้ตรวจก่อนเปิด LINE @safeway789 กรุงเทพฯ และปริมณฑลราคาเดียวกัน ส่วนต่างจังหวัดคิดราคาตามจังหวัดที่เลือก — ร้านจะยืนยันคิวและเงื่อนไขให้ทราบอีกครั้ง</p>
         <div class="chip-row">
           <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>ไม่ตัดเงินบนเว็บ</span>
           <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>ตรวจข้อความก่อนส่ง</span>
@@ -187,7 +187,7 @@
                 <img class="line-connected-avatar" id="line-connected-avatar" src="assets/safeway-profile.jpg" alt="" width="44" height="44">
                 <div class="line-connected-copy">
                   <strong>เชื่อมต่อ LINE แล้ว · <span id="line-connected-name">ลูกค้า LINE</span></strong>
-                  <span>ผูกบัญชี LINE ของคุณอัตโนมัติ ระบบจะส่ง Flex แจ้งเตือนทุกขั้นตอนเข้าแชตส่วนตัว และเติมชื่อผู้จองให้แล้วด้านล่าง</span>
+                  <span>ระบบผูกบัญชี LINE ของคุณกับการจองนี้อัตโนมัติ แอดมินจะเห็นว่าเป็นผู้จองคนนี้ และส่ง Flex แจ้งเตือนทุกขั้นตอนเข้าแชตส่วนตัว (เติมชื่อผู้จองให้แล้ว กรุณากรอกเบอร์โทรและอีเมลให้ครบ)</span>
                 </div>
               </div>
 
@@ -214,22 +214,125 @@
                     <input id="return" name="return" type="date" required>
                   </div>
                   <div class="field field--full">
+                    <label class="field-label" for="destination-province">จังหวัดปลายทางที่จะนำรถไป <span>(จำเป็น)</span></label>
+                    <select id="destination-province" name="destination-province" required aria-describedby="destination-province-hint">
+                      <optgroup label="กรุงเทพฯ และปริมณฑล (ราคาเดียวกัน)">
+                        <option value="bangkok" selected>กรุงเทพมหานคร</option>
+                        <option value="nonthaburi">นนทบุรี</option>
+                        <option value="pathumthani">ปทุมธานี</option>
+                        <option value="samutprakan">สมุทรปราการ</option>
+                        <option value="samutsakhon">สมุทรสาคร</option>
+                        <option value="nakhonpathom">นครปฐม</option>
+                      </optgroup>
+                      <optgroup label="ภาคกลาง (ต่างจังหวัด)">
+                        <option value="ayutthaya">พระนครศรีอยุธยา</option>
+                        <option value="angthong">อ่างทอง</option>
+                        <option value="singburi">สิงห์บุรี</option>
+                        <option value="chainat">ชัยนาท</option>
+                        <option value="saraburi">สระบุรี</option>
+                        <option value="lopburi">ลพบุรี</option>
+                        <option value="suphanburi">สุพรรณบุรี</option>
+                        <option value="samutsongkhram">สมุทรสงคราม</option>
+                        <option value="uthaithani">อุทัยธานี</option>
+                        <option value="nakhonsawan">นครสวรรค์</option>
+                        <option value="kamphaengphet">กำแพงเพชร</option>
+                        <option value="phichit">พิจิตร</option>
+                        <option value="phitsanulok">พิษณุโลก</option>
+                        <option value="sukhothai">สุโขทัย</option>
+                        <option value="phetchabun">เพชรบูรณ์</option>
+                      </optgroup>
+                      <optgroup label="ภาคตะวันออก">
+                        <option value="nakhonnayok">นครนายก</option>
+                        <option value="prachinburi">ปราจีนบุรี</option>
+                        <option value="chachoengsao">ฉะเชิงเทรา</option>
+                        <option value="chonburi">ชลบุรี</option>
+                        <option value="rayong">ระยอง</option>
+                        <option value="chanthaburi">จันทบุรี</option>
+                        <option value="trat">ตราด</option>
+                        <option value="sakaeo">สระแก้ว</option>
+                      </optgroup>
+                      <optgroup label="ภาคตะวันตก">
+                        <option value="kanchanaburi">กาญจนบุรี</option>
+                        <option value="ratchaburi">ราชบุรี</option>
+                        <option value="phetchaburi">เพชรบุรี</option>
+                        <option value="prachuapkhirikhan">ประจวบคีรีขันธ์</option>
+                        <option value="tak">ตาก</option>
+                      </optgroup>
+                      <optgroup label="ภาคตะวันออกเฉียงเหนือ">
+                        <option value="nakhonratchasima">นครราชสีมา</option>
+                        <option value="buriram">บุรีรัมย์</option>
+                        <option value="surin">สุรินทร์</option>
+                        <option value="sisaket">ศรีสะเกษ</option>
+                        <option value="ubonratchathani">อุบลราชธานี</option>
+                        <option value="yasothon">ยโสธร</option>
+                        <option value="amnatcharoen">อำนาจเจริญ</option>
+                        <option value="khonkaen">ขอนแก่น</option>
+                        <option value="udonthani">อุดรธานี</option>
+                        <option value="loei">เลย</option>
+                        <option value="nongbualamphu">หนองบัวลำภู</option>
+                        <option value="nongkhai">หนองคาย</option>
+                        <option value="buengkan">บึงกาฬ</option>
+                        <option value="sakonnakhon">สกลนคร</option>
+                        <option value="nakhonphanom">นครพนม</option>
+                        <option value="mukdahan">มุกดาหาร</option>
+                        <option value="mahasarakham">มหาสารคาม</option>
+                        <option value="roiet">ร้อยเอ็ด</option>
+                        <option value="kalasin">กาฬสินธุ์</option>
+                        <option value="chaiyaphum">ชัยภูมิ</option>
+                      </optgroup>
+                      <optgroup label="ภาคเหนือ">
+                        <option value="chiangmai">เชียงใหม่</option>
+                        <option value="lamphun">ลำพูน</option>
+                        <option value="lampang">ลำปาง</option>
+                        <option value="uttaradit">อุตรดิตถ์</option>
+                        <option value="phrae">แพร่</option>
+                        <option value="nan">น่าน</option>
+                        <option value="phayao">พะเยา</option>
+                        <option value="chiangrai">เชียงราย</option>
+                        <option value="maehongson">แม่ฮ่องสอน</option>
+                      </optgroup>
+                      <optgroup label="ภาคใต้">
+                        <option value="chumphon">ชุมพร</option>
+                        <option value="ranong">ระนอง</option>
+                        <option value="suratthani">สุราษฎร์ธานี</option>
+                        <option value="phangnga">พังงา</option>
+                        <option value="phuket">ภูเก็ต</option>
+                        <option value="krabi">กระบี่</option>
+                        <option value="nakhonsithammarat">นครศรีธรรมราช</option>
+                        <option value="trang">ตรัง</option>
+                        <option value="phatthalung">พัทลุง</option>
+                        <option value="satun">สตูล</option>
+                        <option value="songkhla">สงขลา</option>
+                        <option value="pattani">ปัตตานี</option>
+                        <option value="yala">ยะลา</option>
+                        <option value="narathiwat">นราธิวาส</option>
+                      </optgroup>
+                    </select>
+                    <p class="field-hint" id="destination-province-hint">กรุงเทพฯ (กรุงเทพมหานคร นนทบุรี ปทุมธานี สมุทรปราการ สมุทรสาคร นครปฐม) ราคาเดียวกัน · ต่างจังหวัดคิดราคาตามจังหวัดที่เลือก — ระบบประเมินจากอัตรารถในระบบ ราคาจริงร้านยืนยันอีกครั้ง</p>
+                    <p class="price-estimate" id="price-estimate" aria-live="polite" hidden></p>
+                  </div>
+                  <div class="field field--full">
                     <label class="field-label" for="model">รุ่นที่สนใจหรือรายละเอียดทริป <span>(ถ้ามี)</span></label>
                     <input id="model" name="model" type="text" maxlength="100" placeholder="เช่น รุ่นที่สนใจ / จำนวนผู้เดินทาง / สัมภาระ" autocomplete="off">
                     <p class="field-hint">ไม่ระบุก็ได้ ร้านจะช่วยแนะนำรุ่นที่ว่างให้เหมาะกับวันที่คุณเลือก</p>
                   </div>
                   <div class="field">
-                    <label class="field-label" for="customer-name">ชื่อผู้จอง <span>(ไม่บังคับ)</span></label>
-                    <input id="customer-name" name="customer-name" type="text" maxlength="80" placeholder="เช่น คุณสมชาย" autocomplete="name">
+                    <label class="field-label" for="customer-name">ชื่อผู้จอง <span>(จำเป็น)</span></label>
+                    <input id="customer-name" name="customer-name" type="text" maxlength="80" minlength="2" placeholder="เช่น คุณสมชาย" autocomplete="name" required>
                   </div>
                   <div class="field">
-                    <label class="field-label" for="customer-phone">เบอร์โทรติดต่อ <span>(ไม่บังคับ)</span></label>
-                    <input id="customer-phone" name="customer-phone" type="text" inputmode="tel" maxlength="40" placeholder="เช่น 081-234-5678" autocomplete="tel">
+                    <label class="field-label" for="customer-phone">เบอร์โทรติดต่อ <span>(จำเป็น)</span></label>
+                    <input id="customer-phone" name="customer-phone" type="tel" inputmode="tel" maxlength="40" minlength="6" placeholder="เช่น 081-234-5678" autocomplete="tel" required>
+                  </div>
+                  <div class="field field--full">
+                    <label class="field-label" for="customer-email">อีเมล <span>(จำเป็น)</span></label>
+                    <input id="customer-email" name="customer-email" type="email" maxlength="120" placeholder="เช่น name@example.com" autocomplete="email" required>
+                    <p class="field-hint">ใช้สำหรับส่งลิงก์ติดตามสถานะ ใบจอง และติดต่อกลับเรื่องการจอง</p>
                   </div>
                   <div class="field field--full">
                     <label class="field-label" for="customer-line">LINE ID <span>(ไม่บังคับ)</span></label>
                     <input id="customer-line" name="customer-line" type="text" maxlength="60" placeholder="เช่น @yourline" autocomplete="off">
-                    <p class="field-hint">ใส่ไว้เพื่อให้ร้านติดต่อกลับและออกเอกสารได้เร็วขึ้น — ระบบพรีวิวบันทึกคำขอเข้าคิวหลังบ้าน (โหมด Admin) ในเบราว์เซอร์นี้</p>
+                    <p class="field-hint">ไม่บังคับ — หากเปิดจองผ่านเมนู “จองรถ” ใน LINE OA ระบบจะผูกบัญชี LINE ของคุณกับการจองนี้ให้อัตโนมัติ (แอดมินเห็นว่าใครเป็นผู้จอง) ส่วนการเปิดเว็บตรงสามารถเว้นว่างได้</p>
                   </div>
                 </div>
                 <button class="btn btn-navy btn-lg btn-block form-submit" type="submit">เตรียมข้อความสอบถาม
@@ -240,6 +343,7 @@
               <section id="message-preview" class="message-preview" aria-labelledby="message-title" hidden>
                 <h3 id="message-title" tabindex="-1">ตรวจข้อความก่อนเปิด LINE @safeway789</h3>
                 <p>ข้อความนี้จะส่งถึงร้านเมื่อคุณกดส่งใน LINE @safeway789 เท่านั้น การเตรียมข้อความยังไม่บันทึกคำขอหรือจองรถ</p>
+                <p class="copy-status is-error" id="preview-contact-warning" role="alert" hidden>กรุณากรอกชื่อผู้จอง เบอร์โทรติดต่อ และอีเมลให้ครบก่อนส่งคำขอจอง (LINE ID ไม่บังคับ)</p>
                 <div class="preview-box">
                   <label for="message">ข้อความถึงร้าน</label>
                   <textarea id="message" rows="6" readonly></textarea>
@@ -278,6 +382,7 @@
                 <div class="summary-row"><dt>แบบเช่า</dt><dd id="summary-type">รายวัน</dd></div>
                 <div class="summary-row"><dt>วันรับรถ</dt><dd id="summary-pickup" class="is-empty">ยังไม่เลือก</dd></div>
                 <div class="summary-row"><dt>วันคืนรถ</dt><dd id="summary-return" class="is-empty">ยังไม่เลือก</dd></div>
+                <div class="summary-row"><dt>จังหวัดปลายทาง</dt><dd id="summary-province">กรุงเทพมหานคร</dd></div>
                 <div class="summary-row"><dt>รุ่น / รายละเอียด</dt><dd id="summary-model" class="is-empty">ให้ร้านแนะนำ</dd></div>
               </dl>
               <p class="summary-note">สรุปนี้เป็นข้อมูลที่เตรียมไว้ การเตรียมข้อความยังไม่สร้างคำขอทดลองหรือส่งข้อมูลเข้า LINE</p>
