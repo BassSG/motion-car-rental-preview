@@ -516,21 +516,51 @@
           dailyRate: 1500,
           monthlyRate: 0,
           status: 'ready',
+          imageUrl: 'assets/safeway-yaris-ativ.jpg',
           closures: [],
           sourceNote: 'โพสต์ร้าน 15 พ.ย. 2569 · ราคาที่ร้านระบุ 1,500 บาท/วัน',
           demo: false,
         },
         {
           id: 'v-demo-2',
-          name: 'รถเช่าคันที่ 2 (ตัวอย่าง)',
-          short: 'คันที่ 2',
-          color: '—',
+          name: 'Honda City Hatchback RS (ตัวอย่าง)',
+          short: 'City Hatchback',
+          color: 'สีเทา',
           plate: '',
           dailyRate: 1200,
           monthlyRate: 0,
           status: 'ready',
+          imageUrl: '',
           closures: [],
-          sourceNote: 'ข้อมูลตัวอย่างสำหรับสาธิตปฏิทิน — แก้ไขหรือลบได้ในแท็บรถในร้าน',
+          sourceNote: 'ข้อมูลตัวอย่างสำหรับสาธิตตัวเลือกรถ — แก้ไขหรือลบได้ในแท็บรถในร้าน',
+          demo: true,
+        },
+        {
+          id: 'v-demo-3',
+          name: 'Toyota Corolla Cross Hybrid (ตัวอย่าง)',
+          short: 'Corolla Cross',
+          color: 'สีขาว',
+          plate: '',
+          dailyRate: 2200,
+          monthlyRate: 0,
+          status: 'ready',
+          imageUrl: '',
+          closures: [],
+          sourceNote: 'ข้อมูลตัวอย่างสำหรับสาธิตตัวเลือกรถ — แก้ไขหรือลบได้ในแท็บรถในร้าน',
+          demo: true,
+        },
+        {
+          id: 'v-demo-4',
+          name: 'Honda HR-V e:HEV (ตัวอย่าง)',
+          short: 'HR-V e:HEV',
+          color: 'สีดำ',
+          plate: '',
+          dailyRate: 2400,
+          monthlyRate: 0,
+          status: 'ready',
+          imageUrl: '',
+          closures: [],
+          sourceNote: 'ข้อมูลตัวอย่างสำหรับสาธิตตัวเลือกรถ — แก้ไขหรือลบได้ในแท็บรถในร้าน',
           demo: true,
         },
       ];
@@ -947,14 +977,14 @@
         returnTime: '09:00',
         type: 'daily',
         vehicleId: demoCar,
-        preferredModel: 'รถเช่าคันที่ 2 (ตัวอย่าง)',
+        preferredModel: 'Honda City Hatchback RS (ตัวอย่าง)',
         rate: 1200,
         billingUnits: 3,
         depositAmount: 0,
         paidAmount: 0,
         source: 'line',
         customer: { name: 'คุณมาย (ตัวอย่าง)', phone: '080-000-0004', lineId: '@demo-mai', email: '', address: '' },
-        customerNote: 'ทักมาทาง LINE ขอคิวรถคันที่สอง (ตัวอย่าง)',
+        customerNote: 'ทักมาทาง LINE ขอคิว Honda City Hatchback RS (ตัวอย่าง)',
         adminNote: 'รับเรื่องทาง LINE แล้ว รอลูกค้ายืนยันกลับ (ข้อมูลตัวอย่าง)',
         message: 'สวัสดีค่ะ/ครับ ขอสอบถามรถว่าง SafewayCarRentals (ข้อมูลตัวอย่าง)',
         history: [
@@ -1260,6 +1290,10 @@
       const requestedProvince = requestedProvinceRaw ? provinceInfo(requestedProvinceRaw) : provinceInfo('bangkok');
       if (!requestedProvince) throw new Error('กรุณาเลือกจังหวัดปลายทางจากรายการจังหวัดของประเทศไทย');
       const requestedMultiplier = provinceMultiplierFor(working.settings.provincePricing, requestedProvince.code);
+      const requestedVehicleIdRaw = String(inp.vehicleId || '').trim();
+      const requestedVehicle = requestedVehicleIdRaw ? (working.vehicles || []).find((v) => v && v.id === requestedVehicleIdRaw) || null : null;
+      const requestedVehicleId = requestedVehicle ? requestedVehicle.id : '';
+      const requestedModel = String(inp.preferredModel || (requestedVehicle ? requestedVehicle.name : '') || '').slice(0, 120);
 
       const existing = inp.updateId ? working.bookings.find((b) => b.id === inp.updateId) : null;
       if (existing && existing.status === 'new' && existing.source === 'website' && !existing.demo) {
@@ -1268,12 +1302,13 @@
         if ('pickupTime' in inp) existing.pickupTime = isTime(inp.pickupTime) ? inp.pickupTime : '';
         if ('returnTime' in inp) existing.returnTime = isTime(inp.returnTime) ? inp.returnTime : '';
         existing.type = inp.type === 'monthly' ? 'monthly' : 'daily';
+        existing.vehicleId = requestedVehicleId;
         existing.destinationProvince = requestedProvince.code;
         existing.destinationProvinceName = requestedProvince.name;
         existing.destinationZone = requestedProvince.zone;
         existing.destinationZoneLabel = requestedProvince.zoneLabel;
         existing.provinceMultiplier = requestedMultiplier;
-        existing.preferredModel = String(inp.preferredModel || '').slice(0, 120);
+        existing.preferredModel = requestedModel;
         existing.customer = sanitizeCustomer(Object.assign({}, existing.customer, inp.customer || {}));
         existing.customerNote = String(inp.customerNote || '').slice(0, 400);
         existing.message = String(inp.message || existing.message || '');
@@ -1305,8 +1340,8 @@
         destinationZone: requestedProvince.zone,
         destinationZoneLabel: requestedProvince.zoneLabel,
         provinceMultiplier: requestedMultiplier,
-        vehicleId: '',
-        preferredModel: String(inp.preferredModel || '').slice(0, 120),
+        vehicleId: requestedVehicleId,
+        preferredModel: requestedModel,
         billingUnits: null,
         rate: 0,
         deliveryFee: 0,

@@ -243,6 +243,14 @@
   const api = {
     health: () => request('/api/health'),
     config: () => request('/api/public/config'),
+    availability: (params = {}) => {
+      const query = new URLSearchParams();
+      if (params.startDate) query.set('startDate', cleanText(params.startDate));
+      if (params.endDate) query.set('endDate', cleanText(params.endDate));
+      if (params.pickupTime) query.set('pickupTime', cleanText(params.pickupTime));
+      if (params.returnTime) query.set('returnTime', cleanText(params.returnTime));
+      return request('/api/public/availability' + (query.toString() ? '?' + query.toString() : ''));
+    },
     resolveSession: (body) => request('/api/line/resolve-session', { method: 'POST', json: body || {} }),
     createBooking: (body) => request('/api/bookings', { method: 'POST', json: body || {} }),
     status: (ref, token) => request('/api/bookings/' + encodeURIComponent(cleanText(ref)) + '/status?t=' + encodeURIComponent(cleanText(token))),
@@ -269,6 +277,7 @@
   const flat = {
     health: api.health,
     config: api.config,
+    availability: api.availability,
     createBooking: api.createBooking,
     status: api.status,
     submitSlip: api.submitSlip,

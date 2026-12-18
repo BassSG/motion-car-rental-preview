@@ -162,8 +162,8 @@
           </div>
         </div>
         <p class="eyebrow">จองรถ · Booking Request</p>
-        <h1 id="booking-title">บอกวัน จังหวัดปลายทาง และรุ่นที่สนใจ ให้ร้านเช็กคิวก่อนจอง</h1>
-        <p class="subhero-lead">กรอกแบบเช่า วันรับ–คืน จังหวัดปลายทาง รุ่นหรือรายละเอียดทริป และข้อมูลติดต่อ หน้าเว็บจะประเมินราคาตามจังหวัดและเตรียมข้อความให้ตรวจก่อนเปิด LINE @safeway789 กรุงเทพฯ และปริมณฑลราคาเดียวกัน ส่วนต่างจังหวัดคิดราคาตามจังหวัดที่เลือก — ร้านจะยืนยันคิวและเงื่อนไขให้ทราบอีกครั้ง</p>
+        <h1 id="booking-title">บอกวัน จังหวัดปลายทาง และเลือกรถที่ต้องการ ให้ร้านเช็กคิวก่อนจอง</h1>
+        <p class="subhero-lead">กรอกแบบเช่า วันรับ–คืน และจังหวัดปลายทาง จากนั้นจิ้มเลือกรถที่ต้องการจากรุ่นที่ว่างจริงในช่วงวันนั้น หน้าเว็บจะประเมินราคาตามรถและจังหวัดให้ทันที กรุงเทพฯ และปริมณฑลราคาเดียวกัน ส่วนต่างจังหวัดคิดราคาตามจังหวัดที่เลือก — ร้านจะยืนยันคิวและเงื่อนไขให้ทราบอีกครั้ง</p>
         <div class="chip-row">
           <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>ไม่ตัดเงินบนเว็บ</span>
           <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>ตรวจข้อความก่อนส่ง</span>
@@ -193,7 +193,7 @@
 
               <div class="prefill-note" id="prefill-note" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>กรอกข้อมูลที่คุณเลือกไว้จากการ์ดรถให้แล้ว ตรวจรายละเอียดแล้วกด “เตรียมข้อความสอบถาม” ได้เลย</span>
+                <span>เลือกรถและกรอกข้อมูลที่คุณเลือกไว้ให้แล้ว ตรวจรายละเอียดแล้วกด “เตรียมข้อความสอบถาม” ได้เลย</span>
               </div>
 
               <form id="inquiry" class="js-booking-dates" action="booking.html" method="get" aria-label="แบบฟอร์มเตรียมข้อความสอบถามรถว่าง">
@@ -309,12 +309,20 @@
                       </optgroup>
                     </select>
                     <p class="field-hint" id="destination-province-hint">กรุงเทพฯ (กรุงเทพมหานคร นนทบุรี ปทุมธานี สมุทรปราการ สมุทรสาคร นครปฐม) ราคาเดียวกัน · ต่างจังหวัดคิดราคาตามจังหวัดที่เลือก — ระบบประเมินจากอัตรารถในระบบ ราคาจริงร้านยืนยันอีกครั้ง</p>
-                    <p class="price-estimate" id="price-estimate" aria-live="polite" hidden></p>
                   </div>
+                  <fieldset class="field field--full vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-picker-hint vehicle-availability-status">
+                    <legend class="field-label">เลือกรถที่ต้องการ <span>(จำเป็น)</span></legend>
+                    <p class="field-hint" id="vehicle-picker-hint">จิ้มเลือกรถที่ต้องการได้เลย — ระบบจะแสดงเฉพาะรถที่ว่างตามวันรับ–คืนที่คุณเลือก และคิดราคาตามจังหวัดปลายทางให้ทันที</p>
+                    <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">เลือกวันรับ–คืนเพื่อคัดเฉพาะรถที่ว่างจริง</p>
+                    <div class="vehicle-picker-grid" id="vehicle-grid" role="radiogroup" aria-label="เลือกรถที่ต้องการ" aria-required="true"></div>
+                    <p class="vehicle-picker-msg" id="vehicle-picker-msg" role="alert" hidden></p>
+                    <input type="hidden" id="selected-vehicle-id" name="vehicleId" value="">
+                    <p class="price-estimate" id="price-estimate" aria-live="polite" hidden></p>
+                  </fieldset>
                   <div class="field field--full">
-                    <label class="field-label" for="model">รุ่นที่สนใจหรือรายละเอียดทริป <span>(ถ้ามี)</span></label>
-                    <input id="model" name="model" type="text" maxlength="100" placeholder="เช่น รุ่นที่สนใจ / จำนวนผู้เดินทาง / สัมภาระ" autocomplete="off">
-                    <p class="field-hint">ไม่ระบุก็ได้ ร้านจะช่วยแนะนำรุ่นที่ว่างให้เหมาะกับวันที่คุณเลือก</p>
+                    <label class="field-label" for="trip-note">หมายเหตุ / รายละเอียดทริปเพิ่มเติม <span>(ไม่บังคับ)</span></label>
+                    <input id="trip-note" name="trip-note" type="text" maxlength="100" placeholder="เช่น จำนวนผู้เดินทาง / รับที่สนามบิน / ความต้องการพิเศษ" autocomplete="off">
+                    <p class="field-hint">ไม่บังคับ — ใช้สำหรับรายละเอียดเพิ่มเติม ร้านจะเห็นในข้อความและรายการจอง</p>
                   </div>
                   <div class="field">
                     <label class="field-label" for="customer-name">ชื่อผู้จอง <span>(จำเป็น)</span></label>
@@ -383,7 +391,7 @@
                 <div class="summary-row"><dt>วันรับรถ</dt><dd id="summary-pickup" class="is-empty">ยังไม่เลือก</dd></div>
                 <div class="summary-row"><dt>วันคืนรถ</dt><dd id="summary-return" class="is-empty">ยังไม่เลือก</dd></div>
                 <div class="summary-row"><dt>จังหวัดปลายทาง</dt><dd id="summary-province">กรุงเทพมหานคร</dd></div>
-                <div class="summary-row"><dt>รุ่น / รายละเอียด</dt><dd id="summary-model" class="is-empty">ให้ร้านแนะนำ</dd></div>
+                <div class="summary-row"><dt>รถที่เลือก</dt><dd id="summary-model" class="is-empty">ยังไม่เลือกรถ</dd></div>
               </dl>
               <p class="summary-note">สรุปนี้เป็นข้อมูลที่เตรียมไว้ การเตรียมข้อความยังไม่สร้างคำขอทดลองหรือส่งข้อมูลเข้า LINE</p>
             </section>
