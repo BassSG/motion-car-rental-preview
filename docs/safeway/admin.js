@@ -13,7 +13,7 @@
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-  const TABS = ['overview', 'bookings', 'calendar', 'documents', 'fleet', 'reports', 'settings'];
+  const TABS = ['overview', 'bookings', 'calendar', 'documents', 'fleet', 'reports', 'settings', 'line'];
   const VEHICLE_LIMIT = 5;
   const TYPE_LABEL = { daily: 'รายวัน', monthly: 'รายเดือน' };
   const UNIT_LABEL = { daily: 'วัน', monthly: 'เดือน' };
@@ -83,6 +83,7 @@
     editVehicleId: '',
     closureVehicleId: '',
     confirmResolver: null,
+    pendingDeepLinkRef: '',
     started: false,
   };
 
@@ -228,6 +229,46 @@
   }
 
   // ---------- role gate ----------
+  function syncRoleSwitchButtons() {
+    $$('[data-role-set]').forEach((button) => {
+      const active = button.dataset.roleSet === root.dataset.role;
+      button.setAttribute('aria-pressed', String(active));
+      button.classList.toggle('is-active', active);
+    });
+  }
+
+  function findBookingByRefOrId(ref) {
+    const wanted = String(ref || '').trim();
+    if (!wanted) return null;
+    const list = state.db.bookings || [];
+    return list.find((b) => b && b.serverSynced && (String(b.serverRef || '') === wanted || String(b.ref) === wanted || String(b.id) === wanted))
+      || list.find((b) => b && (String(b.ref) === wanted || String(b.id) === wanted))
+      || null;
+  }
+
+  // LINE OA admin buttons open admin.html?ref=...&ak=<signed token>. line-sync.js strips ak from
+  // the URL into sessionStorage and exposes hadAdminToken; only then does Admin unlock itself.
+  function openDeepLinkedBooking() {
+    try {
+      const ref = String(new URLSearchParams(location.search).get('ref') || '').trim();
+      if (!ref) return;
+      const found = findBookingByRefOrId(ref);
+      try { history.replaceState(null, '', location.pathname + location.search + '#bookings'); } catch (error) { /* ignore */ }
+      applyTab('bookings');
+      if (found) {
+        state.pendingDeepLinkRef = '';
+        openBooking(found.id);
+        return;
+      }
+      state.pendingDeepLinkRef = ref;
+      if (LineBridge && LineBridge.enabled && LineBridge.hasAdminKey()) {
+        toast('กำลังซิงก์รายการ ' + ref + ' จากเซิร์ฟเวอร์ LINE OA…');
+      } else {
+        toast('ไม่พบรายการ ' + ref + ' ในเครื่องนี้ — กดซิงก์ข้อมูลจากเซิร์ฟเวอร์ในแท็บ LINE OA');
+      }
+    } catch (error) { /* ignore malformed URLs */ }
+  }
+
   function applyRoleVisibility() {
     const isAdmin = root.dataset.role === 'admin';
     if (el.gate) el.gate.hidden = isAdmin;
@@ -238,10 +279,12 @@
         state.db = Store.load();
         initHash();
         renderAll();
+        openDeepLinkedBooking();
       } else {
         state.db = Store.load();
         renderAll();
       }
+      if (typeof maybeAutoSyncLineHub === 'function') maybeAutoSyncLineHub();
     }
   }
 
@@ -258,11 +301,18 @@
   function applyTab(tab, silent) {
     const next = TABS.includes(tab) ? tab : 'overview';
     state.tab = next;
+    let activeLink = null;
     $$('.admin-tab').forEach((link) => {
       const active = link.dataset.adminTab === next;
       link.classList.toggle('is-active', active);
-      if (active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+      if (active) { link.setAttribute('aria-current', 'page'); activeLink = link; } else link.removeAttribute('aria-current');
     });
+    // On narrow screens the tab strip scrolls horizontally: keep the active tab (e.g. LINE OA) in view.
+    const tabsNav = $('.admin-tabs');
+    if (activeLink && tabsNav && tabsNav.scrollWidth > tabsNav.clientWidth) {
+      const targetLeft = activeLink.offsetLeft - (tabsNav.clientWidth - activeLink.offsetWidth) / 2;
+      try { tabsNav.scrollLeft = Math.max(0, targetLeft); } catch (error) { /* ignore */ }
+    }
     $$('.admin-panel').forEach((panel) => { panel.hidden = panel.dataset.adminPanel !== next; });
     renderTab(next);
     if (!silent) {
@@ -294,6 +344,12 @@
     else if (tab === 'fleet') renderFleet();
     else if (tab === 'reports') renderReports();
     else if (tab === 'settings') renderSettings();
+    else if (tab === 'line') {
+      if (typeof renderLineHub === 'function') {
+        renderLineHub();
+        if (typeof maybeAutoSyncLineHub === 'function') maybeAutoSyncLineHub();
+      }
+    }
   }
 
   function updateAdminNewBadges() {
@@ -1186,8 +1242,10 @@
         <button type="submit" class="btn btn-outline-navy btn-sm" data-issue-new-doc>ออกฉบับใหม่</button>
       </form>` : '<button type="button" class="btn btn-gold btn-sm" data-issue-new-doc>ออกเอกสารฉบับแรก</button>'}
     </div>`;
-    const sheetHtml = selected ? selected.html : buildDocHtml(b, type, { versionNo: 0 });
-    el.docBody.innerHTML = versionBar + '<div class="doc-sheet-wrap">' + sheetHtml + '</div>';
+    // Live Worker document metadata has no local HTML snapshot; render a populated A4 preview from
+    // the synced booking instead of showing an empty sheet.
+    const sheetHtml = selected && selected.html ? selected.html : buildDocHtml(b, type, { versionNo: selected ? selected.version : 0 });
+    el.docBody.innerHTML = lineQuickBarHtml(b, { key: 'doc', docType: type }) + versionBar + '<div class="doc-sheet-wrap">' + sheetHtml + '</div>';
   }
 
   let activePrintCleanup = null;
@@ -1363,6 +1421,7 @@
         <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="invoice" data-doc-booking="${esc(b.id)}">ใบแจ้งหนี้${invCount ? ' (' + invCount + ')' : ''}</button>
         <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">สัญญาเช่า${conCount ? ' (' + conCount + ')' : ''}</button>
       </div>
+      ${lineQuickBarHtml(b, { key: 'booking' })}
 
       <div class="detail-grid">
         <section class="detail-box">
@@ -2348,6 +2407,1359 @@
     reader.readAsText(file);
   }
 
+  // ---------- LINE OA HUB (tab #line) ----------
+  const LineBridge = window.SafewayLine || null;
+  const LINE_QUICK_ACTIONS = {
+    approve: { label: 'อนุมัติ + ส่ง Flex ลูกค้า', primary: true, payload: () => ({ action: 'approve', notifyLine: true }), done: 'อนุมัติการจองและส่ง Flex แจ้งลูกค้าแล้ว' },
+    confirm_deposit: { label: 'ยืนยันมัดจำ + แจ้ง LINE', primary: false, payload: () => ({ action: 'confirm_deposit', notifyLine: true }), done: 'ยืนยันรับมัดจำและแจ้ง LINE แล้ว' },
+    send_invoice: { label: 'ส่งบิลเข้า LINE', primary: false, payload: () => ({ action: 'send_doc', docType: 'invoice' }), done: 'ส่งใบแจ้งหนี้/ใบเสร็จเข้า LINE แล้ว' },
+    send_contract: { label: 'ส่งสัญญาเข้า LINE', primary: false, payload: () => ({ action: 'send_doc', docType: 'contract' }), done: 'ส่งสัญญาเช่าเข้า LINE แล้ว' },
+    handover: { label: 'ส่งมอบรถ + แจ้ง LINE', primary: false, payload: () => ({ action: 'handover', notifyLine: true }), done: 'บันทึกส่งมอบรถและแจ้ง LINE แล้ว' },
+    return_car: { label: 'คืนรถ + แจ้ง LINE', primary: false, payload: () => ({ action: 'return_car', notifyLine: true }), done: 'บันทึกรับคืนรถและแจ้ง LINE แล้ว' },
+    remind_pickup: { label: 'เตือนรับรถ', primary: false, payload: () => ({ action: 'send_reminder', kind: 'pickup' }), done: 'ส่งคำเตือนก่อนรับรถแล้ว' },
+    remind_return: { label: 'เตือนคืนรถ', primary: false, payload: () => ({ action: 'send_reminder', kind: 'return' }), done: 'ส่งคำเตือนก่อนคืนรถแล้ว' },
+  };
+
+  const lineState = {
+    syncing: false,
+    autoSyncStarted: false,
+    authRequired: false,
+    bootstrap: null,
+    catalog: null,
+    catalogSource: '',
+    filter: 'all',
+    lastSyncAt: '',
+    message: '',
+    messageTone: 'info',
+    actionResult: {},
+    remindersBusy: false,
+  };
+
+  function lineCatalogFallback() {
+    const fb = window.SafewayFlexFallback;
+    if (fb && Array.isArray(fb.templates)) {
+      return { logicalCount: fb.logicalCount || 21, templateCount: fb.templateCount || fb.templates.length, templates: fb.templates };
+    }
+    return { logicalCount: 0, templateCount: 0, templates: [] };
+  }
+
+  function ensureLineCatalog() {
+    if (lineState.catalog && Array.isArray(lineState.catalog.templates) && lineState.catalog.templates.length) return lineState.catalog;
+    lineState.catalog = lineCatalogFallback();
+    lineState.catalogSource = 'fallback';
+    return lineState.catalog;
+  }
+
+  function catalogTitle(templateId) {
+    const list = ensureLineCatalog().templates || [];
+    const found = list.find((t) => t.id === templateId);
+    return found ? found.title : '';
+  }
+
+  function quotaInfo(quota) {
+    const q = quota && typeof quota === 'object' ? quota : {};
+    const limit = Number.isFinite(Number(q.limit)) && q.limit !== null ? Number(q.limit) : (Number.isFinite(Number(q.value)) && q.value !== null ? Number(q.value) : null);
+    const used = Number.isFinite(Number(q.used)) && q.used !== null ? Number(q.used) : (Number.isFinite(Number(q.totalUsage)) && q.totalUsage !== null ? Number(q.totalUsage) : null);
+    const remaining = Number.isFinite(Number(q.remaining)) && q.remaining !== null ? Number(q.remaining) : (limit !== null && used !== null ? Math.max(0, limit - used) : null);
+    const pct = limit !== null && limit > 0 && used !== null ? Math.min(100, Math.max(0, Math.round((used / limit) * 100))) : 0;
+    return { limit, used, remaining, pct, type: String(q.type || '') };
+  }
+
+  function maskUserId(value) {
+    const s = String(value || '');
+    if (s.length <= 10) return s;
+    return s.slice(0, 5) + '••••' + s.slice(-4);
+  }
+
+  function localCustomerRows() {
+    const map = new Map();
+    (state.db.bookings || []).forEach((b) => {
+      const c = b.customer || {};
+      const key = String(c.lineId || c.name || '').trim();
+      if (!key) return;
+      const current = map.get(key) || { displayName: c.name || 'ลูกค้าในเครื่อง', lineId: c.lineId || '', bookingCount: 0, lastSeenAt: '', isFollowing: null, local: true };
+      current.bookingCount += 1;
+      const stamp = String(b.updatedAt || b.createdAt || '');
+      if (stamp > current.lastSeenAt) current.lastSeenAt = stamp;
+      map.set(key, current);
+    });
+    return Array.from(map.values());
+  }
+
+  /* ----- Live Worker bootstrap data -> local Admin store ----- */
+  const WORKER_VEHICLE_STATUS = { ready: 'ready', service: 'service', maintenance: 'service', hidden: 'hidden', inactive: 'hidden' };
+
+  function lineNum(value, fallback) {
+    if (value === undefined || value === null || value === '') return fallback;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function linePick() {
+    for (let i = 0; i < arguments.length; i += 1) {
+      const value = arguments[i];
+      if (value !== undefined && value !== null) return value;
+    }
+    return undefined;
+  }
+
+  function lineText(value, fallback) {
+    if (value === undefined || value === null) return String(fallback == null ? '' : fallback);
+    return String(value);
+  }
+
+  function lineLinkedServerRef(localRef) {
+    try {
+      if (!LineBridge || typeof LineBridge.getLinkedBooking !== 'function') return '';
+      const info = LineBridge.getLinkedBooking(localRef);
+      return info && info.serverRef ? String(info.serverRef) : '';
+    } catch (error) { return ''; }
+  }
+
+  function workerVehicleToLocal(raw, existing) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const base = existing && typeof existing === 'object' ? existing : {};
+    const rawStatus = String(src.status || '').toLowerCase();
+    return {
+      ...base,
+      id: String(src.id || base.id || ''),
+      name: String(src.name || base.name || ''),
+      short: String(linePick(src.shortName, src.short, base.short, src.name, '')),
+      color: String(lineText(linePick(src.color, base.color), '')),
+      plate: String(lineText(linePick(src.plate, base.plate), '')),
+      dailyRate: Math.max(0, Store.round2(lineNum(linePick(src.dailyRate, base.dailyRate), 0))),
+      monthlyRate: Math.max(0, Store.round2(lineNum(linePick(src.monthlyRate, base.monthlyRate), 0))),
+      status: WORKER_VEHICLE_STATUS[rawStatus] || base.status || 'ready',
+      imageUrl: String(lineText(linePick(src.imageUrl, base.imageUrl), '')),
+      sourceNote: String(lineText(linePick(src.sourceNote, base.sourceNote), '')),
+      demo: src.demo !== undefined ? Boolean(src.demo) : Boolean(base.demo),
+      closures: Array.isArray(base.closures) ? base.closures : [],
+      serverSynced: true,
+    };
+  }
+
+  function findLineMergeTarget(bookings, raw) {
+    const serverRef = String(raw && (raw.ref || raw.id) || '').trim();
+    const serverId = String(raw && (raw.id || raw.ref) || '').trim();
+    if (!serverRef) return null;
+    const list = Array.isArray(bookings) ? bookings : [];
+    let found = list.find((b) => b && b.serverSynced && (String(b.serverRef || '') === serverRef || String(b.id) === serverId || String(b.ref) === serverRef));
+    if (found) return found;
+    found = list.find((b) => b && String(b.serverRef || '') === serverRef);
+    if (found) return found;
+    found = list.find((b) => b && lineLinkedServerRef(b.ref) === serverRef);
+    if (found) return found;
+    found = list.find((b) => b && (String(b.id) === serverId || String(b.ref) === serverRef));
+    if (found) {
+      const linked = lineLinkedServerRef(found.ref);
+      if (!linked || linked === serverRef || found.serverSynced) return found;
+    }
+    return null;
+  }
+
+  function workerBookingToLocal(raw, existing) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const base = existing && typeof existing === 'object' ? existing : {};
+    const hasBase = Boolean(existing);
+    const serverRef = String(src.ref || src.id || base.serverRef || base.ref || '').trim();
+    const id = String(base.id || src.id || serverRef || '').trim();
+    const ref = String(base.ref || serverRef || id).trim();
+    const rawStatus = String(src.status || '').toLowerCase();
+    const status = Store.STATUS[rawStatus] ? rawStatus : (hasBase && Store.STATUS[base.status] ? base.status : 'new');
+    const rawSource = String(src.source || '').toLowerCase();
+    const source = rawSource === 'manual' ? 'walkin' : (Store.SOURCES[rawSource] ? rawSource : (base.source || 'website'));
+    const type = String(linePick(src.rentalType, src.type, base.type, 'daily')) === 'monthly' ? 'monthly' : 'daily';
+    const isoDate = (value, fallback) => (Store.isIso(String(value || '')) ? String(value) : (Store.isIso(String(fallback || '')) ? String(fallback) : ''));
+    const clock = (value, fallback) => (Store.isTime(String(value || '')) ? String(value) : (Store.isTime(String(fallback || '')) ? String(fallback) : ''));
+    const pickup = isoDate(linePick(src.pickupDate, src.pickup), base.pickup);
+    const returnDate = isoDate(linePick(src.returnDate, src.return), base.return);
+    const pickupTime = clock(linePick(src.pickupTime, base.pickupTime), base.pickupTime);
+    const returnTime = clock(linePick(src.returnTime, base.returnTime), base.returnTime);
+
+    const customerSrc = src.customer && typeof src.customer === 'object' ? src.customer : {};
+    const customerBase = base.customer && typeof base.customer === 'object' ? base.customer : {};
+    const customer = {
+      name: String(lineText(customerSrc.name, '') || src.customerName || customerBase.name || '').trim(),
+      phone: String(lineText(customerSrc.phone, '') || src.customerPhone || customerBase.phone || '').trim(),
+      lineId: String(lineText(customerSrc.lineId, '') || src.customerLineId || customerBase.lineId || '').trim(),
+      email: String(lineText(customerSrc.email, '') || src.customerEmail || customerBase.email || '').trim(),
+      address: String(lineText(customerSrc.address, '') || src.customerAddress || customerBase.address || '').trim(),
+    };
+
+    const serverPayments = Array.isArray(src.payments) ? src.payments : null;
+    const hasExplicitPaid = src.paidAmount !== undefined || src.paid !== undefined;
+    const targetPaid = hasExplicitPaid ? Math.max(0, Store.round2(lineNum(linePick(src.paidAmount, src.paid), 0))) : null;
+    const localPayments = [];
+    const refundsFromWorker = [];
+    if (serverPayments) {
+      serverPayments.forEach((p, idx) => {
+        if (!p || typeof p !== 'object') return;
+        const amount = Math.max(0, Store.round2(lineNum(p.amount, 0)));
+        if (!(amount > 0)) return;
+        const pKind = String(p.kind || 'rental').toLowerCase();
+        const pStatus = String(p.status || 'confirmed').toLowerCase();
+        const at = String(linePick(p.receivedAt, p.createdAt, p.at, p.confirmedAt, base.updatedAt, Store.nowIso()));
+        if (pKind === 'insurance_refund' || pStatus === 'refunded') {
+          refundsFromWorker.push({ id: 'srv-refund-' + String(p.id || idx), at, amount, note: String(p.note || 'คืนเงินประกันเมื่อคืนรถ') });
+          return;
+        }
+        if (pKind === 'insurance_deposit') return;
+        localPayments.push({
+          id: 'srv-pay-' + String(p.id || idx),
+          at,
+          amount,
+          method: String(p.method || ''),
+          note: String(p.note || (pKind === 'booking_deposit' ? 'ยืนยันรับมัดจำจอง' : 'ชำระค่าเช่าจากเซิร์ฟเวอร์ LINE OA')),
+        });
+      });
+    }
+    const paidSum = () => Store.round2(localPayments.reduce((sum, p) => sum + p.amount, 0));
+    if (targetPaid !== null) {
+      const diff = Store.round2(targetPaid - paidSum());
+      if (diff > 0.009) {
+        localPayments.push({
+          id: 'srv-paid-' + (serverRef || id),
+          at: String(src.updatedAt || src.createdAt || Store.nowIso()),
+          amount: diff,
+          method: '',
+          note: 'ยอดชำระจากเซิร์ฟเวอร์ LINE OA',
+        });
+      }
+    } else if (hasBase && Array.isArray(base.payments)) {
+      base.payments.forEach((p) => { if (p && typeof p === 'object') localPayments.push({ ...p }); });
+    }
+    const paidAmount = Store.round2(localPayments.reduce((sum, p) => sum + p.amount, 0));
+
+    const rawDepositStatus = String(src.depositStatus || '').toLowerCase();
+    const insuranceStatus = String(linePick(src.insuranceDepositStatus, base.insuranceDepositStatus, '')).toLowerCase();
+    const depositRefundAmount = Math.max(0, Store.round2(lineNum(linePick(src.depositRefundAmount, base.depositRefundAmount), 0)));
+    const depositHeldAmount = Math.max(0, Store.round2(lineNum(linePick(src.depositHeld, base.depositHeld), 0)));
+    let depositStatus = 'none';
+    if (rawDepositStatus === 'returned' || insuranceStatus === 'refunded' || depositRefundAmount > 0) depositStatus = 'returned';
+    else if (insuranceStatus === 'held' || depositHeldAmount > 0 || rawDepositStatus === 'held') depositStatus = 'held';
+    const depositAmount = Math.max(0, Store.round2(lineNum(
+      src.depositAmount !== undefined ? src.depositAmount
+        : src.insuranceDepositAmount !== undefined ? src.insuranceDepositAmount
+          : base.depositAmount !== undefined ? base.depositAmount
+            : src.bookingDepositAmount,
+      0,
+    )));
+    const depositRefunds = refundsFromWorker.length
+      ? refundsFromWorker
+      : (Array.isArray(base.depositRefunds) ? base.depositRefunds.map((r) => ({ ...r })) : []);
+
+    const workerDocuments = Array.isArray(src.documents)
+      ? src.documents.map((d) => (d && typeof d === 'object' ? { ...d } : null)).filter(Boolean)
+      : null;
+    const docsBase = base.docs && typeof base.docs === 'object' ? base.docs : {};
+    const docBaseVersions = docsBase.versions && typeof docsBase.versions === 'object' ? docsBase.versions : {};
+    const mergeVersions = (existingVersions, docsList, docTypeKey) => {
+      const out = (Array.isArray(existingVersions) ? existingVersions : []).map((v) => ({ ...v }));
+      (docsList || []).forEach((doc, idx) => {
+        const docType = String(doc.docType || doc.type || '').toLowerCase();
+        if (docType !== docTypeKey) return;
+        const docNo = String(doc.docNo || '');
+        const versionNo = Math.max(1, Math.round(lineNum(doc.version, 1)));
+        const workerDocId = String(doc.id || '');
+        const matchIdx = out.findIndex((v) => (workerDocId && String(v.workerDocId || '') === workerDocId) || (docNo && String(v.docNo || '') === docNo && Number(v.version) === versionNo));
+        const prev = matchIdx >= 0 ? out[matchIdx] : null;
+        const mapped = {
+          ...(prev || {}),
+          id: prev && prev.id ? prev.id : 'srv-doc-' + docTypeKey + '-' + (workerDocId || idx),
+          version: versionNo,
+          type: docTypeKey,
+          docNo,
+          issuedAt: String(doc.issuedAt || doc.createdAt || (prev && prev.issuedAt) || Store.nowIso()),
+          reason: prev && prev.reason ? prev.reason : '',
+          html: prev && prev.html ? prev.html : '',
+          workerDocId,
+          workerViewUrl: String(doc.viewUrl || (prev && prev.workerViewUrl) || ''),
+          docStatus: String(doc.status || 'issued'),
+          signerName: String(doc.signerName || (prev && prev.signerName) || ''),
+          signedAt: doc.signedAt || (prev && prev.signedAt) || null,
+        };
+        if (matchIdx >= 0) out[matchIdx] = mapped; else out.push(mapped);
+      });
+      out.sort((a, b) => Number(a.version || 0) - Number(b.version || 0));
+      return out;
+    };
+    const invoiceVersions = mergeVersions(docBaseVersions.invoice, workerDocuments || [], 'invoice');
+    const contractVersions = mergeVersions(docBaseVersions.contract, workerDocuments || [], 'contract');
+    const docs = {
+      invoiceIssuedAt: String(linePick(src.invoiceIssuedAt, invoiceVersions.length ? invoiceVersions[invoiceVersions.length - 1].issuedAt : '', docsBase.invoiceIssuedAt, '') || ''),
+      contractIssuedAt: String(linePick(src.contractIssuedAt, contractVersions.length ? contractVersions[contractVersions.length - 1].issuedAt : '', docsBase.contractIssuedAt, '') || ''),
+      versions: { invoice: invoiceVersions, contract: contractVersions },
+    };
+    const documents = workerDocuments !== null
+      ? workerDocuments
+      : (Array.isArray(base.documents) ? base.documents.map((d) => ({ ...d })) : []);
+    const slips = Array.isArray(src.slips)
+      ? src.slips.map((s) => (s && typeof s === 'object' ? { ...s } : null)).filter(Boolean)
+      : (Array.isArray(base.slips) ? base.slips.map((s) => ({ ...s })) : []);
+
+    const billingUnits = src.billingUnits !== undefined && src.billingUnits !== null
+      ? Math.max(1, Math.round(lineNum(src.billingUnits, 1)))
+      : (src.rentalDays !== undefined && src.rentalDays !== null
+        ? Math.max(1, Math.round(lineNum(src.rentalDays, 1)))
+        : (base.billingUnits !== undefined ? base.billingUnits : null));
+    const createdAt = String(linePick(src.createdAt, base.createdAt, Store.nowIso()));
+    const updatedAt = String(linePick(src.updatedAt, base.updatedAt, createdAt));
+    const holdExpiresAt = src.holdExpiresAt !== undefined ? (src.holdExpiresAt ? String(src.holdExpiresAt) : '') : String(base.holdExpiresAt || '');
+    const actualPickupAt = src.actualPickupAt !== undefined ? (src.actualPickupAt ? String(src.actualPickupAt) : '') : String(base.actualPickupAt || '');
+    const actualReturnAt = src.actualReturnAt !== undefined ? (src.actualReturnAt ? String(src.actualReturnAt) : '') : String(base.actualReturnAt || '');
+    const history = hasBase && Array.isArray(base.history) && base.history.length
+      ? base.history.map((h) => ({ ...h }))
+      : [{ at: createdAt, type: 'server-sync', label: 'ซิงก์รายการจองออนไลน์จากเซิร์ฟเวอร์ LINE OA' }];
+    const preferredModel = String(lineText(src.preferredModel, '') || lineText(src.vehicleName, '') || (src.vehicle && src.vehicle.name) || base.preferredModel || '');
+
+    return {
+      ...base,
+      id,
+      ref,
+      invoiceNo: src.invoiceNo !== undefined ? String(src.invoiceNo || '') : String(base.invoiceNo || ''),
+      contractNo: src.contractNo !== undefined ? String(src.contractNo || '') : String(base.contractNo || ''),
+      source,
+      status,
+      type,
+      pickup,
+      pickupTime,
+      return: returnDate,
+      returnTime,
+      vehicleId: src.vehicleId !== undefined ? String(src.vehicleId || '') : String(base.vehicleId || ''),
+      preferredModel,
+      billingUnits,
+      rate: Math.max(0, Store.round2(lineNum(linePick(src.rate, base.rate), 0))),
+      deliveryFee: Math.max(0, Store.round2(lineNum(linePick(src.deliveryFee, base.deliveryFee), 0))),
+      discount: Math.max(0, Store.round2(lineNum(linePick(src.discount, base.discount), 0))),
+      depositAmount,
+      depositStatus,
+      paidAmount,
+      payments: localPayments,
+      depositRefunds,
+      paymentMethod: localPayments.length ? String(localPayments[localPayments.length - 1].method || base.paymentMethod || '') : String(base.paymentMethod || ''),
+      paymentNote: localPayments.length ? String(localPayments[localPayments.length - 1].note || '') : String(base.paymentNote || ''),
+      customer,
+      customerNote: src.customerNote !== undefined ? String(src.customerNote || '') : String(base.customerNote || ''),
+      adminNote: src.adminNote !== undefined ? String(src.adminNote || '') : String(base.adminNote || ''),
+      cancelReason: String(linePick(src.rejectReason, src.cancelReason, base.cancelReason, '') || ''),
+      message: String(base.message || ''),
+      demo: src.demo !== undefined ? Boolean(src.demo) : false,
+      createdAt,
+      updatedAt,
+      holdExpiresAt,
+      actualPickupAt,
+      actualReturnAt,
+      lateReturnMinutes: lineNum(linePick(src.lateReturnMinutes, base.lateReturnMinutes), 0),
+      docs,
+      documents,
+      slips,
+      history,
+      lineUserId: String(linePick(src.lineUserId, base.lineUserId, '') || ''),
+      statusUrl: String(linePick(src.statusUrl, base.statusUrl, '') || ''),
+      serverSynced: true,
+      serverRef: serverRef || ref,
+      serverStatusLabel: String(src.statusLabel || base.serverStatusLabel || ''),
+      bookingDepositAmount: Math.max(0, Store.round2(lineNum(linePick(src.bookingDepositAmount, base.bookingDepositAmount), 0))),
+      bookingDepositPaid: Math.max(0, Store.round2(lineNum(linePick(src.bookingDepositPaid, base.bookingDepositPaid), 0))),
+      bookingDepositStatus: rawDepositStatus || String(base.bookingDepositStatus || ''),
+      insuranceDepositAmount: Math.max(0, Store.round2(lineNum(linePick(src.insuranceDepositAmount, base.insuranceDepositAmount), 0))),
+      insuranceDepositStatus: insuranceStatus || String(base.insuranceDepositStatus || ''),
+      depositHeld: depositHeldAmount,
+      depositRefundAmount,
+    };
+  }
+
+  function mergeWorkerBooking(raw, targetBooking) {
+    if (!raw || typeof raw !== 'object') return null;
+    state.db.bookings = Array.isArray(state.db.bookings) ? state.db.bookings : [];
+    const list = state.db.bookings;
+    let target = targetBooking && typeof targetBooking === 'object' ? targetBooking : null;
+    if (target && list.indexOf(target) === -1) {
+      target = list.find((b) => b && String(b.id) === String(target.id)) || null;
+    }
+    if (!target) target = findLineMergeTarget(list, raw);
+    const mapped = workerBookingToLocal(raw, target);
+    if (target) {
+      list[list.indexOf(target)] = mapped;
+    } else {
+      const existingIdx = list.findIndex((b) => b && String(b.id) === String(mapped.id));
+      if (existingIdx >= 0) list[existingIdx] = mapped;
+      else list.push(mapped);
+    }
+    return mapped;
+  }
+
+  function mergeBootstrapData(boot) {
+    if (!boot || typeof boot !== 'object') return { vehicles: 0, bookings: 0 };
+    let vehicleCount = 0;
+    let bookingCount = 0;
+    state.db.vehicles = Array.isArray(state.db.vehicles) ? state.db.vehicles : [];
+    (Array.isArray(boot.vehicles) ? boot.vehicles : []).forEach((raw) => {
+      if (!raw || typeof raw !== 'object') return;
+      const vid = String(raw.id || '').trim();
+      if (!vid) return;
+      const idx = state.db.vehicles.findIndex((v) => v && String(v.id) === vid);
+      const mapped = workerVehicleToLocal(raw, idx >= 0 ? state.db.vehicles[idx] : null);
+      if (idx >= 0) state.db.vehicles[idx] = mapped; else state.db.vehicles.push(mapped);
+      vehicleCount += 1;
+    });
+    state.db.bookings = Array.isArray(state.db.bookings) ? state.db.bookings : [];
+    (Array.isArray(boot.bookings) ? boot.bookings : []).forEach((raw) => {
+      if (!raw || typeof raw !== 'object') return;
+      if (!String(raw.ref || raw.id || '').trim()) return;
+      if (mergeWorkerBooking(raw)) bookingCount += 1;
+    });
+    if (vehicleCount || bookingCount) {
+      try { Store.save(state.db); } catch (error) { /* keep the merged view in memory if storage is full */ }
+    }
+    return { vehicles: vehicleCount, bookings: bookingCount };
+  }
+
+  function updateBootstrapBooking(raw) {
+    if (!raw || typeof raw !== 'object' || !lineState.bootstrap || !Array.isArray(lineState.bootstrap.bookings)) return;
+    const ref = String(raw.ref || raw.id || '');
+    const id = String(raw.id || ref);
+    const idx = lineState.bootstrap.bookings.findIndex((b) => b && (String(b.ref) === ref || String(b.id) === id));
+    if (idx >= 0) lineState.bootstrap.bookings[idx] = { ...lineState.bootstrap.bookings[idx], ...raw };
+    else lineState.bootstrap.bookings.push({ ...raw });
+  }
+
+  /* ----- Flex JSON -> LINE-style chat bubble renderer (preview only, no external images) ----- */
+  const FLEX_SIZE = { xxs: '10px', xs: '11.5px', sm: '13px', md: '14.5px', lg: '17px', xl: '20px', xxl: '24px', '3xl': '28px', '4xl': '32px', '5xl': '36px' };
+  const FLEX_SPACE = { none: '0px', xxs: '2px', xs: '4px', sm: '6px', md: '10px', lg: '14px', xl: '18px', xxl: '22px' };
+
+  function flexSpace(value) {
+    if (value === undefined || value === null || value === '') return '0px';
+    const key = String(value);
+    if (FLEX_SPACE[key]) return FLEX_SPACE[key];
+    if (/^\d+(\.\d+)?$/.test(key)) return key + 'px';
+    return /^\d/.test(key) ? key : '0px';
+  }
+  function flexColor(value, fallback) {
+    return /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(String(value || '')) ? String(value) : fallback;
+  }
+  function flexTextOn(bg) {
+    const hex = String(bg || '#C9A15A').replace('#', '').slice(0, 6);
+    const n = parseInt(hex, 16);
+    if (!Number.isFinite(n)) return '#08182C';
+    const r = (n >> 16) & 255; const g = (n >> 8) & 255; const b = n & 255;
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 155 ? '#08182C' : '#FFFFFF';
+  }
+  function flexLocalImage(url) {
+    const s = String(url || '');
+    if (/safeway-yaris-ativ\.jpg/i.test(s)) return 'assets/safeway-yaris-ativ.jpg';
+    if (/safeway-profile\.jpg/i.test(s)) return 'assets/safeway-profile.jpg';
+    return '';
+  }
+  function flexImagePlaceholder(url) {
+    const s = String(url || '');
+    if (/\/api\/slips\//i.test(s)) return { label: 'ตัวอย่างรูปสลิปโอนเงิน', cls: 'is-slip' };
+    if (/line-scdn|profile|avatar/i.test(s)) return { label: 'รูปโปรไฟล์ LINE', cls: 'is-avatar' };
+    if (/\/api\/documents\//i.test(s)) return { label: 'ตัวอย่างเอกสาร A4', cls: 'is-doc' };
+    return { label: 'ภาพประกอบ', cls: 'is-generic' };
+  }
+  function renderFlexContents(contents) {
+    if (!contents || typeof contents !== 'object') return '<div class="flexmsg-empty">ไม่พบตัวอย่างข้อความ</div>';
+    if (Array.isArray(contents)) return '<div class="flexmsg-carousel">' + contents.map((b) => renderFlexBubble(b)).join('') + '</div>';
+    if (contents.type === 'carousel' && Array.isArray(contents.contents)) return '<div class="flexmsg-carousel">' + contents.contents.map((b) => renderFlexBubble(b)).join('') + '</div>';
+    if (contents.type === 'bubble') return renderFlexBubble(contents);
+    return '<div class="flexmsg-bubble">' + renderFlexNode(contents, 'body') + '</div>';
+  }
+  function renderFlexHero(hero) {
+    if (!hero || hero.type !== 'image') return '';
+    const local = flexLocalImage(hero.url);
+    if (local) return `<img class="flexmsg-hero-img" src="${esc(local)}" alt="" loading="lazy">`;
+    const ph = flexImagePlaceholder(hero.url);
+    return `<div class="flexmsg-hero-img flexmsg-image-ph ${ph.cls}"><span>${esc(ph.label)}</span></div>`;
+  }
+  function renderFlexBubble(bubble) {
+    if (!bubble || typeof bubble !== 'object') return '';
+    const parts = [];
+    if (bubble.hero) parts.push('<div class="flexmsg-hero">' + renderFlexHero(bubble.hero) + '</div>');
+    if (bubble.header) parts.push(renderFlexNode(bubble.header, 'header'));
+    if (bubble.body) parts.push(renderFlexNode(bubble.body, 'body'));
+    if (bubble.footer) parts.push(renderFlexNode(bubble.footer, 'footer'));
+    const bg = flexColor(bubble.backgroundColor, '');
+    return `<div class="flexmsg-bubble"${bg ? ` style="background:${bg}"` : ''}>${parts.join('')}</div>`;
+  }
+  function renderFlexNode(node, slot) {
+    if (Array.isArray(node)) return node.map((child) => renderFlexNode(child, slot)).join('');
+    if (!node || typeof node !== 'object') return '';
+    const type = node.type;
+    if (type === 'box') {
+      const style = ['display:flex', `flex-direction:${node.layout === 'horizontal' ? 'row' : 'column'}`];
+      if (node.layout === 'horizontal') {
+        const ai = node.alignItems === 'flex-start' ? 'flex-start' : node.alignItems === 'flex-end' ? 'flex-end' : 'center';
+        style.push('align-items:' + ai);
+      }
+      if (node.justifyContent === 'center') style.push('justify-content:center');
+      else if (node.justifyContent === 'flex-end') style.push('justify-content:flex-end');
+      else if (node.justifyContent === 'space-between') style.push('justify-content:space-between');
+      const bg = flexColor(node.backgroundColor, '');
+      if (bg) style.push('background:' + bg);
+      const border = flexColor(node.borderColor, '');
+      if (border) style.push(`border:${flexSpace(node.borderWidth || '1px')} solid ${border}`);
+      if (node.cornerRadius) style.push('border-radius:' + flexSpace(node.cornerRadius));
+      const padTop = node.paddingTop || node.paddingAll;
+      const padBottom = node.paddingBottom || node.paddingAll;
+      const padStart = node.paddingStart || node.paddingAll;
+      const padEnd = node.paddingEnd || node.paddingAll;
+      if (padTop || padBottom || padStart || padEnd) {
+        style.push(`padding:${flexSpace(padTop)} ${flexSpace(padEnd)} ${flexSpace(padBottom)} ${flexSpace(padStart)}`);
+      }
+      if (node.margin && node.margin !== 'none') style.push('margin-top:' + flexSpace(node.margin));
+      if (node.spacing && node.spacing !== 'none') style.push('gap:' + flexSpace(node.spacing));
+      if (Number(node.flex) > 0) style.push(`flex:${Number(node.flex)} 1 0%`);
+      if (node.height) style.push('min-height:' + flexSpace(node.height));
+      const cls = `flexmsg-box flexmsg-${slot || 'body'}${node.layout === 'horizontal' ? ' is-row' : ' is-col'}`;
+      const children = Array.isArray(node.contents) ? node.contents.map((child) => renderFlexNode(child, slot)).join('') : '';
+      return `<div class="${cls}" style="${esc(style.join(';'))}">${children}</div>`;
+    }
+    if (type === 'text') {
+      const style = [`font-size:${FLEX_SIZE[node.size] || '13px'}`];
+      const color = flexColor(node.color, '');
+      if (color) style.push('color:' + color);
+      if (node.weight === 'bold') style.push('font-weight:700');
+      style.push('text-align:' + (node.align === 'center' ? 'center' : node.align === 'end' ? 'right' : 'left'));
+      if (node.margin && node.margin !== 'none') style.push('margin-top:' + flexSpace(node.margin));
+      if (Number(node.flex) > 0) style.push(`flex:${Number(node.flex)} 1 0%`);
+      style.push(node.wrap === false ? 'white-space:nowrap' : 'overflow-wrap:anywhere');
+      return `<div class="flexmsg-text" style="${esc(style.join(';'))}">${esc(String(node.text == null ? '' : node.text))}</div>`;
+    }
+    if (type === 'separator') {
+      const color = flexColor(node.color, 'rgba(18,35,59,0.14)');
+      const thickness = node.thickness ? flexSpace(node.thickness) : '1px';
+      const margin = node.margin && node.margin !== 'none' ? `margin-top:${flexSpace(node.margin)};` : '';
+      return `<div class="flexmsg-sep" style="${margin}border-top:${thickness} solid ${color}"></div>`;
+    }
+    if (type === 'filler') return '<div class="flexmsg-filler" aria-hidden="true"></div>';
+    if (type === 'image') {
+      // LINE image components can carry a fixed px size + aspect ratio (e.g. a 48px avatar inside a row).
+      const rawSize = String(node.size || '');
+      const pxMatch = rawSize.match(/^(\d+(?:\.\d+)?)(?:px)?$/);
+      let dims = '';
+      if (pxMatch) {
+        const w = parseFloat(pxMatch[1]);
+        let h = w;
+        const ratio = String(node.aspectRatio || '').match(/^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/);
+        if (ratio) {
+          const a = parseFloat(ratio[1]); const b = parseFloat(ratio[2]);
+          if (a > 0 && b > 0) h = Math.round((w * b) / a);
+        }
+        dims = `width:${w}px;height:${h}px;flex:none;`;
+      }
+      const local = flexLocalImage(node.url);
+      if (local) return `<img class="flexmsg-inline-img" src="${esc(local)}" alt="" loading="lazy"${dims ? ` style="${dims}"` : ''}>`;
+      const ph = flexImagePlaceholder(node.url);
+      const label = ph.cls === 'is-avatar' ? '' : `<span>${esc(ph.label)}</span>`;
+      return `<div class="flexmsg-inline-img flexmsg-image-ph ${ph.cls}"${dims ? ` style="${dims}"` : ''}>${label}</div>`;
+    }
+    if (type === 'button') {
+      const action = node.action && typeof node.action === 'object' ? node.action : {};
+      const label = String(action.label || node.label || 'ปุ่ม').slice(0, 40);
+      const tone = node.style === 'secondary' ? 'secondary' : node.style === 'link' ? 'link' : 'primary';
+      const color = flexColor(node.color, tone === 'primary' ? '#C9A15A' : '#08182C');
+      const style = [];
+      if (tone === 'primary') {
+        style.push('background:' + color, 'color:' + flexTextOn(color), 'border:1px solid transparent');
+      } else if (tone === 'secondary') {
+        style.push('background:transparent', 'color:' + color, 'border:1.5px solid ' + color);
+      } else {
+        style.push('background:transparent', 'color:' + color, 'border:0');
+      }
+      if (node.height === 'sm') style.push('min-height:28px', 'font-size:11px', 'padding:3px 8px');
+      else style.push('min-height:36px', 'font-size:12px', 'padding:6px 10px');
+      if (Number(node.flex) > 0) style.push(`flex:${Number(node.flex)} 1 0%`);
+      if (node.margin && node.margin !== 'none') style.push('margin-top:' + flexSpace(node.margin));
+      return `<button type="button" class="flexmsg-btn is-${tone}" style="${esc(style.join(';'))}" data-flex-preview-action="1" title="ปุ่มตัวอย่างใน Flex — ใช้งานจริงในแอป LINE">${esc(label)}</button>`;
+    }
+    return '';
+  }
+
+  /* ----- Quick LINE OA action bar (Booking dialog + Doc dialog) ----- */
+  function lineQuickBarHtml(b, options = {}) {
+    if (!b) return '';
+    const keys = options.docType === 'invoice'
+      ? ['send_invoice', 'approve', 'confirm_deposit', 'handover', 'remind_pickup', 'remind_return']
+      : options.docType === 'contract'
+        ? ['send_contract', 'approve', 'confirm_deposit', 'handover', 'remind_pickup', 'remind_return']
+        : ['approve', 'confirm_deposit', 'send_invoice', 'send_contract', 'handover', 'return_car', 'remind_pickup', 'remind_return'];
+    const linked = window.SafewayLine && typeof window.SafewayLine.getLinkedBooking === 'function' ? window.SafewayLine.getLinkedBooking(b.ref) : null;
+    return `<div class="line-quick-bar" data-line-quick-bar="${esc(options.key || 'booking')}" data-line-booking-id="${esc(b.id)}">
+      <div class="line-quick-head">
+        <span class="line-quick-title"><span class="line-quick-dot" aria-hidden="true"></span>LINE OA · สั่งงานด่วน</span>
+        ${linked && linked.statusUrl ? `<a class="line-quick-link" href="${esc(linked.statusUrl)}" target="_blank" rel="noopener noreferrer">สถานะออนไลน์ · ${esc(linked.serverRef || b.ref)} ↗</a>` : ''}
+      </div>
+      <div class="line-quick-actions">
+        ${keys.map((k) => `<button type="button" class="btn btn-sm ${LINE_QUICK_ACTIONS[k].primary ? 'btn-gold' : 'line-btn-soft'}" data-line-booking-action="${k}" data-booking-id="${esc(b.id)}">${esc(LINE_QUICK_ACTIONS[k].label)}</button>`).join('')}
+      </div>
+      <p class="line-quick-result" data-line-quick-result role="status" hidden></p>
+    </div>`;
+  }
+
+  function setLineQuickResult(bar, text, tone) {
+    const node = bar ? bar.querySelector('[data-line-quick-result]') : null;
+    if (!node) return;
+    node.hidden = !text;
+    node.className = 'line-quick-result' + (tone ? ' is-' + tone : '');
+    node.textContent = text || '';
+  }
+
+  async function runLineBookingAction(btn) {
+    if (!btn || btn.disabled) return;
+    const actionKey = btn.getAttribute('data-line-booking-action') || '';
+    const def = LINE_QUICK_ACTIONS[actionKey];
+    if (!def) return;
+    const bar = btn.closest('.line-quick-bar');
+    const bookingId = btn.getAttribute('data-booking-id') || (bar && bar.getAttribute('data-line-booking-id')) || state.openBookingId || state.doc.bookingId;
+    const booking = bookingById(bookingId);
+    if (!booking) { setLineQuickResult(bar, 'ไม่พบรายการจองนี้ในเครื่อง', 'error'); return; }
+    if (!LineBridge || !LineBridge.enabled) {
+      setLineQuickResult(bar, 'โหมดพรีวิวในเครื่อง: ปุ่ม LINE OA จะส่งคำสั่งจริงเมื่อเชื่อมต่อเซิร์ฟเวอร์ (เปิดผ่านเว็บ HTTPS หรือระบุ ?api=)', 'info');
+      toast('โหมดพรีวิว: ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์ LINE OA');
+      return;
+    }
+    if (!LineBridge.hasAdminKey()) {
+      setLineQuickResult(bar, 'ต้องใส่ Admin API Key ในแท็บ “LINE OA” ก่อนส่งคำสั่งเข้า LINE', 'warn');
+      toast('กรุณาใส่ Admin API Key ในแท็บ LINE OA ก่อน');
+      return;
+    }
+    const linked = typeof LineBridge.getLinkedBooking === 'function' ? LineBridge.getLinkedBooking(booking.ref) : null;
+    const target = booking.serverRef || (linked && linked.serverRef) || booking.ref;
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = 'กำลังส่งคำสั่ง…';
+    setLineQuickResult(bar, 'กำลังส่งคำสั่งไปยังเซิร์ฟเวอร์ LINE OA…', 'info');
+    let res;
+    try { res = await LineBridge.bookingAction(target, def.payload()); }
+    catch (error) { res = { ok: false, offline: true, error: 'เรียกเซิร์ฟเวอร์ LINE ไม่สำเร็จ' }; }
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.textContent = original;
+    if (res && res.ok) {
+      const items = Array.isArray(res.notifications) ? res.notifications : [];
+      const sent = items.filter((n) => n && n.ok !== false && !n.skipped).length;
+      const base = String(res.adminReplyText || '').trim() || def.done;
+      const extra = [];
+      if (res.document && res.document.docNo) extra.push((res.created ? 'ออกเอกสาร ' : 'ใช้เอกสารเดิม ') + res.document.docNo + ' ฉบับที่ ' + (res.document.version || 1));
+      if (sent > 0) extra.push('ส่งแจ้งเตือน LINE แล้ว ' + sent + ' รายการ');
+      else if (res.notified === false || (res.booking && !res.booking.lineUserId)) extra.push('ลูกค้ายังไม่ได้ผูก LINE — บันทึกสถานะในระบบแล้ว');
+      const resultText = base + (extra.length ? ' · ' + extra.join(' · ') : '');
+      if (res.booking && typeof res.booking === 'object') {
+        const updated = mergeWorkerBooking(res.booking, booking);
+        updateBootstrapBooking(res.booking);
+        try { Store.save(state.db); } catch (error) { /* the updated booking still renders from memory */ }
+        renderAll();
+        if (updated) {
+          renderBookingDetail(updated.id);
+          const bookingBar = el.bookingBody ? el.bookingBody.querySelector('.line-quick-bar[data-line-quick-bar="booking"]') : null;
+          if (bookingBar) setLineQuickResult(bookingBar, resultText, 'success');
+          if (el.docDialog && el.docDialog.open && state.doc.bookingId === updated.id) {
+            renderDocDialog();
+            const docBar = el.docBody ? el.docBody.querySelector('.line-quick-bar[data-line-quick-bar="doc"]') : null;
+            if (docBar) setLineQuickResult(docBar, resultText, 'success');
+          }
+        } else {
+          setLineQuickResult(bar, resultText, 'success');
+        }
+      } else {
+        setLineQuickResult(bar, resultText, 'success');
+      }
+      toast('LINE OA: ' + base);
+    } else {
+      let message = (res && res.error) || 'ส่งคำสั่งไม่สำเร็จ';
+      if (res && res.status === 401) message = 'Admin API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ — ตรวจสอบคีย์ในแท็บ LINE OA';
+      else if (res && (res.offline || res.code === 'NETWORK_ERROR' || res.code === 'TIMEOUT')) message = 'เชื่อมต่อเซิร์ฟเวอร์ LINE ไม่ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง';
+      setLineQuickResult(bar, message, 'error');
+      toast('LINE OA: ' + message);
+    }
+  }
+
+  /* ----- LINE hub HTML builders ----- */
+  function lineConnectionCardHtml() {
+    const enabled = Boolean(LineBridge && LineBridge.enabled);
+    const hasKey = Boolean(LineBridge && LineBridge.hasAdminKey());
+    const apiBase = LineBridge ? LineBridge.apiBase : '';
+    const online = Boolean(LineBridge && LineBridge.online);
+    return `<section class="line-hub-card line-connect-card" aria-labelledby="line-connect-title">
+      <div class="line-connect-head">
+        <div>
+          <h3 id="line-connect-title">การเชื่อมต่อเซิร์ฟเวอร์ LINE OA</h3>
+          <p>Worker API: <code>${esc(apiBase)}</code></p>
+        </div>
+        <div class="line-connect-pills">
+          <span class="line-chip ${enabled ? (online ? 'is-ok' : 'is-warn') : 'is-muted'}" data-line-connection-pill>${enabled ? (online ? 'เชื่อมต่อเซิร์ฟเวอร์แล้ว' : 'เซิร์ฟเวอร์ยังไม่ตอบกลับ') : 'โหมดพรีวิวในเครื่อง'}</span>
+          <span class="line-chip ${hasKey ? 'is-ok' : 'is-warn'}" data-line-auth-pill>${hasKey ? 'มี Admin API Key ในเซสชันนี้' : 'ยังไม่มี Admin API Key'}</span>
+          ${lineState.lastSyncAt ? `<span class="line-chip is-muted">ซิงก์ล่าสุด ${esc(thaiDateTime(lineState.lastSyncAt))}</span>` : ''}
+        </div>
+      </div>
+      ${enabled ? '' : `<div class="line-connect-offline"><span>ตอนนี้ยังไม่มีการยิงคำขอออกภายนอกเพื่อรักษาโหมดพรีวิวออฟไลน์ — เมื่อพร้อมเชื่อม Worker จริงกดปุ่มนี้ได้เลย</span><button type="button" class="btn btn-outline-navy btn-sm" data-line-action="connect">เชื่อมต่อเซิร์ฟเวอร์ LINE</button></div>`}
+      <form id="line-auth-form" class="line-auth-form" novalidate autocomplete="off">
+        <label class="line-auth-field" for="line-admin-key"><span>Admin API Key ${hasKey ? '(บันทึกไว้แล้ว — พิมพ์ใหม่เพื่อเปลี่ยน)' : ''}</span>
+          <input id="line-admin-key" name="adminKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="${hasKey ? '•••••••••••• (บันทึกไว้ในเบราว์เซอร์นี้แล้ว)' : 'วาง Admin API Key จาก Worker Secrets (ADMIN_API_KEY)'}">
+        </label>
+        <label class="line-check"><input type="checkbox" name="remember" value="1"><span>จำคีย์ในเครื่องนี้ (localStorage) — ถ้าไม่ติ๊กจะเก็บเฉพาะแท็บนี้ (sessionStorage)</span></label>
+        <div class="line-auth-actions">
+          <button type="submit" class="btn btn-gold btn-sm" id="line-auth-submit">บันทึกคีย์ &amp; ซิงก์</button>
+          ${hasKey ? '<button type="button" class="btn btn-outline-navy btn-sm" data-line-action="clear-key">ล้างคีย์ออกจากเบราว์เซอร์</button>' : ''}
+        </div>
+        <p class="line-hint">ไม่มีการฝังคีย์ในโค้ดและไม่แสดงคีย์กลับมา — คีย์ถูกส่งเป็น header <code>X-Admin-Key</code> ไปยัง Worker เท่านั้น</p>
+      </form>
+    </section>`;
+  }
+
+  function lineBotCardHtml() {
+    const boot = lineState.bootstrap;
+    const hasBoot = Boolean(boot);
+    const bot = hasBoot && boot.botInfo && typeof boot.botInfo === 'object' ? boot.botInfo : {};
+    const quota = hasBoot ? quotaInfo(boot.quota) : { limit: null, used: null, remaining: null, pct: 0 };
+    const webhook = hasBoot && boot.webhook && typeof boot.webhook === 'object' ? boot.webhook : {};
+    const settings = hasBoot && boot.settings && typeof boot.settings === 'object' ? boot.settings : null;
+    const botName = hasBoot ? String(bot.displayName || 'Safeway Car Rentals') : 'ยังไม่ได้ซิงก์ข้อมูล LINE OA';
+    const basicId = hasBoot ? String(bot.basicId || '—') : '—';
+    const picture = hasBoot ? String(bot.pictureUrl || '') : '';
+    const active = Boolean(webhook.active);
+    const webhookLabel = !hasBoot ? 'ยังไม่ทราบสถานะ' : active ? 'เชื่อมต่อแล้ว · รับ event ปกติ' : (webhook.configured ? 'ยังไม่เปิดใช้งาน' : 'ยังไม่ได้ตั้งค่า');
+    const webhookCls = !hasBoot ? 'is-muted' : active ? 'is-ok' : 'is-warn';
+    const adminConfigured = Boolean(settings && settings.adminLineConfigured);
+    const liffConfigured = Boolean(settings && settings.liffLoginConfigured);
+    const fmtQuota = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('en-US'));
+    return `<section class="admin-card line-bot-card" aria-labelledby="line-bot-title">
+      <div class="admin-card-head">
+        <h2 id="line-bot-title">สถานะ LINE OA สด</h2>
+        ${hasBoot ? '<span class="line-chip is-ok">ข้อมูลจากเซิร์ฟเวอร์</span>' : '<span class="line-chip is-muted">ตัวอย่างในเครื่อง</span>'}
+      </div>
+      <div class="line-bot-identity">
+        <div class="line-bot-avatar">${picture ? `<img src="${esc(picture)}" alt="">` : '<span>LINE</span>'}</div>
+        <div class="line-bot-text">
+          <strong data-line-bot-name>${esc(botName)}</strong>
+          <span>Basic ID <b data-line-basic-id>${esc(basicId)}</b>${hasBoot && bot.premiumId ? ' · Premium ID ' + esc(String(bot.premiumId)) : ''}</span>
+        </div>
+      </div>
+      <div class="line-quota">
+        <div class="line-quota-head">
+          <span>โควตาข้อความ Push (เดือนนี้)</span>
+          <strong><span data-line-quota-used>${fmtQuota(quota.used)}</span> / <span data-line-quota-limit>${fmtQuota(quota.limit)}</span> ข้อความ</strong>
+        </div>
+        <div class="line-quota-track" role="progressbar" aria-label="การใช้โควตาข้อความ LINE" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${quota.pct}"><span id="line-quota-bar" style="width:${quota.pct}%"></span></div>
+        <div class="line-quota-foot"><span>ใช้ไปแล้ว ${quota.pct}%</span><span>คงเหลือ <strong data-line-quota-remaining>${fmtQuota(quota.remaining)}</strong> ข้อความ</span></div>
+      </div>
+      <div class="line-status-list">
+        <div><span>สถานะ Webhook</span><strong data-line-webhook-status class="${webhookCls}">${esc(webhookLabel)}</strong><small>${esc(hasBoot ? (webhook.endpoint || '—') : '—')}</small></div>
+        <div><span>ผู้ดูแล LINE (Admin User IDs)</span><strong class="${!hasBoot ? 'is-muted' : adminConfigured ? 'is-ok' : 'is-warn'}">${!hasBoot ? '—' : adminConfigured ? 'ตั้งค่ารายชื่อแอดมินแล้ว' : 'ยังไม่ได้ตั้งค่า LINE_ADMIN_USER_IDS'}</strong></div>
+        <div><span>LINE Login / LIFF</span><strong class="${!hasBoot ? 'is-muted' : liffConfigured ? 'is-ok' : 'is-warn'}">${!hasBoot ? '—' : liffConfigured ? 'ตั้งค่า LINE Login แล้ว' : 'ยังไม่ได้ตั้งค่า LINE_LOGIN_CHANNEL_ID'}</strong></div>
+      </div>
+      <div class="line-bot-actions">
+        <button type="button" class="btn btn-outline-navy btn-sm" data-line-action="sync"${lineState.syncing ? ' disabled' : ''}>${lineState.syncing ? 'กำลังซิงก์…' : 'ซิงก์ข้อมูลจากเซิร์ฟเวอร์'}</button>
+        <button type="button" class="btn btn-gold btn-sm" id="line-run-reminders" data-line-action="run-reminders"${lineState.remindersBusy ? ' disabled' : ''}>${lineState.remindersBusy ? 'กำลังรัน…' : 'รันแจ้งเตือน / สรุปรายวัน'}</button>
+      </div>
+    </section>`;
+  }
+
+  function lineSideCardHtml() {
+    const boot = lineState.bootstrap;
+    if (!boot) {
+      return `<section class="admin-card line-guide-card" aria-labelledby="line-guide-title">
+        <div class="admin-card-head"><h2 id="line-guide-title">เริ่มเชื่อมต่อ LINE OA ใน 3 ขั้น</h2><span class="line-chip is-muted">คู่มือย่อ</span></div>
+        <ol class="line-guide-steps">
+          <li><strong>ใส่ Admin API Key</strong><span>คีย์อยู่ใน Worker Secrets ชื่อ <code>ADMIN_API_KEY</code> — วางในช่องด้านบนแล้วกด “บันทึกคีย์ &amp; ซิงก์”</span></li>
+          <li><strong>ซิงก์ข้อมูล LINE OA</strong><span>ระบบจะดึงชื่อบอท Basic ID โควตาข้อความ สถานะ Webhook ฐานลูกค้า และประวัติแจ้งเตือนล่าสุด</span></li>
+          <li><strong>ทดสอบส่ง Flex &amp; ตั้งค่า</strong><span>กด “ส่งทดสอบเข้า LINE แอดมิน” ที่การ์ดใดก็ได้ และตั้งค่าบัญชีโอนเงิน/มัดจำ/ประกัน/LIFF ให้ตรงกับร้านก่อนเปิดใช้จริง</span></li>
+        </ol>
+        <p class="line-hint">ระหว่างออฟไลน์ แกลเลอรี Flex ทั้ง 22 การ์ดด้านล่างยังแสดงจากชุดตัวอย่างในเครื่องได้ตามปกติ</p>
+      </section>`;
+    }
+    const stats = boot.stats && typeof boot.stats === 'object' ? boot.stats : {};
+    const customers = Array.isArray(boot.customers) ? boot.customers.length : 0;
+    const logs = Array.isArray(boot.notificationLogs) ? boot.notificationLogs.length : 0;
+    const tiles = [
+      ['ผู้ติดตาม LINE OA', stats.totalFollowers ?? '—'],
+      ['ฐานลูกค้า LINE ทั้งหมด', stats.totalCustomers ?? customers],
+      ['คิวรออนุมัติ', stats.pending ?? '—'],
+      ['รอตรวจสอบสลิป', stats.pendingSlips ?? '—'],
+      ['ยืนยันแล้ว / รอรับรถ', stats.confirmed ?? '—'],
+      ['เกินกำหนดคืนรถ', stats.overdue ?? '—'],
+    ];
+    return `<section class="admin-card line-stats-card" aria-labelledby="line-stats-title">
+      <div class="admin-card-head"><h2 id="line-stats-title">ภาพรวมจากเซิร์ฟเวอร์</h2><span class="admin-muted">${logs} รายการแจ้งเตือนล่าสุด</span></div>
+      <div class="line-stat-grid">
+        ${tiles.map(([label, value]) => `<div class="line-stat"><span>${esc(label)}</span><strong>${esc(String(value))}</strong></div>`).join('')}
+      </div>
+      <div class="line-status-list line-status-list--compact">
+        <div><span>วันที่สรุปฝั่งเซิร์ฟเวอร์</span><strong>${esc(String(stats.date || '—'))}</strong></div>
+        <div><span>ผู้ติดตามในฐานลูกค้า</span><strong>${customers} คน</strong></div>
+      </div>
+    </section>`;
+  }
+
+  function lineCustomersCardHtml() {
+    const boot = lineState.bootstrap;
+    const rows = boot && Array.isArray(boot.customers)
+      ? boot.customers.map((c) => ({
+        displayName: c.displayName || c.name || 'สมาชิก LINE',
+        pictureUrl: c.pictureUrl || '',
+        lineUserId: c.lineUserId || '',
+        phone: c.phone || '',
+        isFollowing: Boolean(c.isFollowing),
+        bookingCount: Number(c.bookingCount) || 0,
+        updatedAt: c.lastSeenAt || c.lastFollowedAt || c.joinedAt || '',
+      }))
+      : localCustomerRows().map((c) => ({
+        displayName: c.displayName,
+        pictureUrl: '',
+        lineUserId: '',
+        phone: '',
+        isFollowing: c.isFollowing,
+        bookingCount: c.bookingCount,
+        updatedAt: c.lastSeenAt || '',
+        local: true,
+      }));
+    const isLive = Boolean(boot);
+    return `<section class="admin-card line-table-card" aria-labelledby="line-customers-title">
+      <div class="admin-card-head">
+        <h2 id="line-customers-title">ฐานลูกค้า LINE OA</h2>
+        <span class="line-chip ${isLive ? 'is-ok' : 'is-muted'}">${isLive ? rows.length + ' คนจากเซิร์ฟเวอร์' : 'ข้อมูลในเครื่อง (ยังไม่ซิงก์)'}</span>
+      </div>
+      ${rows.length ? `<div class="line-table-wrap"><table class="line-table">
+        <thead><tr><th>ลูกค้า</th><th>สถานะติดตาม</th><th>จำนวนการจอง</th><th>อัปเดตล่าสุด</th></tr></thead>
+        <tbody>${rows.map((c) => `<tr data-line-customer-row>
+          <td><div class="line-cust-cell">${c.pictureUrl ? `<img class="line-cust-avatar" src="${esc(c.pictureUrl)}" alt="" loading="lazy">` : `<span class="line-cust-avatar line-cust-avatar--initial" aria-hidden="true">${esc(String(c.displayName || 'L').trim().slice(0, 1))}</span>`}<div><strong>${esc(c.displayName)}</strong><small>${c.local ? esc(c.phone || 'บันทึกจากหน้าเว็บในเครื่องนี้') : esc(c.phone || maskUserId(c.lineUserId))}</small></div></div></td>
+          <td>${c.isFollowing === true ? '<span class="line-chip is-ok">ติดตามอยู่</span>' : c.isFollowing === false ? '<span class="line-chip is-muted">เลิกติดตาม</span>' : '<span class="line-chip is-muted">ในเครื่อง</span>'}</td>
+          <td><strong>${esc(String(c.bookingCount))}</strong> การจอง</td>
+          <td>${esc(c.updatedAt ? thaiDateTime(c.updatedAt) : '—')}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : '<div class="admin-empty"><strong>ยังไม่มีลูกค้า LINE OA ในระบบ</strong><p>เมื่อมีลูกค้าเพิ่มเพื่อน LINE OA หรือจองรถผ่าน LINE ระบบจะแสดงรายชื่อที่นี่โดยอัตโนมัติ</p></div>'}
+    </section>`;
+  }
+
+  function lineServerBookingsCardHtml() {
+    const boot = lineState.bootstrap;
+    const list = boot && Array.isArray(boot.bookings) ? boot.bookings : [];
+    if (!list.length) return '';
+    const rows = list.map((b) => {
+      const ref = String(b.ref || b.id || '');
+      const customer = b.customer && typeof b.customer === 'object' ? b.customer : {};
+      const customerName = customer.name || b.customerName || 'ไม่ระบุชื่อ';
+      const vehicleName = b.vehicleName || (b.vehicle && b.vehicle.name) || b.preferredModel || '—';
+      const pickup = b.pickupDate || b.pickup || '';
+      const ret = b.returnDate || b.return || '';
+      const dateText = Store.isIso(pickup)
+        ? `${esc(thaiDate(pickup))}${b.pickupTime ? ' ' + esc(b.pickupTime) : ''} → ${esc(Store.isIso(ret) ? thaiDate(ret) : '—')}${b.returnTime ? ' ' + esc(b.returnTime) : ''}`
+        : '—';
+      return `<tr data-line-server-booking data-line-server-ref="${esc(ref)}">
+        <td><strong>${esc(ref)}</strong>${b.invoiceNo ? `<small class="line-id-text">${esc(b.invoiceNo)}</small>` : ''}</td>
+        <td><strong>${esc(customerName)}</strong>${customer.phone || b.customerPhone ? `<small class="line-id-text">${esc(customer.phone || b.customerPhone)}</small>` : ''}</td>
+        <td>${esc(vehicleName)}</td>
+        <td>${dateText}</td>
+        <td>${statusBadge({ status: b.status })}</td>
+        <td><button type="button" class="btn btn-gold btn-sm" data-line-open-booking="${esc(ref)}">เปิดจัดการ / ส่ง LINE</button></td>
+      </tr>`;
+    }).join('');
+    return `<section class="admin-card line-table-card line-server-bookings" aria-labelledby="line-server-bookings-title" data-line-server-bookings>
+      <div class="admin-card-head">
+        <div>
+          <h2 id="line-server-bookings-title">รายการจองออนไลน์จากเซิร์ฟเวอร์</h2>
+          <p class="admin-muted">ซิงก์รายการจริงจาก Worker เข้า “กล่องจอง” แล้ว — กดปุ่มเดียวเพื่อเปิดจัดการและส่ง LINE</p>
+        </div>
+        <span class="line-chip is-ok">${list.length} รายการ</span>
+      </div>
+      <div class="line-table-wrap"><table class="line-table line-booking-table">
+        <thead><tr><th>เลขจอง</th><th>ชื่อลูกค้า</th><th>รถ</th><th>วันที่</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+    </section>`;
+  }
+
+  function openLineServerBooking(idOrRef) {
+    const key = String(idOrRef || '').trim();
+    if (!key) return;
+    const serverList = lineState.bootstrap && Array.isArray(lineState.bootstrap.bookings) ? lineState.bootstrap.bookings : [];
+    const raw = serverList.find((b) => b && (String(b.ref) === key || String(b.id) === key));
+    const local = raw ? mergeWorkerBooking(raw) : findBookingByRefOrId(key);
+    if (raw) {
+      try { Store.save(state.db); } catch (error) { /* keep the merged view in memory if storage is full */ }
+      renderAll();
+    }
+    if (local) openBooking(local.id);
+    else toast('ไม่พบรายการจอง ' + key + ' ในระบบ');
+  }
+
+  function lineGalleryCardHtml() {
+    const catalog = ensureLineCatalog();
+    const total = (catalog.templates || []).length;
+    const source = lineState.catalogSource === 'live' ? 'ข้อมูลสดจาก Worker' : 'ชุดตัวอย่างในเครื่อง (ออฟไลน์)';
+    return `<section class="admin-card line-gallery-card" aria-labelledby="line-flex-title">
+      <div class="admin-card-head line-gallery-head">
+        <div>
+          <h2 id="line-flex-title">แกลเลอรีพรีวิว Flex Message พรีเมียม</h2>
+          <p class="admin-muted">21 แบบ · <span data-line-flex-count>${total}</span> การ์ด (ฝั่งแอดมิน A1–A10 และฝั่งลูกค้า C1–C11) · ธีม Executive Navy &amp; Champagne Gold — <span data-line-flex-source>${esc(source)}</span></p>
+        </div>
+        <span class="line-chip ${lineState.catalogSource === 'live' ? 'is-ok' : 'is-muted'}">${lineState.catalogSource === 'live' ? 'LIVE CATALOG' : 'LOCAL PREVIEW'}</span>
+      </div>
+      <div class="line-filter-bar" id="line-flex-filters" role="group" aria-label="ตัวกรองแกลเลอรี Flex"></div>
+      <div class="line-flex-gallery" id="line-flex-gallery"></div>
+    </section>`;
+  }
+
+  function lineLogsCardHtml() {
+    const boot = lineState.bootstrap;
+    const logs = boot && Array.isArray(boot.notificationLogs) ? boot.notificationLogs : [];
+    const tone = (status) => {
+      const s = String(status || '').toLowerCase();
+      if (s === 'sent' || s === 'ok' || s === 'delivered') return { cls: 'is-ok', label: 'ส่งแล้ว' };
+      if (s === 'failed' || s === 'error') return { cls: 'is-error', label: 'ไม่สำเร็จ' };
+      if (s === 'skipped') return { cls: 'is-muted', label: 'ข้าม' };
+      return { cls: 'is-warn', label: s || 'รอดำเนินการ' };
+    };
+    return `<section class="admin-card line-table-card" aria-labelledby="line-logs-title">
+      <div class="admin-card-head">
+        <h2 id="line-logs-title">ประวัติการแจ้งเตือน LINE ล่าสุด</h2>
+        <span class="admin-muted">${boot ? logs.length + ' รายการล่าสุดจากเซิร์ฟเวอร์' : 'ยังไม่ได้ซิงก์ข้อมูล'}</span>
+      </div>
+      ${logs.length ? `<div class="line-table-wrap"><table class="line-table">
+        <thead><tr><th>เวลา</th><th>แบบข้อความ Flex</th><th>ผู้รับ</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead>
+        <tbody>${logs.map((n) => {
+          const t = tone(n.status);
+          const title = catalogTitle(n.templateId) || n.templateId || '—';
+          const recipient = (n.recipientType === 'admin' ? 'แอดมิน' : n.recipientType === 'customer' ? 'ลูกค้า' : (n.recipientType || '—')) + (n.recipientMasked ? ' · ' + n.recipientMasked : '');
+          return `<tr data-line-log-row>
+            <td>${esc(thaiDateTime(n.createdAt))}</td>
+            <td><strong>${esc(title)}</strong><small class="line-id-text">${esc(n.templateId || '')}</small></td>
+            <td>${esc(recipient)}</td>
+            <td><span class="line-chip ${t.cls}">${esc(t.label)}</span></td>
+            <td>${esc(n.detail || '—')}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>` : `<div class="admin-empty"><strong>ยังไม่มีประวัติการแจ้งเตือนจากเซิร์ฟเวอร์</strong><p>${boot ? 'เมื่อมีการส่ง Flex แจ้งเตือนแอดมินหรือลูกค้า รายการจะแสดงที่นี่' : 'ใส่ Admin API Key แล้วกด “ซิงก์ข้อมูลจากเซิร์ฟเวอร์” เพื่อดูประวัติล่าสุด'}</p></div>`}
+    </section>`;
+  }
+
+  function lineSettingsValues() {
+    const boot = lineState.bootstrap;
+    const server = boot && boot.settings && typeof boot.settings === 'object' ? boot.settings : null;
+    const local = state.db.settings || {};
+    if (server) {
+      return {
+        bankName: server.bankName || '',
+        bankAccountNo: server.bankAccountNo || '',
+        bankAccountName: server.bankAccountName || '',
+        promptpayId: server.promptpayId || '',
+        defaultBookingDeposit: server.defaultBookingDeposit ?? '',
+        defaultInsuranceDeposit: server.defaultInsuranceDeposit ?? '',
+        holdMinutes: server.holdMinutes ?? '',
+        liffId: server.liffId || '',
+        webBaseUrl: server.webBaseUrl || '',
+        paymentNote: server.paymentNote || '',
+        lineBasicId: server.lineBasicId || '',
+        shopName: server.shopName || '',
+      };
+    }
+    return {
+      bankName: '',
+      bankAccountNo: '',
+      bankAccountName: '',
+      promptpayId: '',
+      defaultBookingDeposit: '',
+      defaultInsuranceDeposit: local.defaultDeposit ?? '',
+      holdMinutes: local.holdMinutes ?? '',
+      liffId: '',
+      webBaseUrl: '',
+      paymentNote: local.paymentNote || '',
+      lineBasicId: '',
+      shopName: local.shopName || '',
+    };
+  }
+
+  function lineSettingsCardHtml() {
+    const v = lineSettingsValues();
+    const connected = Boolean(LineBridge && LineBridge.enabled && LineBridge.hasAdminKey());
+    return `<section class="admin-card line-settings-card" aria-labelledby="line-settings-title">
+      <div class="admin-card-head">
+        <div>
+          <h2 id="line-settings-title">ตั้งค่าการโอนเงิน มัดจำ ประกันรถ และ LIFF</h2>
+          <p class="admin-muted">บันทึกลงตาราง <code>settings</code> ของ Worker โดยตรง — ใช้ทั้งใน Flex ใบแจ้งหนี้/สัญญา และหน้าสถานะลูกค้า (ไม่เก็บ secret ที่นี่)</p>
+        </div>
+        <span class="line-chip ${connected ? 'is-ok' : 'is-warn'}">${connected ? 'พร้อมบันทึกขึ้นเซิร์ฟเวอร์' : 'ต้องซิงก์เซิร์ฟเวอร์ก่อน'}</span>
+      </div>
+      <form id="line-settings-form" class="admin-form line-settings-form" novalidate>
+        <div class="admin-form-grid">
+          <label class="admin-field"><span>ธนาคาร</span><input id="line-bank-name" name="bankName" type="text" maxlength="120" value="${esc(v.bankName)}" placeholder="เช่น ธนาคารกสิกรไทย"></label>
+          <label class="admin-field"><span>เลขที่บัญชี</span><input id="line-bank-account" name="bankAccountNo" type="text" maxlength="100" value="${esc(v.bankAccountNo)}" placeholder="เช่น 123-4-56789-0"></label>
+          <label class="admin-field"><span>ชื่อบัญชี</span><input id="line-bank-account-name" name="bankAccountName" type="text" maxlength="160" value="${esc(v.bankAccountName)}" placeholder="เช่น ชื่อ-นามสกุลเจ้าของบัญชี"></label>
+          <label class="admin-field"><span>PromptPay</span><input id="line-promptpay" name="promptpayId" type="text" maxlength="100" value="${esc(v.promptpayId)}" placeholder="เช่น 0812345678 หรือเลขบัตรประชาชน"></label>
+          <label class="admin-field"><span>ค่ามัดจำจองเริ่มต้น (บาท)</span><input id="line-booking-deposit" name="defaultBookingDeposit" type="number" min="0" step="1" inputmode="decimal" value="${esc(String(v.defaultBookingDeposit))}"></label>
+          <label class="admin-field"><span>ค่าประกันรถเริ่มต้น (บาท)</span><input id="line-insurance-deposit" name="defaultInsuranceDeposit" type="number" min="0" step="1" inputmode="decimal" value="${esc(String(v.defaultInsuranceDeposit))}"></label>
+          <label class="admin-field"><span>เวลากันคิว (นาที)</span><input id="line-hold-minutes" name="holdMinutes" type="number" min="1" step="1" inputmode="numeric" value="${esc(String(v.holdMinutes))}"></label>
+          <label class="admin-field"><span>LIFF ID (ถ้าเปิดใช้ LINE Login)</span><input id="line-liff-id" name="liffId" type="text" maxlength="160" value="${esc(v.liffId)}" placeholder="เช่น 1234567890-AbCdEfGh"></label>
+          <label class="admin-field admin-field--full"><span>URL หน้าเว็บลูกค้า (ใช้สร้างลิงก์ใน Flex)</span><input id="line-web-base-url" name="webBaseUrl" type="url" maxlength="500" value="${esc(v.webBaseUrl)}" placeholder="https://basssg.github.io/motion-car-rental-preview/safeway"></label>
+          <label class="admin-field admin-field--full"><span>หมายเหตุการโอนเงิน (แสดงใน Flex และหน้าสถานะ)</span><textarea id="line-payment-note" name="paymentNote" rows="2" maxlength="800">${esc(v.paymentNote || '')}</textarea></label>
+        </div>
+        <p class="line-form-msg" id="line-settings-msg" role="status" hidden></p>
+        <div class="admin-form-actions">
+          <button type="submit" class="btn btn-gold" id="line-settings-submit">บันทึกการตั้งค่าขึ้นเซิร์ฟเวอร์</button>
+          <span class="line-hint">คีย์ลับ LINE ทั้งหมดอยู่ใน Worker Secrets เท่านั้น — ฟอร์มนี้ไม่รับหรือเก็บ token/secret</span>
+        </div>
+      </form>
+    </section>`;
+  }
+
+  function flexCardHtml(tpl) {
+    if (!tpl || typeof tpl !== 'object') return '';
+    const id = esc(tpl.id || '');
+    const code = esc(tpl.designCode || '');
+    const audience = tpl.audience === 'admin' ? 'admin' : 'customer';
+    const title = tpl.title || tpl.id || '';
+    const sample = tpl.sampleFlex && typeof tpl.sampleFlex === 'object'
+      ? tpl.sampleFlex
+      : { type: 'flex', altText: title, contents: { type: 'bubble', body: { type: 'box', layout: 'vertical', contents: [{ type: 'text', text: title, size: 'md', color: '#08182C', weight: 'bold', wrap: true }] } } };
+    const altText = String(sample.altText || title);
+    const result = lineState.actionResult[tpl.id];
+    return `<article class="flex-card" data-flex-card data-flex-id="${id}" data-audience="${audience}" data-design-code="${code}">
+      <header class="flex-card-head">
+        <div class="flex-card-tags"><span class="flex-code">${code}</span><span class="flex-aud ${audience === 'admin' ? 'is-admin' : 'is-customer'}">${audience === 'admin' ? 'ฝั่งแอดมิน' : 'ฝั่งลูกค้า'}</span></div>
+        <h3>${esc(title)}</h3>
+        <p>${esc(tpl.description || '')}</p>
+      </header>
+      <div class="line-chat-mock" aria-label="ตัวอย่างข้อความ LINE: ${esc(title)}">
+        <div class="line-chat-head"><span class="line-chat-avatar" aria-hidden="true">S</span><span class="line-chat-name">Safeway Car Rentals</span><span class="line-chat-badge">LINE OA</span></div>
+        <div class="line-chat-body">${renderFlexContents(sample.contents || sample)}</div>
+        <p class="line-chat-alt"><span>altText</span>${esc(altText)}</p>
+      </div>
+      <div class="flex-card-actions">
+        <button type="button" class="btn btn-gold btn-sm" data-line-test-flex="${id}">ส่งทดสอบเข้า LINE แอดมิน</button>
+        <button type="button" class="btn btn-outline-navy btn-sm" data-line-json-toggle="${id}" aria-expanded="false" aria-controls="flex-json-${id}">ดู Flex JSON</button>
+      </div>
+      <p class="flex-card-result${result ? ' is-' + result.tone : ''}" data-result-for="${id}" role="status"${result ? '' : ' hidden'}>${esc(result ? result.text : '')}</p>
+      <pre class="flex-json" id="flex-json-${id}" hidden>${esc(JSON.stringify(sample, null, 2))}</pre>
+    </article>`;
+  }
+
+  function renderFlexGallery() {
+    const wrap = $('#line-flex-gallery');
+    if (!wrap) return;
+    const catalog = ensureLineCatalog();
+    const list = Array.isArray(catalog.templates) ? catalog.templates : [];
+    const counts = {
+      all: list.length,
+      admin: list.filter((t) => t.audience === 'admin').length,
+      customer: list.filter((t) => t.audience === 'customer').length,
+    };
+    const filters = $('#line-flex-filters');
+    if (filters) {
+      const defs = [['all', 'ทั้งหมด'], ['admin', 'ฝั่งแอดมิน A1–A10'], ['customer', 'ฝั่งลูกค้า C1–C11']];
+      filters.innerHTML = defs.map(([key, label]) => `<button type="button" class="line-filter-btn${lineState.filter === key ? ' is-active' : ''}" data-line-filter="${key}" aria-pressed="${lineState.filter === key ? 'true' : 'false'}">${label} <b>${counts[key]}</b></button>`).join('');
+    }
+    const visible = lineState.filter === 'all' ? list : list.filter((t) => t.audience === lineState.filter);
+    wrap.innerHTML = visible.length ? visible.map((tpl) => flexCardHtml(tpl)).join('') : '<div class="admin-empty"><strong>ไม่พบแบบ Flex ในหมวดนี้</strong><p>ลองเลือกตัวกรอง “ทั้งหมด” อีกครั้ง</p></div>';
+  }
+
+  function renderLineHub() {
+    const rootNode = $('#line-hub-root');
+    if (!rootNode) return;
+    ensureLineCatalog();
+    const headSync = $('#line-sync-btn');
+    if (headSync) headSync.disabled = Boolean(lineState.syncing);
+    const msg = lineState.message;
+    const tone = lineState.messageTone || 'info';
+    rootNode.innerHTML = `<div class="line-hub">
+      <div class="line-hub-message is-${esc(tone)}" id="line-hub-message" role="status"${msg ? '' : ' hidden'}>${esc(msg)}</div>
+      ${lineConnectionCardHtml()}
+      <div class="line-oa-grid">
+        ${lineBotCardHtml()}
+        ${lineSideCardHtml()}
+      </div>
+      ${lineServerBookingsCardHtml()}
+      ${lineCustomersCardHtml()}
+      ${lineGalleryCardHtml()}
+      ${lineLogsCardHtml()}
+      ${lineSettingsCardHtml()}
+    </div>`;
+    renderFlexGallery();
+  }
+
+  function maybeAutoSyncLineHub() {
+    if (!LineBridge || !LineBridge.enabled || !LineBridge.hasAdminKey()) return;
+    if (lineState.syncing || lineState.bootstrap || lineState.autoSyncStarted) return;
+    lineState.autoSyncStarted = true;
+    void syncLineHub({ manual: false });
+  }
+
+  async function syncLineHub(options = {}) {
+    if (lineState.syncing) return;
+    if (!LineBridge || !LineBridge.enabled) {
+      lineState.message = 'โหมดพรีวิวในเครื่อง: ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์ LINE — กด “เชื่อมต่อเซิร์ฟเวอร์ LINE” หรือเปิดผ่านเว็บ HTTPS เพื่อซิงก์ข้อมูลจริง';
+      lineState.messageTone = 'info';
+      renderLineHub();
+      return;
+    }
+    if (!LineBridge.hasAdminKey()) {
+      lineState.authRequired = true;
+      lineState.message = 'กรุณาใส่ Admin API Key แล้วกด “บันทึกคีย์ & ซิงก์” เพื่อดึงข้อมูล LINE OA จากเซิร์ฟเวอร์';
+      lineState.messageTone = 'warn';
+      renderLineHub();
+      const input = $('#line-admin-key');
+      if (input) { try { input.focus(); } catch (error) {} }
+      return;
+    }
+    lineState.syncing = true;
+    lineState.authRequired = false;
+    lineState.message = options.manual ? 'กำลังซิงก์ข้อมูลจากเซิร์ฟเวอร์…' : '';
+    lineState.messageTone = 'info';
+    renderLineHub();
+    let bootstrapRes;
+    let catalogRes;
+    try {
+      [bootstrapRes, catalogRes] = await Promise.all([LineBridge.bootstrap(), LineBridge.flexCatalog()]);
+    } catch (error) {
+      bootstrapRes = { ok: false, offline: true, error: 'เรียกเซิร์ฟเวอร์ LINE ไม่สำเร็จ' };
+      catalogRes = null;
+    }
+    lineState.syncing = false;
+    if (bootstrapRes && bootstrapRes.ok) {
+      lineState.bootstrap = bootstrapRes;
+      lineState.lastSyncAt = new Date().toISOString();
+      lineState.authRequired = false;
+      const merged = mergeBootstrapData(bootstrapRes);
+      lineState.message = 'ซิงก์ข้อมูล LINE OA ล่าสุดแล้ว' + (merged.bookings ? ' · รายการจองจากเซิร์ฟเวอร์ ' + merged.bookings + ' รายการ' : '');
+      lineState.messageTone = 'success';
+    } else if (bootstrapRes && bootstrapRes.status === 401) {
+      lineState.authRequired = true;
+      lineState.bootstrap = null;
+      lineState.message = 'Admin API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ — กรุณาตรวจสอบคีย์จาก Worker Secrets แล้วลองใหม่';
+      lineState.messageTone = 'error';
+    } else {
+      lineState.message = (bootstrapRes && bootstrapRes.error) || 'ซิงก์ข้อมูลไม่สำเร็จ';
+      lineState.messageTone = 'error';
+    }
+    if (catalogRes && catalogRes.ok && Array.isArray(catalogRes.templates) && catalogRes.templates.length) {
+      lineState.catalog = {
+        logicalCount: catalogRes.logicalCount || 21,
+        templateCount: catalogRes.templateCount || catalogRes.templates.length,
+        templates: catalogRes.templates,
+      };
+      lineState.catalogSource = 'live';
+    } else {
+      ensureLineCatalog();
+    }
+    if (state.started) renderAll(); else renderLineHub();
+    if (state.pendingDeepLinkRef) {
+      const wanted = state.pendingDeepLinkRef;
+      const found = findBookingByRefOrId(wanted);
+      if (found) {
+        state.pendingDeepLinkRef = '';
+        openBooking(found.id);
+      } else if (bootstrapRes && bootstrapRes.ok) {
+        state.pendingDeepLinkRef = '';
+        toast('ไม่พบรายการจอง ' + wanted + ' บนเซิร์ฟเวอร์ LINE — ตรวจสอบเลขจองอีกครั้ง');
+      }
+    } else if (el.bookingDialog && el.bookingDialog.open && state.openBookingId) {
+      renderBookingDetail(state.openBookingId);
+    }
+    if (el.docDialog && el.docDialog.open && state.doc.bookingId) renderDocDialog();
+    if (lineState.message) toast(lineState.message);
+  }
+
+  function handleLineAuthSubmit(form) {
+    if (!form) return;
+    const input = form.elements.adminKey;
+    const key = String(input && input.value || '').trim();
+    const remember = Boolean(form.elements.remember && form.elements.remember.checked);
+    if (!LineBridge) return;
+    if (!key) {
+      lineState.message = 'กรุณาวาง Admin API Key ก่อนบันทึก';
+      lineState.messageTone = 'error';
+      renderLineHub();
+      return;
+    }
+    LineBridge.setAdminKey(key, remember);
+    if (input) input.value = ''; // never keep the raw key in the DOM
+    lineState.message = 'บันทึกคีย์สำหรับเรียกเซิร์ฟเวอร์แล้ว (เก็บเฉพาะในเบราว์เซอร์นี้) กำลังซิงก์ข้อมูล…';
+    lineState.messageTone = 'info';
+    void syncLineHub({ manual: true });
+  }
+
+  async function handleLineSettingsSubmit(form) {
+    if (!form) return;
+    const msg = $('#line-settings-msg');
+    const setMsg = (text, isError) => {
+      if (!msg) return;
+      msg.hidden = !text;
+      msg.textContent = text || '';
+      msg.className = 'line-form-msg ' + (isError ? 'is-error' : 'is-success');
+    };
+    const val = (name) => (form.elements[name] ? String(form.elements[name].value || '').trim() : '');
+    if (!LineBridge || !LineBridge.enabled) { setMsg('ต้องเชื่อมต่อเซิร์ฟเวอร์ LINE OA ก่อนบันทึกการตั้งค่า', true); return; }
+    if (!LineBridge.hasAdminKey()) { setMsg('กรุณาใส่ Admin API Key แล้วซิงก์ข้อมูลก่อนบันทึกการตั้งค่า', true); return; }
+    const deposit = Number(val('defaultBookingDeposit') || 0);
+    const insurance = Number(val('defaultInsuranceDeposit') || 0);
+    const hold = Number(val('holdMinutes') || 0);
+    const webBaseUrl = val('webBaseUrl');
+    if (!Number.isFinite(deposit) || deposit < 0) { setMsg('ค่ามัดจำจองเริ่มต้นต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป', true); return; }
+    if (!Number.isFinite(insurance) || insurance < 0) { setMsg('ค่าประกันรถเริ่มต้นต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป', true); return; }
+    if (!Number.isInteger(hold) || hold < 1 || hold > 10080) { setMsg('เวลากันคิวต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง 10,080 นาที', true); return; }
+    if (webBaseUrl && !/^https?:\/\/[^\s]+$/i.test(webBaseUrl)) { setMsg('URL หน้าเว็บลูกค้าต้องขึ้นต้นด้วย http:// หรือ https://', true); return; }
+    const payload = {
+      bankName: val('bankName'),
+      bankAccountNo: val('bankAccountNo'),
+      bankAccountName: val('bankAccountName'),
+      promptpayId: val('promptpayId'),
+      paymentNote: val('paymentNote'),
+      defaultBookingDeposit: deposit,
+      defaultInsuranceDeposit: insurance,
+      holdMinutes: hold,
+      liffId: val('liffId'),
+      webBaseUrl,
+    };
+    const submitBtn = $('#line-settings-submit');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.setAttribute('aria-busy', 'true'); submitBtn.textContent = 'กำลังบันทึก…'; }
+    const res = await LineBridge.updateSettings(payload);
+    if (submitBtn) { submitBtn.disabled = false; submitBtn.removeAttribute('aria-busy'); submitBtn.textContent = 'บันทึกการตั้งค่าขึ้นเซิร์ฟเวอร์'; }
+    if (res && res.ok) {
+      if (lineState.bootstrap) {
+        lineState.bootstrap.settings = { ...(lineState.bootstrap.settings || {}), ...(res.settings || {}), ...payload };
+      }
+      lineState.message = 'บันทึกการตั้งค่าการโอนเงิน/มัดจำ/ประกัน/LIFF ขึ้นเซิร์ฟเวอร์แล้ว';
+      lineState.messageTone = 'success';
+      renderLineHub();
+      toast('บันทึกการตั้งค่าลงเซิร์ฟเวอร์แล้ว');
+    } else {
+      let message = (res && res.error) || 'บันทึกการตั้งค่าไม่สำเร็จ';
+      if (res && res.status === 401) message = 'Admin API Key ไม่ถูกต้องหรือไม่มีสิทธิ์';
+      setMsg(message, true);
+      toast(message);
+    }
+  }
+
+  async function handleLineTestFlex(btn) {
+    if (!btn || btn.disabled) return;
+    const templateId = btn.getAttribute('data-line-test-flex') || '';
+    const card = btn.closest('[data-flex-card]');
+    const resultNode = card ? card.querySelector('[data-result-for]') : null;
+    const setInline = (text, tone) => {
+      lineState.actionResult[templateId] = { text, tone };
+      if (resultNode) {
+        resultNode.hidden = !text;
+        resultNode.className = 'flex-card-result' + (tone ? ' is-' + tone : '');
+        resultNode.textContent = text || '';
+      }
+    };
+    if (!templateId) return;
+    if (!LineBridge || !LineBridge.enabled) {
+      const message = 'โหมดพรีวิวในเครื่อง: ต้องเชื่อมต่อเซิร์ฟเวอร์ LINE OA และบันทึก Admin API Key ก่อนจึงจะส่งทดสอบเข้า LINE แอดมินได้';
+      setInline(message, 'info');
+      toast(message);
+      return;
+    }
+    if (!LineBridge.hasAdminKey()) {
+      const message = 'กรุณาใส่ Admin API Key ด้านบนก่อนส่งข้อความทดสอบเข้า LINE แอดมิน';
+      setInline(message, 'warn');
+      toast(message);
+      return;
+    }
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    btn.textContent = 'กำลังส่ง…';
+    setInline('กำลังส่งข้อความทดสอบเข้า LINE แอดมิน…', 'info');
+    let res;
+    try { res = await LineBridge.testFlex(templateId); }
+    catch (error) { res = { ok: false, offline: true, error: 'เรียกเซิร์ฟเวอร์ LINE ไม่สำเร็จ' }; }
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.textContent = original;
+    const title = catalogTitle(templateId) || templateId;
+    if (res && res.ok) {
+      const message = 'ส่งข้อความทดสอบ “' + title + '” เข้า LINE แอดมินแล้ว (' + (res.sent || 0) + ' รายการ)';
+      setInline(message, 'success');
+      toast(message);
+    } else {
+      let message = (res && res.error) || 'ส่งข้อความทดสอบไม่สำเร็จ';
+      if (res && res.status === 401) message = 'Admin API Key ไม่ถูกต้องหรือไม่มีสิทธิ์';
+      setInline(message, 'error');
+      toast(message);
+    }
+  }
+
+  async function handleLineAction(btn) {
+    const action = btn.getAttribute('data-line-action') || '';
+    if (action === 'sync') { await syncLineHub({ manual: true }); return; }
+    if (action === 'clear-key') {
+      if (LineBridge) LineBridge.clearAdminKey();
+      lineState.bootstrap = null;
+      lineState.authRequired = false;
+      lineState.message = 'ล้างคีย์ผู้ดูแลออกจากเบราว์เซอร์นี้แล้ว';
+      lineState.messageTone = 'info';
+      renderLineHub();
+      toast('ล้าง Admin API Key ออกจากเบราว์เซอร์นี้แล้ว');
+      return;
+    }
+    if (action === 'connect') {
+      if (!LineBridge) return;
+      lineState.message = 'กำลังเชื่อมต่อเซิร์ฟเวอร์ LINE…';
+      lineState.messageTone = 'info';
+      renderLineHub();
+      const cfg = await LineBridge.connect();
+      if (cfg && cfg.ok) {
+        lineState.message = 'เชื่อมต่อเซิร์ฟเวอร์ LINE แล้ว';
+        lineState.messageTone = 'success';
+        renderLineHub();
+        if (LineBridge.hasAdminKey()) void syncLineHub({ manual: false });
+      } else {
+        lineState.message = (cfg && cfg.error) || 'เชื่อมต่อเซิร์ฟเวอร์ LINE ไม่สำเร็จ';
+        lineState.messageTone = 'error';
+        renderLineHub();
+      }
+      return;
+    }
+    if (action === 'run-reminders') {
+      if (lineState.remindersBusy) return;
+      if (!LineBridge || !LineBridge.enabled) {
+        lineState.message = 'โหมดพรีวิวในเครื่อง: ต้องเชื่อมต่อเซิร์ฟเวอร์ LINE OA ก่อนสั่งรันแจ้งเตือน/สรุปรายวัน';
+        lineState.messageTone = 'info';
+        renderLineHub();
+        return;
+      }
+      if (!LineBridge.hasAdminKey()) {
+        lineState.message = 'กรุณาใส่ Admin API Key ก่อนสั่งรันแจ้งเตือน/สรุปรายวัน';
+        lineState.messageTone = 'warn';
+        renderLineHub();
+        return;
+      }
+      lineState.remindersBusy = true;
+      lineState.message = 'กำลังรันสรุปรายวันและคำเตือน…';
+      lineState.messageTone = 'info';
+      renderLineHub();
+      let res;
+      try { res = await LineBridge.runReminders(); }
+      catch (error) { res = { ok: false, offline: true, error: 'เรียกเซิร์ฟเวอร์ LINE ไม่สำเร็จ' }; }
+      lineState.remindersBusy = false;
+      if (res && res.ok) {
+        const rem = res.reminders || {};
+        const total = res.totalNotifications !== undefined ? res.totalNotifications : (Array.isArray(res.notifications) ? res.notifications.length : 0);
+        lineState.message = 'รันแจ้งเตือนแล้ว · วันที่ ' + (res.date || '') + ' · เตือนรับรถ ' + (rem.pickup || 0) + ' · เตือนคืนรถ ' + (rem.return || 0) + ' · เกินกำหนด ' + (rem.overdue || 0) + ' · ส่งแล้ว ' + total + ' รายการ';
+        lineState.messageTone = 'success';
+      } else {
+        let message = (res && res.error) || 'รันแจ้งเตือนไม่สำเร็จ';
+        if (res && res.status === 401) message = 'Admin API Key ไม่ถูกต้องหรือไม่มีสิทธิ์';
+        lineState.message = message;
+        lineState.messageTone = 'error';
+      }
+      renderLineHub();
+      toast(lineState.message);
+    }
+  }
+
+  function toggleLineFlexJson(btn) {
+    const id = btn.getAttribute('data-line-json-toggle') || '';
+    const pre = document.getElementById('flex-json-' + id);
+    if (!pre) return;
+    const willShow = pre.hidden;
+    pre.hidden = !willShow;
+    btn.setAttribute('aria-expanded', String(willShow));
+    btn.textContent = willShow ? 'ซ่อน Flex JSON' : 'ดู Flex JSON';
+  }
+
   // ---------- EVENTS ----------
   // static clicks
   document.addEventListener('click', (event) => {
@@ -2361,6 +3773,43 @@
     if (tabTextLink) {
       event.preventDefault();
       activateTab(tabTextLink.dataset.adminTabLink, { preset: tabTextLink.dataset.filterPreset || '' });
+      return;
+    }
+    const lineOpenBookingBtn = event.target.closest('[data-line-open-booking]');
+    if (lineOpenBookingBtn) {
+      event.preventDefault();
+      openLineServerBooking(lineOpenBookingBtn.getAttribute('data-line-open-booking'));
+      return;
+    }
+    const lineBookingBtn = event.target.closest('[data-line-booking-action]');
+    if (lineBookingBtn) {
+      event.preventDefault();
+      void runLineBookingAction(lineBookingBtn);
+      return;
+    }
+    const lineFilterBtn = event.target.closest('[data-line-filter]');
+    if (lineFilterBtn) {
+      event.preventDefault();
+      lineState.filter = lineFilterBtn.getAttribute('data-line-filter') || 'all';
+      renderFlexGallery();
+      return;
+    }
+    const lineTestBtn = event.target.closest('[data-line-test-flex]');
+    if (lineTestBtn) {
+      event.preventDefault();
+      void handleLineTestFlex(lineTestBtn);
+      return;
+    }
+    const lineJsonBtn = event.target.closest('[data-line-json-toggle]');
+    if (lineJsonBtn) {
+      event.preventDefault();
+      toggleLineFlexJson(lineJsonBtn);
+      return;
+    }
+    const lineActionBtn = event.target.closest('[data-line-action]');
+    if (lineActionBtn) {
+      event.preventDefault();
+      void handleLineAction(lineActionBtn);
       return;
     }
     const closeBtn = event.target.closest('[data-close-dialog]');
@@ -2729,6 +4178,16 @@
   });
 
   document.addEventListener('submit', (event) => {
+    if (event.target.id === 'line-auth-form') {
+      event.preventDefault();
+      handleLineAuthSubmit(event.target);
+      return;
+    }
+    if (event.target.id === 'line-settings-form') {
+      event.preventDefault();
+      void handleLineSettingsSubmit(event.target);
+      return;
+    }
     if (event.target.id === 'settings-form') {
       event.preventDefault();
       submitSettingsForm(event.target);
@@ -2829,5 +4288,11 @@
     }
   });
 
+  // Signed admin links (?ref=...&ak=...) unlock Admin for this tab only; plain admin.html without
+  // ?ak= keeps the existing saved role / role switch untouched.
+  if (LineBridge && LineBridge.hadAdminToken) {
+    root.dataset.role = 'admin';
+    syncRoleSwitchButtons();
+  }
   applyRoleVisibility();
 })();

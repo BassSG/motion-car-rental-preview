@@ -69,6 +69,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
+  <script src="line-sync.js" defer></script>
+  <script src="line-flex-fallback.js" defer></script>
   <script src="admin.js" defer></script>
 </head>
 <body data-page="admin">
@@ -174,6 +176,10 @@
             <a class="admin-tab" href="#settings" data-admin-tab="settings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
               <span>ตั้งค่า</span>
+            </a>
+            <a class="admin-tab" href="#line" data-admin-tab="line">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/><path d="M8 11h8"/><path d="M8 14h5"/></svg>
+              <span>LINE OA</span>
             </a>
           </nav>
 
@@ -397,6 +403,23 @@
               </div>
             </div>
             <div id="settings-view"></div>
+          </section>
+
+          <section class="admin-panel" data-admin-panel="line" aria-labelledby="line-title" hidden>
+            <div class="admin-panel-head">
+              <div>
+                <p class="eyebrow">LINE OA · MESSAGING HUB</p>
+                <h2 class="admin-panel-title" id="line-title">ศูนย์ควบคุม LINE OA และ Flex Message</h2>
+                <p class="admin-panel-sub">สถานะบอทและโควตาข้อความ ฐานลูกค้า LINE ประวัติแจ้งเตือน แกลเลอรี Flex 21 แบบ (22 การ์ด) และตั้งค่าการโอนเงิน/มัดจำ/ประกัน/LIFF ในที่เดียว</p>
+              </div>
+              <div class="admin-head-actions">
+                <button class="btn btn-gold btn-sm" type="button" id="line-sync-btn" data-line-action="sync">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                  ซิงก์ข้อมูลจากเซิร์ฟเวอร์
+                </button>
+              </div>
+            </div>
+            <div id="line-hub-root"></div>
           </section>
         </main>
       </div>

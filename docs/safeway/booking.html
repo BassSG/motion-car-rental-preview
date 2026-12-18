@@ -68,6 +68,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
+  <script src="line-sync.js" defer></script>
   <script src="booking.js" defer></script>
 </head>
 <body data-page="booking">
@@ -182,6 +183,14 @@
                 <p>ใช้เวลาไม่ถึง 1 นาที · ไม่มีการตัดเงินบนเว็บ</p>
               </div>
 
+              <div class="line-connected-banner" id="line-connected-banner" hidden>
+                <img class="line-connected-avatar" id="line-connected-avatar" src="assets/safeway-profile.jpg" alt="" width="44" height="44">
+                <div class="line-connected-copy">
+                  <strong>เชื่อมต่อ LINE แล้ว · <span id="line-connected-name">ลูกค้า LINE</span></strong>
+                  <span>ผูกบัญชี LINE ของคุณอัตโนมัติ ระบบจะส่ง Flex แจ้งเตือนทุกขั้นตอนเข้าแชตส่วนตัว และเติมชื่อผู้จองให้แล้วด้านล่าง</span>
+                </div>
+              </div>
+
               <div class="prefill-note" id="prefill-note" hidden>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
                 <span>กรอกข้อมูลที่คุณเลือกไว้จากการ์ดรถให้แล้ว ตรวจรายละเอียดแล้วกด “เตรียมข้อความสอบถาม” ได้เลย</span>
@@ -249,6 +258,7 @@
                 </div>
                 <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
                 <p class="copy-status admin-save-note" id="admin-save-note" role="status" aria-live="polite" hidden></p>
+                <div class="line-sync-result" id="line-sync-result" role="status" aria-live="polite" hidden></div>
               </section>
             </div>
 

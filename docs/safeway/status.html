@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#142b4b">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var saved = null;
+      try { saved = window.localStorage.getItem('safeway-theme'); } catch (error) {}
+      var theme = saved === 'light' || saved === 'dark'
+        ? saved
+        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      root.dataset.theme = theme;
+      var savedRole = null;
+      try { savedRole = window.localStorage.getItem('safeway-role'); } catch (error) {}
+      root.dataset.role = savedRole === 'admin' ? 'admin' : 'user';
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'dark' ? '#07111f' : '#142b4b');
+
+      // Android "Force Dark mode" probe (same technique as booking.html / admin.html).
+      var PROBE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%23fff'/%3E%3C/svg%3E";
+      function readProbe(done) {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var canvas = document.createElement('canvas');
+            canvas.width = 1;
+            canvas.height = 1;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) { done(255); return; }
+            ctx.drawImage(img, 0, 0, 1, 1);
+            var px = ctx.getImageData(0, 0, 1, 1).data;
+            done(px[3] > 240 ? px[0] : 255);
+          } catch (error) { done(255); }
+        };
+        img.onerror = function () { done(255); };
+        img.src = PROBE;
+      }
+      function applyProbe(sample) {
+        if (sample > 90 && sample < 240) root.dataset.forcedDark = 'on';
+        else delete root.dataset.forcedDark;
+      }
+      readProbe(applyProbe);
+      window.addEventListener('pageshow', function () { readProbe(applyProbe); });
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) readProbe(applyProbe);
+      });
+    })();
+  </script>
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Safeway">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="พอร์ทัลลูกค้า Safeway Car Rentals ตรวจสอบสถานะการจอง แจ้งโอนแนบสลิป เปิดดูใบแจ้งหนี้และลงนามสัญญาเช่าออนไลน์ได้ในหน้าเดียว">
+  <title>ติดตามสถานะการจอง | SafewayCarRentals รถเช่ากรุงเทพฯ</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+  <script src="line-sync.js" defer></script>
+  <script src="status.js" defer></script>
+</head>
+<body data-page="status">
+  <a class="skip" href="#main">ข้ามไปเนื้อหา</a>
+
+  <header class="site-header">
+    <div class="shell masthead">
+      <a class="brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
+        <img class="brand-logo" src="assets/safeway-profile.jpg" width="48" height="48" alt="">
+        <span class="brand-text"><span class="brand-name">SAFEWAY</span><span class="brand-sub">CAR RENTALS</span></span>
+      </a>
+      <nav class="main-nav" aria-label="เมนูหลัก">
+        <a href="index.html">หน้าแรก</a>
+        <a href="cars.html">ดูรถ</a>
+        <a href="about.html">รู้จักร้าน</a>
+        <a href="status.html" aria-current="page">เช็กสถานะ</a>
+      </nav>
+      <div class="header-actions">
+        <a class="header-line" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer" aria-label="ทัก LINE @safeway789">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span>LINE @safeway789</span>
+        </a>
+        <a class="header-call" href="tel:+66816199245" aria-label="โทรหา Safeway Car Rentals 081 619 9245">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>081 619 9245</span>
+        </a>
+        <a class="btn btn-gold btn-sm" href="booking.html">จองรถ</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="subhero subhero--tight" aria-labelledby="status-title">
+      <div class="shell">
+        <div class="subhero-top">
+          <nav class="crumbs" aria-label="เส้นทางในเว็บ">
+            <a href="index.html">หน้าแรก</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">ติดตามสถานะการจอง</span>
+          </nav>
+          <div class="theme-switch" role="group" aria-label="เลือกโทนสีหน้าจอ">
+            <button type="button" class="theme-option" data-theme-set="light" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              <span>สว่าง</span>
+            </button>
+            <button type="button" class="theme-option" data-theme-set="dark" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+              <span>มืด</span>
+            </button>
+          </div>
+        </div>
+        <p class="eyebrow">พอร์ทัลลูกค้า · BOOKING STATUS</p>
+        <h1 id="status-title">ติดตามสถานะการจองของคุณ</h1>
+        <p class="subhero-lead">ตรวจสอบขั้นตอนการจอง ยอดมัดจำจองและค่าประกันรถ แจ้งโอนพร้อมแนบสลิป เปิดดูใบแจ้งหนี้/สัญญา A4 และลงนามสัญญาเช่าออนไลน์ได้ในหน้าเดียว — ลิงก์นี้เป็นลิงก์เฉพาะของคุณ กรุณาอย่าแชร์ต่อ</p>
+      </div>
+    </section>
+
+    <div class="portal-wrap">
+      <div class="shell">
+
+        <section id="portal-loading" class="portal-card portal-state-card" aria-live="polite" hidden>
+          <span class="portal-spinner" aria-hidden="true"></span>
+          <h2>กำลังโหลดข้อมูลการจอง…</h2>
+          <p>ระบบกำลังตรวจสอบลิงก์และดึงสถานะล่าสุดจากเซิร์ฟเวอร์ Safeway</p>
+        </section>
+
+        <section id="portal-error" class="portal-card portal-state-card portal-state-card--error" role="alert" hidden>
+          <span class="portal-state-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          </span>
+          <p class="eyebrow">ไม่สามารถเปิดข้อมูลนี้ได้</p>
+          <h2 id="portal-error-title">ลิงก์ติดตามสถานะใช้ไม่ได้</h2>
+          <p id="portal-error-message">กรุณาตรวจสอบลิงก์จาก LINE อีกครั้ง หรือติดต่อร้านเพื่อขอลิงก์ใหม่</p>
+          <div class="portal-state-actions">
+            <button type="button" class="btn btn-gold" id="portal-error-retry">ลองใหม่อีกครั้ง</button>
+            <button type="button" class="btn btn-outline-navy" id="portal-error-lookup">ค้นหารหัสจอง / ดูโหมดตัวอย่าง</button>
+            <a class="btn btn-outline-navy" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">ทัก LINE @safeway789</a>
+          </div>
+        </section>
+
+        <section id="portal-lookup" class="portal-card portal-lookup" aria-labelledby="lookup-title" hidden>
+          <div class="portal-lookup-grid">
+            <div>
+              <p class="eyebrow">ค้นหาการจอง · FIND MY BOOKING</p>
+              <h2 id="lookup-title">เปิดลิงก์ติดตามสถานะจากการจองของคุณ</h2>
+              <p class="portal-lead">หลังส่งคำขอจอง ร้านจะส่ง <strong>ลิงก์ติดตามสถานะส่วนตัว</strong> กลับมาให้ทาง LINE OA ทุกขั้นตอน — วางลิงก์นั้น หรือกรอกรหัสการจองพร้อมโทเค็นเพื่อเปิดหน้าสถานะได้ทันที</p>
+              <form id="status-lookup-form" class="portal-form portal-form--compact" novalidate>
+                <div class="portal-form-grid">
+                  <label class="portal-field-full"><span>ลิงก์ติดตามสถานะจาก LINE (แนะนำ)</span>
+                    <input id="status-lookup-link" name="lookupLink" type="text" inputmode="url" autocomplete="off" placeholder="วางลิงก์ …/status.html?ref=BK-2569-0001&t=…"></label>
+                  <label><span>หรือรหัสการจอง</span>
+                    <input id="status-lookup-ref" name="lookupRef" type="text" autocomplete="off" placeholder="เช่น BK-2569-0001"></label>
+                  <label><span>โทเค็นในลิงก์ (ถ้ามี)</span>
+                    <input id="status-lookup-token" name="lookupToken" type="text" autocomplete="off" placeholder="ค่า t= ในลิงก์จาก LINE"></label>
+                </div>
+                <p id="lookup-msg" class="portal-form-msg" role="status" hidden></p>
+                <div class="portal-form-actions">
+                  <button type="submit" class="btn btn-gold" id="status-lookup-submit">เปิดสถานะการจอง</button>
+                  <button type="button" class="btn btn-outline-navy" id="portal-demo-btn">ดูตัวอย่างหน้าจอ (โหมดตัวอย่าง)</button>
+                </div>
+              </form>
+            </div>
+            <aside class="portal-lookup-aside" aria-label="วิธีรับลิงก์ติดตามสถานะ">
+              <h3>ยังไม่ได้รับลิงก์?</h3>
+              <ol class="portal-mini-steps">
+                <li><strong>เพิ่มเพื่อน LINE OA</strong> Safeway Car Rentals แล้วส่งคำขอจองจากหน้าเว็บ</li>
+                <li><strong>รอแอดมินอนุมัติ</strong> ระบบจะส่ง Flex พร้อมปุ่ม “เช็กสถานะการจอง” เข้าแชตส่วนตัว</li>
+                <li><strong>เปิดลิงก์ส่วนตัว</strong> กลับมาเปิดหน้านี้ได้ทุกเมื่อจากปุ่มใน LINE</li>
+              </ol>
+              <p class="portal-hint">เพื่อความปลอดภัย ระบบไม่แสดงข้อมูลการจองจากรหัสอย่างเดียว — ต้องมีโทเค็นท้ายลิงก์ที่ออกโดยระบบเท่านั้น</p>
+              <div class="portal-lookup-contact">
+                <a class="btn btn-outline-navy btn-sm" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">ทัก LINE @safeway789</a>
+                <a class="btn btn-outline-navy btn-sm" href="tel:+66816199245">โทร 081 619 9245</a>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <div id="portal-app" hidden>
+          <div class="portal-demo-banner" id="portal-demo-banner" role="status" hidden>
+            <span>
+              <strong>โหมดตัวอย่าง:</strong> ข้อมูลทั้งหมดในหน้านี้เป็นข้อมูลสมมติสำหรับสาธิตหน้าจอ — ฟอร์มแจ้งโอนและเซ็นสัญญาจะจำลองผลในหน้าจอนี้เท่านั้น ไม่มีการส่งข้อมูลจริง
+            </span>
+            <button type="button" class="btn btn-outline-navy btn-sm" id="portal-exit-demo">ออกจากโหมดตัวอย่าง</button>
+          </div>
+
+          <section class="portal-hero-card" id="portal-hero" aria-label="สรุปสถานะการจอง">
+            <div id="portal-hero-body"></div>
+          </section>
+
+          <div class="portal-section-grid">
+            <section class="portal-card" id="portal-finance" aria-labelledby="finance-title">
+              <div class="portal-card-head">
+                <div>
+                  <p class="eyebrow">สรุปค่าใช้จ่าย · PAYMENT BREAKDOWN</p>
+                  <h2 id="finance-title">ยอดชำระและช่องทางโอนเงิน</h2>
+                </div>
+              </div>
+              <div id="portal-finance-body"></div>
+            </section>
+
+            <section class="portal-card" id="slip" aria-labelledby="slip-title">
+              <div class="portal-card-head">
+                <div>
+                  <p class="eyebrow">แจ้งโอน · PAYMENT SLIP</p>
+                  <h2 id="slip-title">แจ้งโอน / แนบสลิป</h2>
+                </div>
+              </div>
+              <div id="slip-body"></div>
+            </section>
+
+            <section class="portal-card" id="documents" aria-labelledby="documents-title">
+              <div class="portal-card-head">
+                <div>
+                  <p class="eyebrow">เอกสารการจอง · DOCUMENTS</p>
+                  <h2 id="documents-title">ใบแจ้งหนี้ / ใบเสร็จ และสัญญาเช่า</h2>
+                </div>
+              </div>
+              <div id="documents-body"></div>
+            </section>
+
+            <section class="portal-card" id="sign" aria-labelledby="sign-title">
+              <div class="portal-card-head">
+                <div>
+                  <p class="eyebrow">ลงนามออนไลน์ · E-CONTRACT</p>
+                  <h2 id="sign-title">อ่านและยืนยันสัญญาการจองออนไลน์</h2>
+                </div>
+              </div>
+              <div id="sign-body"></div>
+            </section>
+
+            <section class="portal-card" id="portal-timeline" aria-labelledby="timeline-title">
+              <div class="portal-card-head">
+                <div>
+                  <p class="eyebrow">ความเคลื่อนไหว · TIMELINE</p>
+                  <h2 id="timeline-title">ประวัติการจองและรายการแจ้งโอน</h2>
+                </div>
+              </div>
+              <div id="portal-timeline-body"></div>
+            </section>
+
+            <section class="portal-card portal-contact-card" aria-labelledby="contact-title">
+              <div class="portal-card-head">
+                <div>
+                  <p class="eyebrow">ติดต่อร้าน · CONTACT</p>
+                  <h2 id="contact-title">ต้องการความช่วยเหลือ?</h2>
+                </div>
+              </div>
+              <div id="portal-contact-body"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">
+      <div class="footer-bottom portal-footer-bottom">
+        <span>© 2569 Safeway Car Rentals · พอร์ทัลลูกค้าติดตามสถานะการจอง</span>
+        <span>ลิงก์สถานะเป็นข้อมูลส่วนตัว ระบบไม่แสดงข้อมูลการจองโดยไม่มีโทเค็นที่ถูกต้อง</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="portal-toast" id="portal-toast" role="status" aria-live="polite" hidden></div>
+
+  <nav class="mobile-nav" aria-label="เมนูลัด">
+    <a href="index.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><polyline points="9 21 9 13 15 13 15 21"/></svg>
+      <span>หน้าแรก</span>
+    </a>
+    <a href="cars.html">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2.1-4.1A2 2 0 0 1 7.9 6.8h8.2a2 2 0 0 1 1.8 1.1L20 12v4"/><path d="M2.5 16h19"/><circle cx="7" cy="17.3" r="1.8"/><circle cx="17" cy="17.3" r="1.8"/><path d="M6.2 12h11.6"/></svg>
+      <span>ดูรถ</span>
+    </a>
+    <a href="booking.html" class="nav-book">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span>จองรถ</span>
+    </a>
+    <a href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      <span>LINE</span>
+    </a>
+  </nav>
+</body>
+</html>
