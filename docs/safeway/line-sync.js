@@ -14,7 +14,7 @@
   'use strict';
 
   const DEFAULT_API = 'https://safeway-line-api.bass1135.workers.dev';
-  const LIFF_SDK_URL = 'https://static.line-sdk.com/liff/v2/liff.min.js';
+  const LIFF_SDK_URL = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
   const VERSION = '8.0.0';
   const DEFAULT_TIMEOUT_MS = 12000;
 
