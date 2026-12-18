@@ -129,6 +129,9 @@
     slipImage: null, // { dataUrl, width, height, bytes, sourceWidth, sourceHeight }
     identityImages: {}, // keyed by form prefix: identity | identity-only
     firstRevealDone: false,
+    activeView: '', // deposit | sign | documents | overview (wizard shows one page at a time)
+    pendingRequestedView: '',
+    workflowNotice: '',
   };
 
   let toastTimer = 0;
@@ -220,12 +223,15 @@
         updatedAt: approvedAt,
         canSubmitSlip: true,
         canSubmitIdentity: true,
-        canSignContract: true,
+        canSignContract: false,
+        workflowStep: 'deposit',
+        currentStep: 'deposit',
+        stepNumber: 1,
         statusUrl,
-        invoiceUrl: statusUrl + '#documents',
-        contractUrl: statusUrl + '#sign',
-        signUrl: statusUrl + '#sign',
-        slipUrl: statusUrl + '#slip',
+        invoiceUrl: statusUrl + '&step=documents',
+        contractUrl: statusUrl + '&step=documents',
+        signUrl: statusUrl + '&step=sign',
+        slipUrl: statusUrl + '&step=deposit',
       },
       vehicle: {
         id: 'sample-yaris',
@@ -375,6 +381,7 @@
     const deposit = clean(b.depositStatus);
     if (status === 'cancelled') return 'ยกเลิกรายการแล้ว';
     if (deposit === 'confirmed') return 'ชำระแล้ว · ร้านยืนยันยอด';
+    if (num(b.bookingDepositAmount) <= 0) return 'ไม่ต้องชำระมัดจำ';
     if (deposit === 'review') return 'ส่งสลิปแล้ว · รอตรวจสอบยอด';
     if (deposit === 'rejected') return 'สลิปไม่ผ่าน · กรุณาส่งใหม่';
     if (status === 'confirmed') return 'โอนตอนนี้เพื่อยืนยันคิว';
@@ -397,6 +404,326 @@
   /* Rendering sections                                                        */
   /* ------------------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------------------ */
+  /* Step workflow (3 post-approval steps + overview)                          */
+  /* ------------------------------------------------------------------------ */
+
+  const WORKFLOW_STEP_META = Object.freeze({
+    deposit: { key: 'deposit', number: 1, title: 'ขั้นที่ 1: โอนมัดจำ & ยืนยันตัวตน', short: 'โอนมัดจำ & ยืนยันตัวตน', kicker: 'ขั้นที่ 1/3' },
+    sign: { key: 'sign', number: 2, title: 'ขั้นที่ 2: เซ็นสัญญาออนไลน์', short: 'เซ็นสัญญาออนไลน์', kicker: 'ขั้นที่ 2/3' },
+    documents: { key: 'documents', number: 3, title: 'ขั้นที่ 3: ใบแจ้งหนี้ & เอกสารครบถ้วน', short: 'ใบแจ้งหนี้ & เอกสาร', kicker: 'ขั้นที่ 3/3' },
+  });
+  const LOCKED_BADGE = 'ล็อก · ทำขั้นก่อนหน้าก่อน';
+
+  function requestedStepFromLocation() {
+    const params = new URLSearchParams(location.search);
+    const stepParam = clean(params.get('step')).toLowerCase();
+    if (['deposit', 'sign', 'documents', 'overview'].includes(stepParam)) return stepParam;
+    return viewFromHash();
+  }
+
+  function viewFromHash() {
+    const hash = clean(location.hash).replace(/^#/, '').toLowerCase();
+    if (hash === 'slip' || hash === 'deposit') return 'deposit';
+    if (hash === 'sign') return 'sign';
+    if (hash === 'documents') return 'documents';
+    if (['overview', 'timeline', 'portal-timeline', 'contact'].includes(hash)) return 'overview';
+    return '';
+  }
+
+  function workflowInfo() {
+    const d = state.data || {};
+    const b = d.booking || {};
+    const docs = Array.isArray(d.documents) ? d.documents : [];
+    const status = clean(b.status, 'pending');
+    const depositAmount = Math.max(0, num(b.bookingDepositAmount));
+    const depositStatus = clean(b.depositStatus, 'none');
+    const approved = ['confirmed', 'picked_up', 'returned'].includes(status);
+    const cancelled = status === 'cancelled';
+    const zeroDeposit = depositAmount <= 0;
+    const depositDone = approved && (zeroDeposit || depositStatus === 'confirmed');
+    const signedAt = clean(b.contractSignedAt);
+    const contractDoc = docs.filter((doc) => doc && doc.docType === 'contract').slice(-1)[0] || null;
+    const invoiceDoc = docs.filter((doc) => doc && doc.docType === 'invoice').slice(-1)[0] || null;
+    const closedRental = approved && (status === 'returned' || status === 'closed');
+    const signDone = approved && (closedRental || Boolean(signedAt || (contractDoc && (clean(contractDoc.status) === 'signed' || contractDoc.signedAt))));
+    const documentsDone = signDone && (closedRental || Boolean(invoiceDoc || clean(b.invoiceIssuedAt)));
+    const serverStep = clean(b.workflowStep || b.currentStep).toLowerCase();
+    let currentKey = '';
+    if (!approved || cancelled) currentKey = '';
+    else if (!depositDone) currentKey = 'deposit';
+    else if (!signDone) currentKey = 'sign';
+    else currentKey = 'documents';
+    if (serverStep === 'pending' || serverStep === 'cancelled') currentKey = '';
+    else if (serverStep === 'deposit' || serverStep === 'deposit_review') currentKey = 'deposit';
+    else if (serverStep === 'sign') currentKey = 'sign';
+    else if (['documents', 'handover', 'returned'].includes(serverStep)) currentKey = 'documents';
+    const depositReview = approved && !depositDone && depositStatus === 'review';
+    const depositRejected = approved && !depositDone && depositStatus === 'rejected';
+    const steps = [
+      {
+        key: 'deposit',
+        number: 1,
+        title: WORKFLOW_STEP_META.deposit.title,
+        unlocked: approved && !cancelled,
+        done: depositDone,
+        current: currentKey === 'deposit',
+        badge: depositDone
+          ? (zeroDeposit ? 'ข้ามแล้ว · ไม่มีมัดจำ' : 'ผ่านแล้ว')
+          : currentKey === 'deposit'
+            ? (depositReview ? 'รอตรวจสอบสลิป' : depositRejected ? 'ต้องส่งสลิปใหม่' : 'ขั้นปัจจุบัน')
+            : LOCKED_BADGE,
+      },
+      {
+        key: 'sign',
+        number: 2,
+        title: WORKFLOW_STEP_META.sign.title,
+        unlocked: approved && !cancelled && depositDone,
+        done: signDone,
+        current: currentKey === 'sign',
+        badge: signDone ? 'ผ่านแล้ว' : currentKey === 'sign' ? 'ขั้นปัจจุบัน' : LOCKED_BADGE,
+      },
+      {
+        key: 'documents',
+        number: 3,
+        title: WORKFLOW_STEP_META.documents.title,
+        unlocked: approved && !cancelled && signDone,
+        done: documentsDone,
+        current: currentKey === 'documents',
+        badge: documentsDone ? 'ผ่านแล้ว · เอกสารครบ' : currentKey === 'documents' ? 'ขั้นปัจจุบัน' : LOCKED_BADGE,
+      },
+    ];
+    return { status, approved, cancelled, zeroDeposit, depositStatus, depositReview, depositRejected, signedAt, signDone, documentsDone, currentKey, steps, contractDoc, invoiceDoc };
+  }
+
+  function isWorkflowViewAllowed(view, info = workflowInfo()) {
+    if (view === 'overview') return true;
+    const step = info.steps.find((item) => item.key === view);
+    return Boolean(step && step.unlocked);
+  }
+
+  function workflowFallbackView(info) {
+    if (isWorkflowViewAllowed(info.currentKey, info)) return info.currentKey;
+    if (isWorkflowViewAllowed('documents', info)) return 'documents';
+    return 'overview';
+  }
+
+  function workflowLockedNotice(view) {
+    if (view === 'deposit') return 'ขั้นที่ 1 ยังไม่เปิดให้ทำในขณะนี้ · รอแอดมินอนุมัติคำขอจองก่อน';
+    if (view === 'sign') return 'ขั้นที่ 2 ยังล็อกอยู่ · กรุณาทำขั้นที่ 1 โอนมัดจำและรอร้านยืนยันก่อน';
+    if (view === 'documents') return 'ขั้นที่ 3 ยังล็อกอยู่ · กรุณาทำขั้นก่อนหน้าให้เสร็จก่อน';
+    return '';
+  }
+
+  function syncWorkflowUrl(view) {
+    try {
+      const url = new URL(location.href);
+      if (['deposit', 'sign', 'documents', 'overview'].includes(view)) url.searchParams.set('step', view);
+      else url.searchParams.delete('step');
+      url.hash = '';
+      history.replaceState(history.state, '', url.pathname + url.search);
+    } catch (error) { /* history unavailable: wizard still works in-page */ }
+  }
+
+  function ensureActiveView(info) {
+    const allowed = (view) => isWorkflowViewAllowed(view, info);
+    if (!state.activeView) {
+      const requested = state.pendingRequestedView || requestedStepFromLocation();
+      state.pendingRequestedView = '';
+      if (requested) {
+        if (allowed(requested)) {
+          state.activeView = requested;
+        } else {
+          state.activeView = workflowFallbackView(info);
+          state.workflowNotice = workflowLockedNotice(requested);
+        }
+      } else {
+        state.activeView = workflowFallbackView(info);
+      }
+    } else if (!allowed(state.activeView)) {
+      const blocked = state.activeView;
+      state.activeView = workflowFallbackView(info);
+      state.workflowNotice = workflowLockedNotice(blocked);
+    }
+    if (!allowed(state.activeView)) state.activeView = 'overview';
+    return state.activeView;
+  }
+
+  function navigateToStep(view, options = {}) {
+    if (!state.data) return false;
+    const info = workflowInfo();
+    if (!isWorkflowViewAllowed(view, info)) {
+      state.workflowNotice = workflowLockedNotice(view);
+      syncWorkflowUrl(state.activeView || 'overview');
+      renderWorkflowNav(info);
+      return false;
+    }
+    state.activeView = view;
+    state.pendingRequestedView = '';
+    state.workflowNotice = '';
+    syncWorkflowUrl(view);
+    renderPortal();
+    if (options.scroll !== false) {
+      try {
+        const nav = $('#portal-workflow');
+        if (nav) nav.scrollIntoView({ block: 'start', behavior: options.instant ? 'auto' : 'smooth' });
+      } catch (error) { /* ignore */ }
+    }
+    return true;
+  }
+
+  function renderWorkflowNav(info) {
+    const nav = $('#portal-workflow');
+    const msg = $('#portal-workflow-msg');
+    if (msg) {
+      msg.hidden = !state.workflowNotice;
+      msg.textContent = state.workflowNotice || '';
+    }
+    if (!nav) return;
+    const stepHtml = info.steps.map((step) => {
+      const locked = !step.unlocked;
+      const stateName = locked ? 'locked' : step.current ? 'current' : step.done ? 'done' : 'open';
+      const active = state.activeView === step.key;
+      return `<button type="button" class="portal-wf-step is-${stateName}${active ? ' is-active' : ''}" data-workflow-tab="${step.key}" data-step-state="${stateName}"${locked ? ' disabled aria-disabled="true"' : ''}${active ? ' aria-current="step"' : ''}>
+        <span class="portal-wf-num" aria-hidden="true">${step.done ? '✓' : String(step.number)}</span>
+        <span class="portal-wf-text"><strong>${esc(step.title)}</strong><small data-step-badge>${esc(step.badge)}</small></span>
+      </button>`;
+    }).join('');
+    const overviewActive = state.activeView === 'overview';
+    nav.innerHTML = `<div class="portal-wf-head">
+        <div><p class="eyebrow">ขั้นตอนหลังอนุมัติ · 3 STEPS</p><h2 id="workflow-title">ทำทีละขั้นให้ครบ</h2></div>
+        <button type="button" class="portal-wf-overview${overviewActive ? ' is-active' : ''}" data-workflow-tab="overview"${overviewActive ? ' aria-current="page"' : ''}>สรุปการจอง &amp; ประวัติ</button>
+      </div>
+      <div class="portal-wf-steps" role="group" aria-labelledby="workflow-title">${stepHtml}</div>`;
+  }
+
+  function renderActiveView(info) {
+    const host = $('#portal-workflow-content');
+    if (!host) return;
+    teardownSignaturePad();
+    const app = $('#portal-app');
+    if (app) app.dataset.activeStep = state.activeView;
+    host.dataset.activeStep = state.activeView;
+    const view = state.activeView;
+    if (view === 'deposit') {
+      host.innerHTML = `<div class="portal-step-page" data-workflow-panel="deposit" data-step-panel="deposit">
+        <header class="portal-step-head">
+          <span class="portal-step-kicker">ขั้นที่ 1/3</span>
+          <h2>โอนมัดจำ &amp; ยืนยันตัวตน</h2>
+          <p>โอนมัดจำจองพร้อมแนบสลิปและรูปบัตรประชาชนหรือใบขับขี่ให้ครบในหน้านี้ จากนั้นรอร้านตรวจสอบและยืนยันมัดจำ เพื่อปลดล็อกขั้นที่ 2</p>
+        </header>
+        <section class="portal-card" id="portal-finance" aria-labelledby="finance-title">
+          <div class="portal-card-head"><div><p class="eyebrow">สรุปค่าใช้จ่าย · PAYMENT BREAKDOWN</p><h2 id="finance-title">ยอดชำระและช่องทางโอนเงิน</h2></div></div>
+          <div id="portal-finance-body"></div>
+        </section>
+        <section class="portal-card" id="slip" aria-labelledby="slip-title">
+          <div class="portal-card-head"><div><p class="eyebrow">แจ้งโอน · PAYMENT SLIP &amp; IDENTITY</p><h2 id="slip-title">แจ้งโอน / แนบสลิป และเอกสารยืนยันตัวตน</h2></div></div>
+          <div id="slip-body"></div>
+        </section>
+      </div>`;
+      renderFinance();
+      renderSlip();
+      return;
+    }
+    if (view === 'sign') {
+      host.innerHTML = `<div class="portal-step-page" data-workflow-panel="sign" data-step-panel="sign">
+        <header class="portal-step-head">
+          <span class="portal-step-kicker">ขั้นที่ 2/3</span>
+          <h2>เซ็นสัญญาออนไลน์ด้วยลายมือชื่อจริง</h2>
+          <p>อ่านข้อตกลงด้านล่าง แล้วเซ็นชื่อจริงด้วยนิ้วหรือเมาส์ในกรอบ ระบบจะบันทึกลายเซ็นไว้ในสัญญา A4 และออกเอกสารขั้นที่ 3 ให้อัตโนมัติ</p>
+        </header>
+        <section class="portal-card" id="sign" aria-labelledby="sign-title">
+          <div class="portal-card-head"><div><p class="eyebrow">ลงนามออนไลน์ · E-SIGNATURE</p><h2 id="sign-title">อ่านและลงนามสัญญาด้วยลายมือชื่อจริง</h2></div></div>
+          <div id="sign-body"></div>
+        </section>
+      </div>`;
+      renderSign();
+      return;
+    }
+    if (view === 'documents') {
+      host.innerHTML = `<div class="portal-step-page" data-workflow-panel="documents" data-step-panel="documents">
+        <header class="portal-step-head">
+          <span class="portal-step-kicker">ขั้นที่ 3/3</span>
+          <h2>ใบแจ้งหนี้ &amp; เอกสารฉบับสมบูรณ์</h2>
+          <p>ลงนามครบแล้ว ระบบออกใบแจ้งหนี้/ใบเสร็จและสัญญาฉบับสมบูรณ์ให้อัตโนมัติ เปิดดูหรือบันทึกเป็น PDF A4 ได้ทันที</p>
+        </header>
+        <section class="portal-card" id="documents" aria-labelledby="documents-title">
+          <div class="portal-card-head"><div><p class="eyebrow">เอกสารการจอง · DOCUMENTS</p><h2 id="documents-title">ใบแจ้งหนี้ / ใบเสร็จ และสัญญาเช่า</h2></div></div>
+          <div id="documents-body"></div>
+        </section>
+      </div>`;
+      renderDocuments();
+      return;
+    }
+    // Overview: trip summary + timeline + contact
+    host.innerHTML = `<div class="portal-step-page" data-workflow-panel="overview" data-step-panel="overview">
+      <section class="portal-card" id="portal-overview" aria-labelledby="overview-title">
+        <div class="portal-card-head"><div><p class="eyebrow">สรุปการจอง · OVERVIEW</p><h2 id="overview-title">สรุปการจอง &amp; ประวัติ</h2></div></div>
+        <div id="portal-overview-body"></div>
+      </section>
+      <section class="portal-card" id="portal-timeline" aria-labelledby="timeline-title">
+        <div class="portal-card-head"><div><p class="eyebrow">ความเคลื่อนไหว · TIMELINE</p><h2 id="timeline-title">ประวัติการจองและรายการแจ้งโอน</h2></div></div>
+        <div id="portal-timeline-body"></div>
+      </section>
+      <section class="portal-card portal-contact-card" id="portal-contact" aria-labelledby="contact-title">
+        <div class="portal-card-head"><div><p class="eyebrow">ติดต่อร้าน · CONTACT</p><h2 id="contact-title">ต้องการความช่วยเหลือ?</h2></div></div>
+        <div id="portal-contact-body"></div>
+      </section>
+    </div>`;
+    renderOverview();
+    renderTimeline();
+    renderContact();
+    void info;
+  }
+
+  function renderOverview() {
+    const d = state.data;
+    const b = d.booking;
+    const v = d.vehicle || {};
+    const node = $('#portal-overview-body');
+    if (!node) return;
+    const info = workflowInfo();
+    const vehicleName = clean(v.name || b.vehicleName || b.preferredModel, 'รถเช่าตามที่ตกลง');
+    const cust = b.customer || {};
+    let notice = '';
+    if (!info.approved && !info.cancelled) {
+      notice = `<div class="portal-notice" data-workflow-pending-notice><span class="portal-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 7 12 12 15.5 14"/></svg></span><p><strong>รอแอดมินอนุมัติคำขอจอง</strong> — ยังไม่ต้องโอนเงิน เมื่อร้านอนุมัติแล้ว ระบบจะเปิดขั้นที่ 1 โอนมัดจำให้ทำต่อทันที</p></div>`;
+    } else if (info.cancelled) {
+      notice = `<div class="portal-notice" data-workflow-cancelled-notice><span class="portal-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></span><p><strong>รายการจองนี้ถูกยกเลิกแล้ว</strong> — ไม่สามารถดำเนินการขั้นตอนต่อได้ หากต้องการจองใหม่หรือสอบถามคิวรถ กรุณาติดต่อร้านทาง LINE หรือโทร</p></div>`;
+    }
+    const rentalTotal = num(b.rentalTotal ?? b.total);
+    const depositAmount = Math.max(0, num(b.bookingDepositAmount));
+    const depositPaid = Math.max(0, num(b.bookingDepositPaid));
+    const insuranceAmount = Math.max(0, num(b.insuranceDepositAmount));
+    const paidAmount = Math.max(0, num(b.paidAmount));
+    const pickupBalance = num(b.pickupBalance ?? b.balanceDueOnPickup);
+    const rows = [
+      ['เลขอ้างอิงการจอง', clean(b.ref, '—')],
+      ['รถที่จัดให้', vehicleName],
+      ['วันรับรถ', thaiDateLong(b.pickupDate) + (b.pickupTime ? ' · ' + b.pickupTime + ' น.' : '')],
+      ['วันคืนรถ', thaiDateLong(b.returnDate) + (b.returnTime ? ' · ' + b.returnTime + ' น.' : '')],
+      ['จังหวัดปลายทาง', clean(b.destinationProvinceName, '—') + (clean(b.destinationZoneLabel, '') ? ' · ' + clean(b.destinationZoneLabel, '') : '')],
+      ['ผู้จอง', clean(cust.name || b.customerName, '—') + (clean(cust.phone || b.customerPhone, '') ? ' · ' + clean(cust.phone || b.customerPhone, '') : '')],
+    ];
+    node.innerHTML = `${notice}
+      <div class="portal-overview-grid">
+        <div class="portal-overview-block">
+          <h3>สรุปการเดินทาง</h3>
+          <dl class="portal-overview-list">${rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+        </div>
+        <div class="portal-overview-block">
+          <h3>สรุปยอดชำระ</h3>
+          <dl class="portal-overview-list">
+            <div><dt>ค่าเช่ารวม</dt><dd>${baht(rentalTotal)}</dd></div>
+            <div><dt>ค่ามัดจำจอง</dt><dd>${baht(depositAmount)}${depositPaid > 0 ? ' (ชำระแล้ว ' + baht(depositPaid) + ')' : ''}</dd></div>
+            <div><dt>ค่าประกันรถ</dt><dd>${baht(insuranceAmount)}</dd></div>
+            <div><dt>ชำระแล้วทั้งหมด</dt><dd>${baht(paidAmount)}</dd></div>
+            <div class="is-total"><dt>ยอดคงเหลือวันรับรถ</dt><dd>${baht(pickupBalance)}</dd></div>
+          </dl>
+        </div>
+      </div>`;
+  }
+
   function renderHero() {
     const d = state.data;
     const b = d.booking;
@@ -404,7 +731,6 @@
     const node = $('#portal-hero-body');
     if (!node) return;
     const meta = statusMeta(b);
-    const { steps } = computeStepper(b);
     const customerName = clean((b.customer && b.customer.name) || b.customerName, 'ลูกค้า');
     const vehicleName = clean(v.name || b.vehicleName || b.preferredModel, 'รถเช่าตามที่ตกลง');
     const plateBits = [v.plate ? 'ทะเบียน ' + v.plate : '', v.color && v.color !== '—' ? (/^สี/.test(v.color) ? v.color : 'สี' + v.color) : ''].filter(Boolean).join(' · ');
@@ -415,7 +741,8 @@
     const returnText = thaiDateLong(b.returnDate) + (b.returnTime ? ' · ' + b.returnTime + ' น.' : '');
     const status = clean(b.status, 'pending');
     const deposit = clean(b.depositStatus, 'none');
-    const showDeadline = Boolean(b.holdExpiresAt) && (status === 'pending' || status === 'new' || (status === 'confirmed' && deposit !== 'confirmed'));
+    const depositAmount = Math.max(0, num(b.bookingDepositAmount));
+    const showDeadline = Boolean(b.holdExpiresAt) && (status === 'pending' || status === 'new' || (status === 'confirmed' && deposit !== 'confirmed' && depositAmount > 0));
     const deadlineCopy = status === 'pending' || status === 'new'
       ? 'ร้านจะกันคิวชั่วคราวให้ถึง'
       : 'กรุณาโอนมัดจำจองและแจ้งสลิปภายใน';
@@ -451,14 +778,7 @@
         ${clean(b.destinationProvinceName, '') ? `<div class="portal-fact" data-portal-destination><span>จังหวัดปลายทาง</span><strong>${esc(clean(b.destinationProvinceName, ''))}</strong><small>${esc(clean(b.destinationZoneLabel, ''))}${num(b.provinceMultiplier) > 0 && clean(b.destinationZone, '') === 'upcountry' ? ' · ตัวคูณ ' + num(b.provinceMultiplier).toFixed(2) : ''}</small></div>` : ''}
         <div class="portal-fact"><span>รถที่จัดให้</span><strong>${esc(vehicleName)}</strong><small>${esc(plateBits || 'รายละเอียดรถตามที่ตรวจรับ')}</small></div>
         <div class="portal-fact"><span>ประเภทการเช่า</span><strong>${esc(typeLabel)} · ${units} ${esc(unitLabel)}</strong><small>อัตรา ${baht(b.rate)} / ${esc(unitLabel)}</small></div>
-      </div>
-      <ol class="portal-stepper" aria-label="ขั้นตอนการจอง 5 ขั้น" data-portal-stepper>
-        ${steps.map((step) => `
-          <li class="portal-step is-${step.state}" data-step="${esc(step.key)}" data-step-state="${step.state}"${step.state === 'current' ? ' aria-current="step"' : ''}>
-            <span class="portal-step-dot" aria-hidden="true">${step.state === 'done' ? checkIcon : step.state === 'cancelled' ? xIcon : String(step.index + 1)}</span>
-            <span class="portal-step-text"><strong>${esc(step.label)}</strong><small>${esc(step.sub)}</small></span>
-          </li>`).join('')}
-      </ol>`;
+      </div>`;
   }
 
   function renderFinance() {
@@ -693,18 +1013,26 @@
     const b = d.booking;
     const node = $('#slip-body');
     if (!node) return;
+    const info = workflowInfo();
     const status = clean(b.status, 'pending');
     const deposit = clean(b.depositStatus, 'none');
+    const depositAmount = Math.max(0, num(b.bookingDepositAmount));
     const canSubmit = state.demo
-      ? !['cancelled', 'returned', 'closed', 'picked_up'].includes(status)
-      : Boolean(b.canSubmitSlip);
+      ? (!['cancelled', 'returned', 'closed', 'picked_up'].includes(status) && depositAmount > 0 && deposit !== 'confirmed' && deposit !== 'review')
+      : (Boolean(b.canSubmitSlip) && depositAmount > 0 && deposit !== 'review');
     const canIdentity = state.demo
-      ? status === 'confirmed'
+      ? (status === 'confirmed' && deposit !== 'confirmed')
       : (b.canSubmitIdentity !== undefined ? Boolean(b.canSubmitIdentity) : status === 'confirmed');
     const hasSlipHistory = Array.isArray(d.slips) && d.slips.length > 0;
     let body = '';
     if (state.lastSlipResult) body += slipResultHtml(state.lastSlipResult);
     if (state.lastIdentityResult) body += identityResultHtml(state.lastIdentityResult);
+    if (state.demo && info.approved && !info.depositDone && info.currentKey === 'deposit') {
+      body += `<div class="portal-demo-next" data-demo-next-step>
+        <div><strong>โหมดตัวอย่าง: เดินต่อทีละขั้น</strong><p>คุณสามารถทดลองส่งสลิปหรือข้ามไปจำลองร้านยืนยันมัดจำ แล้วไปขั้นที่ 2 เซ็นลายมือจริงได้ทันที</p></div>
+        <button type="button" class="btn btn-gold btn-sm" id="demo-confirm-deposit" data-demo-confirm-deposit>จำลองร้านยืนยันมัดจำ → ขั้นที่ 2</button>
+      </div>`;
+    }
     if (canSubmit) {
       body += slipFormHtml(b);
     } else {
@@ -713,7 +1041,9 @@
       else if (status === 'pending' || status === 'new') reason = 'รอแอดมินอนุมัติการจองก่อน จึงจะแจ้งโอนมัดจำจองได้ — ระบบจะส่ง Flex แจ้งเตือนพร้อมลิงก์แจ้งโอนเมื่ออนุมัติแล้ว';
       else if (status === 'picked_up') reason = 'รายการนี้เข้าสู่ขั้นตอนรับรถแล้ว ไม่ต้องแจ้งโอนมัดจำอีก — หากต้องการส่งเอกสารยืนยันตัวตนเพิ่มเติม สามารถส่งได้ด้านล่าง';
       else if (status === 'returned' || status === 'closed') reason = 'รายการนี้เข้าสู่ขั้นตอนรับรถ/คืนรถแล้ว ไม่ต้องแจ้งโอนมัดจำอีก';
-      else if (deposit === 'confirmed') reason = 'ร้านยืนยันรับมัดจำการจองนี้แล้ว ไม่ต้องส่งสลิปซ้ำ — หากยังไม่ได้ส่งบัตรประชาชนหรือใบขับขี่ สามารถส่งเอกสารยืนยันตัวตนเพิ่มเติมได้ด้านล่าง';
+      else if (info.zeroDeposit && (status === 'confirmed' || info.approved)) reason = 'รายการจองนี้ไม่ต้องชำระมัดจำจอง — ข้ามไปขั้นที่ 2 เซ็นสัญญาออนไลน์ได้เลย';
+      else if (deposit === 'review') reason = 'ได้รับสลิปและเอกสารแล้ว · รอร้านตรวจสอบยอดและยืนยันมัดจำ — ยังไม่เปิดขั้นที่ 2 จนกว่าจะยืนยัน (ระบบจะแจ้งเตือนเมื่อพร้อม)';
+      else if (deposit === 'confirmed') reason = 'ร้านยืนยันรับมัดจำการจองนี้แล้ว ไม่ต้องส่งสลิปซ้ำ — ขั้นตอนต่อไปคือขั้นที่ 2 เซ็นสัญญาออนไลน์';
       body += `<div class="portal-notice"><span class="portal-notice-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><p>${esc(reason)}</p></div>`;
     }
     if (canIdentity && (!canSubmit || hasSlipHistory)) body += identityStandaloneHtml();
@@ -777,19 +1107,45 @@
     </div>`;
   }
 
+  function step3SignedBannerHtml(info, invoices, contracts) {
+    if (!info.signedAt) return '';
+    const b = state.data.booking;
+    const signerName = clean(b.contractSignerName || (b.customer && b.customer.name) || b.customerName, 'ลูกค้า');
+    const rawSignature = clean(b.contractSignatureImage);
+    const signatureImage = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(rawSignature) && rawSignature.length <= 520000 ? rawSignature : '';
+    const bothDocs = invoices.length > 0 && contracts.length > 0;
+    return `<div class="portal-result portal-result--success" id="documents-signed-banner" data-step3-ready role="status">
+      <span class="portal-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+      <div>
+        <strong>${state.demo ? 'โหมดตัวอย่าง: ' : ''}ลงนามสัญญาเรียบร้อย · ขั้นที่ 3/3 ใบแจ้งหนี้และเอกสารพร้อมแล้ว</strong>
+        <p>ผู้ลงนาม ${esc(signerName)} · เมื่อ ${esc(thaiDateTime(info.signedAt))} น.${bothDocs ? ' · เปิดดูหรือบันทึก PDF A4 ได้จากรายการด้านล่าง' : ''}</p>
+        ${signatureImage ? `<figure class="portal-signed-signature" data-step3-signature>
+          <img src="${esc(signatureImage)}" alt="ลายมือชื่อจริงของผู้ลงนาม ${esc(signerName)}" data-signed-signature-img>
+          <figcaption>ลายมือชื่อจริงที่ลูกค้าเซ็นบนหน้าจอ (บันทึกไว้ในสัญญา A4)${state.demo ? ' · ภาพตัวอย่างในโหมดทดลอง' : ''}</figcaption>
+        </figure>` : ''}
+      </div>
+    </div>`;
+  }
+
   function renderDocuments() {
     const d = state.data;
     const node = $('#documents-body');
     if (!node) return;
     const docs = d.documents || [];
-    const invoices = docs.filter((doc) => doc.docType === 'invoice');
-    const contracts = docs.filter((doc) => doc.docType === 'contract');
-    let html = '';
+    const invoices = docs.filter((doc) => doc && doc.docType === 'invoice');
+    const contracts = docs.filter((doc) => doc && doc.docType === 'contract');
+    const info = workflowInfo();
+    let html = step3SignedBannerHtml(info, invoices, contracts);
     if (invoices.length) html += `<div class="portal-doc-group">${docCardHtml(invoices[invoices.length - 1], 'ใบแจ้งหนี้ / ใบเสร็จรับเงิน')}</div>`;
     if (contracts.length) html += `<div class="portal-doc-group">${docCardHtml(contracts[contracts.length - 1], 'สัญญาเช่ารถ Safeway Car Rentals')}</div>`;
     if (!invoices.length || !contracts.length) html += preliminarySummaryHtml();
     if ((invoices.length || contracts.length) && (!invoices.length || !contracts.length)) {
-      html += `<p class="portal-hint portal-doc-note">${!invoices.length ? 'ใบแจ้งหนี้/ใบเสร็จจะออกโดยแอดมินหลังตรวจสอบยอด' : ''}${!invoices.length && !contracts.length ? ' · ' : ''}${!contracts.length ? 'สัญญาฉบับทางการจะออกโดยอัตโนมัติเมื่อคุณยืนยันลงนามออนไลน์ในหัวข้อถัดไป' : ''}</p>`;
+      const note = info.signDone && !invoices.length
+        ? 'ระบบกำลังออกใบแจ้งหนี้/ใบเสร็จอัตโนมัติหลังลงนาม — กรุณากดรีเฟรชหรือเปิดลิงก์ใหม่อีกครั้งหากไม่แสดง'
+        : !invoices.length
+          ? 'ใบแจ้งหนี้/ใบเสร็จจะออกโดยอัตโนมัติทันทีที่ลงนามสัญญาในขั้นที่ 2 สำเร็จ'
+          : 'สัญญาฉบับทางการจะออกโดยอัตโนมัติเมื่อคุณยืนยันลงนามในขั้นที่ 2';
+      html += `<p class="portal-hint portal-doc-note">${esc(note)}</p>`;
     }
     node.innerHTML = html;
   }
@@ -1164,7 +1520,7 @@
     const status = clean(b.status, 'pending');
     const signedAt = clean(b.contractSignedAt);
     const contractDoc = (d.documents || []).filter((doc) => doc.docType === 'contract').slice(-1)[0] || null;
-    const documentUrl = clean((contractDoc && contractDoc.viewUrl) || (b.contractUrl && !/#sign$/.test(b.contractUrl) ? b.contractUrl : ''));
+    const documentUrl = clean((contractDoc && contractDoc.viewUrl) || (!state.demo && b.contractUrl && !/[?&]step=sign(?:&|$)/.test(b.contractUrl) ? b.contractUrl : ''));
     const canSign = state.demo
       ? !signedAt && ['confirmed', 'picked_up'].includes(status)
       : Boolean(b.canSignContract);
@@ -1187,7 +1543,7 @@
             <img src="${esc(signatureImage)}" alt="ลายมือชื่อจริงของผู้ลงนาม ${esc(displaySigner)}" data-signed-signature-img>
             <figcaption>ลายมือชื่อจริงที่ลูกค้าเซ็นบนหน้าจอ (บันทึกไว้ในสัญญา A4)${state.demo ? ' · ภาพตัวอย่างในโหมดทดลอง' : ''}</figcaption>
           </figure>` : ''}
-          ${documentUrl ? `<a class="btn btn-gold btn-sm" href="${esc(documentUrl)}" target="_blank" rel="noopener" data-open-contract>เปิดสัญญา A4</a>` : '<p>สัญญาฉบับทางการจะแสดงในหัวข้อเอกสารด้านบน</p>'}
+          ${documentUrl ? `<a class="btn btn-gold btn-sm" href="${esc(documentUrl)}" target="_blank" rel="noopener" data-open-contract>เปิดสัญญา A4</a>` : `<p>${state.demo ? 'โหมดตัวอย่าง: สัญญาฉบับทางการและใบแจ้งหนี้แสดงอยู่ในขั้นที่ 3 (เอกสาร)' : 'สัญญาฉบับทางการจะแสดงในหัวข้อเอกสาร'}</p>`}
         </div>
       </div>`;
       html += `<details class="portal-terms-details"><summary>ดูข้อตกลงและเงื่อนไขที่ได้ยอมรับ</summary>${contractTermsHtml()}</details>`;
@@ -1336,13 +1692,11 @@
     if (banner) banner.hidden = !state.demo;
     const app = $('#portal-app');
     if (app) app.dataset.portalMode = state.demo ? 'demo' : 'live';
+    const info = workflowInfo();
+    ensureActiveView(info);
     renderHero();
-    renderFinance();
-    renderSlip();
-    renderDocuments();
-    renderSign();
-    renderTimeline();
-    renderContact();
+    renderWorkflowNav(info);
+    renderActiveView(info);
     updateCountdowns();
     revealHashOnce();
   }
@@ -1406,6 +1760,9 @@
     state.slipImage = null;
     state.identityImages = {};
     state.firstRevealDone = false;
+    state.activeView = '';
+    state.pendingRequestedView = requestedStepFromLocation();
+    state.workflowNotice = '';
     state.mode = 'loading';
     setView('loading');
     if (!Line) {
@@ -1436,6 +1793,9 @@
     state.slipImage = null;
     state.identityImages = {};
     state.firstRevealDone = true;
+    state.activeView = '';
+    state.pendingRequestedView = requestedStepFromLocation();
+    state.workflowNotice = '';
     renderPortal();
     try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (error) { window.scrollTo(0, 0); }
   }
@@ -1712,6 +2072,45 @@
     state.data.timeline.push({ eventType, label, actor, createdAt: new Date().toISOString() });
   }
 
+  function upsertStatusDocument(doc) {
+    if (!state.data || !doc) return;
+    state.data.documents = Array.isArray(state.data.documents) ? state.data.documents : [];
+    const index = state.data.documents.findIndex((item) => item && item.docType === doc.docType && item.docNo === doc.docNo);
+    if (index >= 0) state.data.documents[index] = { ...state.data.documents[index], ...doc };
+    else state.data.documents.push(doc);
+  }
+
+  function demoConfirmDeposit() {
+    if (!state.demo || !state.data) return;
+    const b = state.data.booking;
+    const deposit = Math.max(0, num(b.bookingDepositAmount));
+    const nowIso = new Date().toISOString();
+    if (deposit > 0) {
+      const previousDepositPaid = Math.max(0, num(b.bookingDepositPaid));
+      const previousPaid = Math.max(0, num(b.paidAmount));
+      b.depositStatus = 'confirmed';
+      b.depositStatusLabel = 'ยืนยันมัดจำแล้ว';
+      b.depositPaidAmount = deposit;
+      b.bookingDepositPaid = deposit;
+      b.bookingDepositStatus = 'confirmed';
+      b.paidAmount = previousPaid + Math.max(0, deposit - previousDepositPaid);
+      b.rentalBalance = Math.max(0, num(b.rentalTotal ?? b.total) - num(b.paidAmount));
+      b.paymentStatus = 'deposit_confirmed';
+      b.holdExpiresAt = null;
+      b.canSubmitSlip = false;
+      appendLocalEvent('deposit_confirmed', 'ร้านยืนยันรับมัดจำ ' + baht(deposit) + ' · คิวถูกล็อก (โหมดตัวอย่าง)', 'admin');
+    } else {
+      appendLocalEvent('approved', 'ไม่มีมัดจำจอง · ไปขั้นที่ 2 เซ็นสัญญา (โหมดตัวอย่าง)', 'admin');
+    }
+    b.workflowStep = 'sign';
+    b.currentStep = 'sign';
+    b.stepNumber = 2;
+    b.canSignContract = true;
+    state.workflowNotice = '';
+    showToast('โหมดตัวอย่าง: ร้านยืนยันมัดจำแล้ว → ขั้นที่ 2 เซ็นสัญญา');
+    navigateToStep('sign');
+  }
+
   async function handleSlipSubmit(form) {
     if (!state.data || !form) return;
     const b = state.data.booking;
@@ -1915,17 +2314,27 @@
     const button = $('#sign-submit');
     const nowIso = new Date().toISOString();
     if (state.demo) {
-      state.data.booking.contractSignedAt = nowIso;
-      state.data.booking.contractSignerName = signerName;
-      state.data.booking.contractSignerPhone = phone;
-      state.data.booking.contractSignatureImage = signatureImage;
-      state.data.booking.canSignContract = false;
-      appendLocalEvent('contract_signed', 'ลูกค้าเซ็นลายมือชื่อและลงนามสัญญาออนไลน์ ' + clean(state.data.booking.contractNo, 'CT-2569-0001') + ' โดย ' + signerName + ' (โหมดตัวอย่าง)', 'customer');
-      state.lastSignResult = { contract: { docNo: clean(state.data.booking.contractNo, 'CT-2569-0001'), signerName, signedAt: nowIso, viewUrl: '' }, signatureImage, alreadySigned: false, demo: true };
-      showToast('โหมดตัวอย่าง: บันทึกลายเซ็นและจำลองการลงนามสัญญาแล้ว');
-      renderPortal();
-      const resNode = $('#sign-result');
-      if (resNode) resNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const b = state.data.booking;
+      const contractNo = clean(b.contractNo, 'CT-2569-0001');
+      const invoiceNo = clean(b.invoiceNo, 'INV-2569-0001');
+      b.contractSignedAt = nowIso;
+      b.contractSignerName = signerName;
+      b.contractSignerPhone = phone;
+      b.contractSignatureImage = signatureImage;
+      b.contractIssuedAt = b.contractIssuedAt || nowIso;
+      b.invoiceIssuedAt = b.invoiceIssuedAt || nowIso;
+      b.canSignContract = false;
+      b.workflowStep = 'documents';
+      b.currentStep = 'documents';
+      b.stepNumber = 3;
+      appendLocalEvent('contract_signed', 'ลูกค้าเซ็นลายมือชื่อและลงนามสัญญาออนไลน์ ' + contractNo + ' โดย ' + signerName + ' (โหมดตัวอย่าง)', 'customer');
+      // Step 3/3 in demo: invoice + signed contract appear immediately (same as the Worker auto-issue).
+      upsertStatusDocument({ docType: 'invoice', docNo: invoiceNo, version: 1, status: 'issued', issuedAt: nowIso, signerName: '', signatureMethod: '', viewUrl: '' });
+      upsertStatusDocument({ docType: 'contract', docNo: contractNo, version: 1, status: 'signed', issuedAt: b.contractIssuedAt, signedAt: nowIso, signerName, signatureMethod: 'handwritten_canvas', viewUrl: '' });
+      appendLocalEvent('invoice_issued', 'ออกใบแจ้งหนี้/ใบเสร็จ ' + invoiceNo + ' อัตโนมัติหลังลงนาม (โหมดตัวอย่าง)', 'system');
+      state.lastSignResult = { contract: { docNo: contractNo, signerName, signedAt: nowIso, signatureMethod: 'handwritten_canvas', viewUrl: '' }, signatureImage, alreadySigned: false, demo: true };
+      showToast('โหมดตัวอย่าง: บันทึกลายเซ็นและออกเอกสารขั้นที่ 3 แล้ว');
+      navigateToStep('documents');
       return;
     }
     if (!Line || !Line.enabled) {
@@ -1961,27 +2370,46 @@
         contractSignedAt: signedAt,
         canSignContract: false,
         contractSignatureImage: clean(res.booking.contractSignatureImage) || signatureImage,
+        workflowStep: 'documents',
+        currentStep: 'documents',
+        stepNumber: 3,
       };
+    } else {
+      state.data.booking.workflowStep = 'documents';
+      state.data.booking.currentStep = 'documents';
+      state.data.booking.stepNumber = 3;
     }
     if (contract.docNo) {
-      const exists = state.data.documents.some((doc) => doc.docNo === contract.docNo && doc.docType === 'contract');
-      if (!exists) {
-        state.data.documents.push({
-          docType: 'contract',
-          docNo: contract.docNo,
-          version: num(contract.version, 1),
-          status: 'signed',
-          issuedAt: contract.issuedAt || signedAt,
-          signedAt,
-          signerName: clean(contract.signerName, signerName),
-          signatureMethod: clean(contract.signatureMethod, 'handwritten_canvas'),
-          viewUrl: clean(contract.viewUrl),
-        });
-      }
+      upsertStatusDocument({
+        docType: 'contract',
+        docNo: contract.docNo,
+        version: num(contract.version, 1),
+        status: 'signed',
+        issuedAt: contract.issuedAt || signedAt,
+        signedAt,
+        signerName: clean(contract.signerName, signerName),
+        signatureMethod: clean(contract.signatureMethod, 'handwritten_canvas'),
+        viewUrl: clean(contract.viewUrl),
+      });
+    }
+    // Step 3/3: the Worker auto-issues the invoice/receipt at the same moment as signing.
+    const invoice = res.invoice && typeof res.invoice === 'object' ? res.invoice : null;
+    if (invoice && invoice.docNo) {
+      upsertStatusDocument({
+        docType: 'invoice',
+        docNo: invoice.docNo,
+        version: num(invoice.version, 1),
+        status: clean(invoice.status, 'issued'),
+        issuedAt: invoice.issuedAt || signedAt,
+        signerName: '',
+        signatureMethod: '',
+        viewUrl: clean(invoice.viewUrl),
+      });
     }
     appendLocalEvent('contract_signed', 'ลูกค้าเซ็นลายมือชื่อและลงนามสัญญาออนไลน์ ' + clean(contract.docNo, '') + ' โดย ' + signerName, 'customer');
-    showToast('บันทึกลายเซ็นและลงนามสัญญาออนไลน์เรียบร้อยแล้ว');
-    renderPortal();
+    if (invoice && invoice.docNo) appendLocalEvent('invoice_issued', 'ออกใบแจ้งหนี้/ใบเสร็จ ' + invoice.docNo + ' อัตโนมัติหลังลงนาม', 'system');
+    showToast(invoice && invoice.docNo ? 'ลงนามเรียบร้อย · ออกใบแจ้งหนี้แล้ว → ขั้นที่ 3' : 'บันทึกลายเซ็นและลงนามสัญญาออนไลน์เรียบร้อยแล้ว');
+    navigateToStep('documents');
     refreshStatus({ silent: true }).then((ok) => { if (ok) renderPortal(); });
   }
 
@@ -1998,6 +2426,19 @@
       if (copyBtn) {
         event.preventDefault();
         void handleCopyButton(copyBtn);
+        return;
+      }
+      const workflowTab = target.closest('[data-workflow-tab]');
+      if (workflowTab) {
+        event.preventDefault();
+        if (workflowTab.disabled || workflowTab.getAttribute('aria-disabled') === 'true') return;
+        navigateToStep(workflowTab.getAttribute('data-workflow-tab') || 'overview');
+        return;
+      }
+      const demoConfirm = target.closest('[data-demo-confirm-deposit]');
+      if (demoConfirm) {
+        event.preventDefault();
+        demoConfirmDeposit();
         return;
       }
       if (target.closest('#portal-demo-btn')) {
@@ -2066,6 +2507,13 @@
       }
       const prefix = target.getAttribute('data-identity-file');
       if (prefix) void handleIdentityFileChange(target, prefix);
+    });
+
+    // Backward-compatible hash links: #slip / #sign / #documents map to wizard steps (locked steps stay locked).
+    window.addEventListener('hashchange', () => {
+      if (!state.data) return;
+      const view = viewFromHash();
+      if (view) navigateToStep(view);
     });
   }
 

@@ -70,6 +70,43 @@
   function demoBadge(b) { return b.demo ? '<span class="admin-chip admin-chip--demo">ตัวอย่าง</span>' : ''; }
   function sourceBadge(b) { return `<span class="admin-chip admin-chip--source">${esc(Store.SOURCES[b.source] || b.source || '—')}</span>`; }
 
+  function bookingWorkflowInfo(b) {
+    const status = String((b && b.status) || 'new').toLowerCase();
+    const serverStep = String((b && (b.workflowStep || b.currentStep)) || '').toLowerCase();
+    let key = ['pending', 'deposit', 'deposit_review', 'sign', 'documents', 'handover', 'returned', 'cancelled'].includes(serverStep) ? serverStep : '';
+    if (!key) {
+      if (status === 'cancelled') key = 'cancelled';
+      else if (status === 'returned') key = 'returned';
+      else if (status === 'picked_up') key = 'handover';
+      else if (status !== 'confirmed') key = 'pending';
+      else {
+        const deposit = Math.max(0, Number(b.bookingDepositAmount) || 0);
+        const depositStatus = String(b.depositStatus || 'none');
+        if (deposit > 0 && depositStatus !== 'confirmed') key = depositStatus === 'review' ? 'deposit_review' : 'deposit';
+        else if (!b.contractSignedAt) key = 'sign';
+        else key = 'documents';
+      }
+    }
+    const docs = Array.isArray(b.documents) ? b.documents : [];
+    const hasInvoice = docs.some((d) => d && d.docType === 'invoice') || Boolean(b.invoiceIssuedAt) || Boolean(b.docs && b.docs.versions && Array.isArray(b.docs.versions.invoice) && b.docs.versions.invoice.length);
+    const map = {
+      pending: { stepNumber: 0, label: 'ขั้น 0 · รออนุมัติคำขอ' },
+      deposit: { stepNumber: 1, label: 'ขั้น 1/3 รอโอนมัดจำ' },
+      deposit_review: { stepNumber: 1, label: 'ขั้น 1/3 รอตรวจสอบสลิป' },
+      sign: { stepNumber: 2, label: 'ขั้น 2/3 รอเซ็นสัญญา' },
+      documents: { stepNumber: 3, label: hasInvoice ? 'ขั้น 3/3 เซ็นแล้ว · ออกใบแจ้งหนี้แล้ว' : 'ขั้น 3/3 เซ็นแล้ว · รอออกใบแจ้งหนี้' },
+      handover: { stepNumber: 3, label: 'ขั้น 3/3 ครบแล้ว · กำลังเช่า' },
+      returned: { stepNumber: 3, label: 'ขั้น 3/3 ครบแล้ว · คืนรถแล้ว' },
+      cancelled: { stepNumber: 0, label: 'ยกเลิกแล้ว' },
+    };
+    return { key, ...(map[key] || map.pending) };
+  }
+
+  function workflowBadge(b) {
+    const info = bookingWorkflowInfo(b);
+    return `<span class="admin-chip admin-chip--step admin-chip--step-${esc(info.key)}" data-workflow-badge="${esc(info.key)}">${esc(info.label)}</span>`;
+  }
+
   const state = {
     db: Store.load(),
     tab: 'overview',
@@ -684,7 +721,7 @@
       const vehicle = vehicleLabel(b.vehicleId) || b.preferredModel || 'ให้ร้านแนะนำรถ';
       return `<button type="button" class="booking-row" data-open-booking="${esc(b.id)}">
         <span class="booking-row-main">
-          <span class="booking-row-ref"><strong>${esc(b.ref)}</strong> ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</span>
+          <span class="booking-row-ref"><strong>${esc(b.ref)}</strong> ${workflowBadge(b)} ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</span>
           <span class="booking-row-name">${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')} <small>${esc(b.customer.phone || b.customer.lineId || 'ไม่มีข้อมูลติดต่อ')}</small></span>
           <span class="booking-row-car">${esc(vehicle)} <small>${TYPE_LABEL[b.type] || 'รายวัน'}${b.destinationProvinceName ? ' · ปลายทาง ' + esc(b.destinationProvinceName) : ''} · ${b.pickupTime ? 'รับ ' + esc(b.pickupTime) + ' ' : ''}${b.returnTime ? 'คืน ' + esc(b.returnTime) : ''}</small></span>
           <span class="booking-row-date">${esc(dateRange(b))}</span>
@@ -1546,7 +1583,7 @@
         <div>
           <p class="eyebrow">รายละเอียดการจอง · ${esc(b.ref)} · เวลาไทย</p>
           <h2 id="booking-dialog-title">${esc(cust.name || 'ไม่ระบุชื่อลูกค้า')}</h2>
-          <div class="booking-detail-badges">${statusBadge(b)} ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</div>
+          <div class="booking-detail-badges">${statusBadge(b)} ${workflowBadge(b)} ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</div>
         </div>
         <button class="admin-dialog-x" type="button" data-close-dialog aria-label="ปิดรายละเอียดการจอง">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
@@ -2919,6 +2956,9 @@
     const contractSignedAt = String(linePick(src.contractSignedAt, src.contract_signed_at, base.contractSignedAt, '') || '');
     const contractSignerName = String(lineText(linePick(src.contractSignerName, src.contract_signer_name, base.contractSignerName), '') || '');
     const contractSignerPhone = String(lineText(linePick(src.contractSignerPhone, src.contract_signer_phone, base.contractSignerPhone), '') || '');
+    const workflowStep = String(linePick(src.workflowStep, src.workflow_step, src.currentStep, base.workflowStep, '') || '');
+    const currentStep = String(linePick(src.currentStep, src.current_step, src.workflowStep, base.currentStep, '') || '');
+    const stepNumber = Math.max(0, Math.round(lineNum(linePick(src.stepNumber, src.step_number, base.stepNumber), 0)));
 
     return {
       ...base,
@@ -2960,6 +3000,9 @@
       contractSignerName,
       contractSignerPhone,
       contractSignatureImage,
+      workflowStep,
+      currentStep,
+      stepNumber,
       demo: src.demo !== undefined ? Boolean(src.demo) : false,
       createdAt,
       updatedAt,
@@ -3218,7 +3261,7 @@
         ${linked && linked.statusUrl ? `<a class="line-quick-link" href="${esc(linked.statusUrl)}" target="_blank" rel="noopener noreferrer">สถานะออนไลน์ · ${esc(linked.serverRef || b.ref)} ↗</a>` : ''}
       </div>
       <div class="line-quick-actions">
-        ${keys.map((k) => `<button type="button" class="btn btn-sm ${LINE_QUICK_ACTIONS[k].primary ? 'btn-gold' : 'line-btn-soft'}" data-line-booking-action="${k}" data-booking-id="${esc(b.id)}">${esc(LINE_QUICK_ACTIONS[k].label)}</button>`).join('')}
+        ${keys.filter((key) => b.contractSignedAt || !key.startsWith('send_')).map((k) => `<button type="button" class="btn btn-sm ${LINE_QUICK_ACTIONS[k].primary ? 'btn-gold' : 'line-btn-soft'}" data-line-booking-action="${k}" data-booking-id="${esc(b.id)}">${esc(LINE_QUICK_ACTIONS[k].label)}</button>`).join('')}
       </div>
       <p class="line-quick-result" data-line-quick-result role="status" hidden></p>
     </div>`;

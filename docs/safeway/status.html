@@ -118,7 +118,7 @@
         </div>
         <p class="eyebrow">พอร์ทัลลูกค้า · BOOKING STATUS</p>
         <h1 id="status-title">ติดตามสถานะการจองของคุณ</h1>
-        <p class="subhero-lead">ตรวจสอบขั้นตอนการจอง ยอดมัดจำจองและค่าประกันรถ แจ้งโอนพร้อมแนบสลิปและเอกสารยืนยันตัวตน (บัตรประชาชนหรือใบขับขี่) เปิดดูใบแจ้งหนี้/สัญญา A4 และลงนามสัญญาเช่าออนไลน์ได้ในหน้าเดียว — ลิงก์นี้เป็นลิงก์เฉพาะของคุณ กรุณาอย่าแชร์ต่อ</p>
+        <p class="subhero-lead">ตรวจสอบสถานะและทำทีละขั้นอย่างชัดเจน: ขั้นที่ 1 โอนมัดจำ &amp; ยืนยันตัวตน → ขั้นที่ 2 เซ็นสัญญาด้วยลายมือชื่อจริงบนหน้าจอ → ขั้นที่ 3 รับใบแจ้งหนี้และเอกสารฉบับสมบูรณ์ — ลิงก์นี้เป็นลิงก์เฉพาะของคุณ กรุณาอย่าแชร์ต่อ</p>
       </div>
     </section>
 
@@ -186,7 +186,7 @@
         <div id="portal-app" hidden>
           <div class="portal-demo-banner" id="portal-demo-banner" role="status" hidden>
             <span>
-              <strong>โหมดตัวอย่าง:</strong> ข้อมูลทั้งหมดในหน้านี้เป็นข้อมูลสมมติสำหรับสาธิตหน้าจอ — ฟอร์มแจ้งโอนและเซ็นสัญญาจะจำลองผลในหน้าจอนี้เท่านั้น ไม่มีการส่งข้อมูลจริง
+              <strong>โหมดตัวอย่าง:</strong> ข้อมูลทั้งหมดในหน้านี้เป็นข้อมูลสมมติสำหรับสาธิตหน้าจอ — กดจำลองทีละขั้นได้ครบ 3 ขั้น (โอนมัดจำ → เซ็นลายมือจริง → ดูเอกสาร) โดยไม่มีการส่งข้อมูลจริง
             </span>
             <button type="button" class="btn btn-outline-navy btn-sm" id="portal-exit-demo">ออกจากโหมดตัวอย่าง</button>
           </div>
@@ -195,67 +195,9 @@
             <div id="portal-hero-body"></div>
           </section>
 
-          <div class="portal-section-grid">
-            <section class="portal-card" id="portal-finance" aria-labelledby="finance-title">
-              <div class="portal-card-head">
-                <div>
-                  <p class="eyebrow">สรุปค่าใช้จ่าย · PAYMENT BREAKDOWN</p>
-                  <h2 id="finance-title">ยอดชำระและช่องทางโอนเงิน</h2>
-                </div>
-              </div>
-              <div id="portal-finance-body"></div>
-            </section>
-
-            <section class="portal-card" id="slip" aria-labelledby="slip-title">
-              <div class="portal-card-head">
-                <div>
-                  <p class="eyebrow">แจ้งโอน · PAYMENT SLIP &amp; IDENTITY</p>
-                  <h2 id="slip-title">แจ้งโอน / แนบสลิป และเอกสารยืนยันตัวตน</h2>
-                </div>
-              </div>
-              <div id="slip-body"></div>
-            </section>
-
-            <section class="portal-card" id="documents" aria-labelledby="documents-title">
-              <div class="portal-card-head">
-                <div>
-                  <p class="eyebrow">เอกสารการจอง · DOCUMENTS</p>
-                  <h2 id="documents-title">ใบแจ้งหนี้ / ใบเสร็จ และสัญญาเช่า</h2>
-                </div>
-              </div>
-              <div id="documents-body"></div>
-            </section>
-
-            <section class="portal-card" id="sign" aria-labelledby="sign-title">
-              <div class="portal-card-head">
-                <div>
-                  <p class="eyebrow">ลงนามออนไลน์ · E-SIGNATURE</p>
-                  <h2 id="sign-title">อ่านและลงนามสัญญาด้วยลายมือชื่อจริง</h2>
-                </div>
-              </div>
-              <div id="sign-body"></div>
-            </section>
-
-            <section class="portal-card" id="portal-timeline" aria-labelledby="timeline-title">
-              <div class="portal-card-head">
-                <div>
-                  <p class="eyebrow">ความเคลื่อนไหว · TIMELINE</p>
-                  <h2 id="timeline-title">ประวัติการจองและรายการแจ้งโอน</h2>
-                </div>
-              </div>
-              <div id="portal-timeline-body"></div>
-            </section>
-
-            <section class="portal-card portal-contact-card" aria-labelledby="contact-title">
-              <div class="portal-card-head">
-                <div>
-                  <p class="eyebrow">ติดต่อร้าน · CONTACT</p>
-                  <h2 id="contact-title">ต้องการความช่วยเหลือ?</h2>
-                </div>
-              </div>
-              <div id="portal-contact-body"></div>
-            </section>
-          </div>
+          <nav class="portal-workflow" id="portal-workflow" aria-label="ขั้นตอนการจองหลังอนุมัติ 3 ขั้น" data-workflow-nav></nav>
+          <p class="portal-workflow-msg" id="portal-workflow-msg" role="status" aria-live="polite" hidden></p>
+          <div class="portal-workflow-content" id="portal-workflow-content" data-workflow-content></div>
         </div>
       </div>
     </div>
