@@ -213,6 +213,14 @@
                     <label class="field-label" for="return">วันที่คืนรถ</label>
                     <input id="return" name="return" type="date" required>
                   </div>
+                  <div class="field">
+                    <label class="field-label" for="pickup-time">เวลารับรถ (เวลาไทย)</label>
+                    <input class="input" id="pickup-time" name="pickupTime" type="time" value="09:00" required>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="return-time">เวลาคืนรถ (เวลาไทย)</label>
+                    <input class="input" id="return-time" name="returnTime" type="time" value="09:00" required>
+                  </div>
                   <div class="field field--full">
                     <label class="field-label" for="destination-province">จังหวัดปลายทางที่จะนำรถไป <span>(จำเป็น)</span></label>
                     <select id="destination-province" name="destination-province" required aria-describedby="destination-province-hint">

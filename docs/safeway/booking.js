@@ -88,6 +88,9 @@
 
   const pickup = form.querySelector('input[name="pickup"]');
   const returnDate = form.querySelector('input[name="return"]');
+  const pickupTime = form.querySelector('#pickup-time');
+  const returnTime = form.querySelector('#return-time');
+  const defaultTime = '09:00';
   const destinationSelect = form.querySelector('#destination-province');
   const priceEstimate = document.querySelector('#price-estimate');
   const tripNoteInput = form.querySelector('#trip-note');
@@ -188,7 +191,13 @@
     const end = returnDate ? returnDate.value : '';
     const validStart = isIsoDate(start) && start >= todayIso();
     const validEnd = isIsoDate(end) && validStart && end > start;
-    return { valid: Boolean(validStart && validEnd), start, end, bothDates: Boolean(isIsoDate(start) && isIsoDate(end)) };
+    const validTimes = Boolean(pickupTime.value && returnTime.value && pickupTime.validity.valid && returnTime.validity.valid);
+    return {
+      valid: Boolean(validStart && validEnd && validTimes),
+      start, end, validTimes,
+      pickupTime: pickupTime.value, returnTime: returnTime.value,
+      bothDates: Boolean(isIsoDate(start) && isIsoDate(end)),
+    };
   }
 
   function normalizeVehicle(raw) {
@@ -274,7 +283,8 @@
   function rentalUnitsFor(type, range) {
     const Store = window.SafewayStore;
     if (!Store || !range || !range.valid) return 0;
-    const days = Math.max(1, Store.diffDays(range.start, range.end));
+    const extraDay = range.returnTime > range.pickupTime ? 1 : 0;
+    const days = Math.max(1, Store.diffDays(range.start, range.end) + extraDay);
     return type === 'monthly' ? Math.max(1, Math.ceil(days / 30)) : days;
   }
 
@@ -422,6 +432,7 @@
     if (range.bothDates && range.start && range.end && range.start >= todayIso() && range.end <= range.start) {
       return 'กรุณาเลือกวันคืนรถหลังวันรับรถ (อย่างน้อย 1 วัน)';
     }
+    if (!range.validTimes) return 'กรุณาระบุเวลารับรถและเวลาคืนรถ';
     if (range.valid) {
       if (availabilityState === 'loading' || !availabilityState || availabilityState === 'dates_missing') {
         return 'กำลังตรวจสอบรถว่างในช่วงวันที่เลือก กรุณารอสักครู่';
@@ -462,8 +473,8 @@
       const free = Store.freeVehiclesFor(db, {
         pickup: range.start,
         return: range.end,
-        pickupTime: '09:00',
-        returnTime: '09:00',
+        pickupTime: range.pickupTime,
+        returnTime: range.returnTime,
         type: selectedRentalType(),
         status: 'confirmed',
       });
@@ -517,7 +528,7 @@
       const pending = (async () => {
         let res = null;
         try {
-          res = await LineBridge.availability({ startDate: range.start, endDate: range.end, pickupTime: '09:00', returnTime: '09:00' });
+          res = await LineBridge.availability({ startDate: range.start, endDate: range.end, pickupTime: range.pickupTime, returnTime: range.returnTime });
         } catch (error) { res = null; }
         if (seq !== availabilitySeq) return;
         if (!res || !res.ok || !Array.isArray(res.vehicles)) {
@@ -632,7 +643,7 @@
 
   // Auto-preview on landing (before the visitor fills contact fields) only checks the schedule.
   function scheduleFieldsValid() {
-    if (!pickup.value || !returnDate.value) return false;
+    if (!pickup.value || !returnDate.value || !currentRange().validTimes) return false;
     if (pickup.validity && !pickup.validity.valid) return false;
     if (returnDate.validity && !returnDate.validity.valid) return false;
     if (destinationSelect && destinationSelect.validity && !destinationSelect.validity.valid) return false;
@@ -647,8 +658,8 @@
 
   function updateSummary() {
     setSummaryValue(summary.type, rentalLabel(selectedRentalType()), false);
-    setSummaryValue(summary.pickup, pickup.value ? thaiShortDate(pickup.value) : 'ยังไม่เลือก', !pickup.value);
-    setSummaryValue(summary.returnDate, returnDate.value ? thaiShortDate(returnDate.value) : 'ยังไม่เลือก', !returnDate.value);
+    setSummaryValue(summary.pickup, pickup.value ? (thaiShortDate(pickup.value) + (pickupTime.value ? ' · ' + pickupTime.value + ' น.' : '')) : 'ยังไม่เลือก', !pickup.value);
+    setSummaryValue(summary.returnDate, returnDate.value ? (thaiShortDate(returnDate.value) + (returnTime.value ? ' · ' + returnTime.value + ' น.' : '')) : 'ยังไม่เลือก', !returnDate.value);
     setSummaryValue(summary.province, selectedProvince().name, false);
     const vehicle = selectedVehicle();
     setSummaryValue(summary.model, vehicle ? vehicle.name : 'ยังไม่เลือกรถ', !vehicle);
@@ -675,6 +686,8 @@
     return Object.assign({}, payload, {
       destinationProvince: province.code,
       destinationProvinceName: province.name,
+      pickupTime: pickupTime.value,
+      returnTime: returnTime.value,
       vehicleId: selectedVehicleId,
       customer: Object.assign({}, payload.customer || {}, { email: contactEmail() }),
     });
@@ -856,8 +869,8 @@
       pickup: payload.pickup,
       return: payload.return,
       type: payload.type,
-      pickupTime: '09:00',
-      returnTime: '09:00',
+      pickupTime: payload.pickupTime || defaultTime,
+      returnTime: payload.returnTime || defaultTime,
       destinationProvince: payload.destinationProvince || province.code,
       destinationProvinceName: payload.destinationProvinceName || province.name,
       customer: {
@@ -931,8 +944,8 @@
     const lines = [
       'สวัสดีค่ะ/ครับ ขอสอบถามรถว่าง SafewayCarRentals',
       'เช่า' + rentalLabel(selectedRentalType()),
-      'รับรถ ' + thaiLongDate(pickup.value),
-      'คืนรถ ' + thaiLongDate(returnDate.value),
+      'รับรถ ' + thaiLongDate(pickup.value) + (pickupTime.value !== defaultTime ? ' เวลา ' + pickupTime.value + ' น.' : ''),
+      'คืนรถ ' + thaiLongDate(returnDate.value) + (returnTime.value !== defaultTime ? ' เวลา ' + returnTime.value + ' น.' : ''),
       'จังหวัดปลายทาง: ' + province.name + ' (' + (province.zone === 'bangkok_vicinity' ? 'กรุงเทพฯ และปริมณฑลราคาเดียวกัน' : 'ต่างจังหวัด ราคาตามจังหวัด') + ')',
       selected ? 'รถที่ต้องการ: ' + selected.name : 'ยังไม่ได้เลือกรถที่ต้องการ',
     ];
@@ -971,6 +984,8 @@
     const hasVehicleId = Object.prototype.hasOwnProperty.call(payload, 'vehicleId');
     return record.pickup === payload.pickup
       && record.return === payload.return
+      && (!payload.pickupTime || (record.pickupTime || defaultTime) === payload.pickupTime)
+      && (!payload.returnTime || (record.returnTime || defaultTime) === payload.returnTime)
       && record.type === payload.type
       && (!hasProvince || recordProvince === String(payload.destinationProvince || 'bangkok'))
       && (!hasVehicleId || String(record.vehicleId || '') === String(payload.vehicleId || ''))
@@ -1240,6 +1255,7 @@
   }
   if (pickup) pickup.addEventListener('change', handleDateRangeChange);
   if (returnDate) returnDate.addEventListener('change', handleDateRangeChange);
+  [pickupTime, returnTime].forEach((field) => field.addEventListener('input', handleDateRangeChange));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     void (async () => {
