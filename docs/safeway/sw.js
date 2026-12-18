@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v8-half-hour-booking';
+const CACHE = CACHE_PREFIX + 'v8-evidence-drive';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -14,6 +14,7 @@ const PRECACHE = [
   'site.js',
   'line-sync.js',
   'line-flex-fallback.js',
+  'xlsx-lite.js',
   'booking.js',
   'status.js',
   'admin.js',

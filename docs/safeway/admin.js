@@ -182,6 +182,12 @@
     confirmMessage: $('#confirm-message'),
     confirmOk: $('#confirm-ok'),
     confirmCancel: $('#confirm-cancel'),
+    imageDialog: $('#image-preview-dialog'),
+    imageTitle: $('#image-preview-title'),
+    imageImg: $('#image-preview-img'),
+    imageFallback: $('#image-preview-fallback'),
+    imageMeta: $('#image-preview-meta'),
+    imageOpen: $('#image-preview-open'),
   };
 
   // ---------- dialogs / toast / confirm ----------
@@ -193,13 +199,43 @@
       dialog.setAttribute('open', '');
     }
   }
+  function clearImagePreview() {
+    if (el.imageImg) { el.imageImg.hidden = true; el.imageImg.removeAttribute('src'); el.imageImg.onload = null; el.imageImg.onerror = null; }
+    if (el.imageFallback) el.imageFallback.hidden = true;
+    if (el.imageOpen) el.imageOpen.removeAttribute('href');
+  }
   function closeDialog(dialog) {
     if (!dialog) return;
+    if (dialog === el.imageDialog) clearImagePreview();
     if (typeof dialog.close === 'function') {
       if (dialog.open) dialog.close();
     } else {
       dialog.removeAttribute('open');
     }
+  }
+
+  function openImagePreview(url, title, meta) {
+    const safeUrl = /^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : '';
+    if (!safeUrl || !el.imageDialog) {
+      if (safeUrl) window.open(safeUrl, '_blank', 'noopener,noreferrer');
+      else toast('ไม่มีลิงก์รูปให้เปิดดู');
+      return;
+    }
+    if (el.imageTitle) el.imageTitle.textContent = title || 'ภาพเอกสารลูกค้า';
+    if (el.imageMeta) el.imageMeta.textContent = meta || '';
+    if (el.imageImg) {
+      el.imageImg.hidden = true;
+      el.imageImg.alt = title || 'ภาพเอกสารลูกค้า';
+      el.imageImg.referrerPolicy = 'no-referrer';
+    }
+    if (el.imageFallback) el.imageFallback.hidden = true;
+    if (el.imageOpen) el.imageOpen.href = safeUrl;
+    if (el.imageImg) {
+      el.imageImg.onload = () => { if (el.imageImg) el.imageImg.hidden = false; if (el.imageFallback) el.imageFallback.hidden = true; };
+      el.imageImg.onerror = () => { if (el.imageImg) el.imageImg.hidden = true; if (el.imageFallback) el.imageFallback.hidden = false; };
+      el.imageImg.src = safeUrl;
+    }
+    openDialog(el.imageDialog);
   }
 
   let toastTimer = 0;
@@ -1465,11 +1501,41 @@
       const statusLabel = IDENTITY_STATUS_LABELS[d.status] || d.status || 'รอตรวจสอบ';
       const previewUrl = /^https?:\/\//i.test(String(d.previewUrl || '')) ? String(d.previewUrl) : '';
       const bits = ['ส่งผ่าน ' + sourceLabel, d.createdAt ? thaiDateTime(d.createdAt) : '', d.originalName || ''].filter(Boolean).join(' · ');
+      const viewLabel = d.docType === 'id_card' ? 'ดูรูปบัตรประชาชน' : (d.docType === 'driver_license' ? 'ดูรูปใบขับขี่' : 'ดูรูปเอกสารตัวตน');
       return `<div data-identity-doc="${esc(d.id != null ? d.id : idx)}" data-identity-type="${esc(d.docType || 'identity')}">
         <span class="detail-doc-label">${esc(typeLabel)} <span class="admin-chip admin-chip--source">${esc(sourceLabel)}</span></span>
         <strong>${esc(statusLabel)}</strong>
         <small>${esc(bits)}${d.rejectReason ? ' · ' + esc(d.rejectReason) : ''}</small>
-        ${previewUrl ? `<a class="btn btn-gold btn-sm" href="${esc(previewUrl)}" target="_blank" rel="noopener noreferrer" data-identity-preview>เปิดดูรูปเอกสาร ↗</a>` : '<span class="admin-muted">เปิดดูรูปได้เมื่อซิงก์กับเซิร์ฟเวอร์ LINE OA</span>'}
+        ${previewUrl ? `<a class="btn btn-gold btn-sm" href="${esc(previewUrl)}" target="_blank" rel="noopener noreferrer" data-identity-preview data-open-image-preview data-image-url="${esc(previewUrl)}" data-image-title="รูป${esc(typeLabel)} · ${esc(statusLabel)}" data-image-meta="${esc(bits)}">${esc(viewLabel)} ↗</a>` : '<span class="admin-muted">เปิดดูรูปได้เมื่อซิงก์กับเซิร์ฟเวอร์ LINE OA</span>'}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  const SLIP_METHOD_LABELS = { bank_transfer: 'โอนผ่านธนาคาร', promptpay: 'พร้อมเพย์ (PromptPay)', mobile_banking: 'โมบายแบงก์กิ้ง', other: 'อื่น ๆ', line_image: 'ส่งรูปสลิปผ่าน LINE', transfer: 'โอนเงิน' };
+  const SLIP_STATUS_LABELS = { submitted: 'รอตรวจสอบ', verified: 'ร้านยืนยันแล้ว', rejected: 'ต้องส่งใหม่' };
+
+  function slipsHtml(slips) {
+    const list = Array.isArray(slips) ? slips.slice().reverse() : [];
+    if (!list.length) {
+      return '<div class="detail-note" data-slips-empty><strong>ยังไม่ได้รับสลิปโอนเงิน:</strong> หากลูกค้าโอนมัดจำแล้ว รอสลิปและหลักฐานการโอนผ่านหน้าเว็บหรือ LINE — รูปสลิปจะแสดงที่นี่พร้อมปุ่มเปิดดู</div>';
+    }
+    return `<div class="detail-docs" data-slip-docs>${list.map((s, idx) => {
+      const amount = Math.max(0, Number(s.amount) || 0);
+      const methodLabel = SLIP_METHOD_LABELS[s.method] || s.method || 'โอนเงิน';
+      const statusLabel = SLIP_STATUS_LABELS[s.status] || s.status || 'รอตรวจสอบ';
+      const previewUrl = /^https?:\/\//i.test(String(s.previewUrl || '')) ? String(s.previewUrl) : '';
+      const bits = [
+        s.transferDate ? 'โอนเมื่อ ' + thaiDate(s.transferDate) + (s.transferTime ? ' · ' + s.transferTime + ' น.' : '') : '',
+        methodLabel,
+        s.createdAt ? 'ส่งเมื่อ ' + thaiDateTime(s.createdAt) + ' น.' : '',
+        s.note ? 'หมายเหตุ: ' + s.note : '',
+      ].filter(Boolean).join(' · ');
+      const viewerMeta = `${money(amount)} บาท · ${methodLabel} · ${statusLabel}${bits ? ' · ' + bits : ''}`;
+      return `<div data-slip-doc="${esc(s.id != null ? s.id : idx)}" data-slip-status="${esc(s.status || 'submitted')}">
+        <span class="detail-doc-label">สลิปโอนเงิน ${esc(money(amount))} บาท <span class="admin-chip admin-chip--source">${esc(statusLabel)}</span></span>
+        <strong>${s.transferDate ? esc(thaiDate(s.transferDate)) + (s.transferTime ? ' · ' + esc(s.transferTime) + ' น.' : '') : 'ไม่ระบุวันโอน'}</strong>
+        <small>${esc(bits)}${s.rejectReason ? ' · ' + esc(s.rejectReason) : ''}</small>
+        ${previewUrl ? `<a class="btn btn-gold btn-sm" href="${esc(previewUrl)}" target="_blank" rel="noopener noreferrer" data-slip-preview data-open-image-preview data-image-url="${esc(previewUrl)}" data-image-title="รูปสลิปโอนเงิน ${esc(money(amount))} บาท" data-image-meta="${esc(viewerMeta)}">ดูรูปสลิปโอนเงิน ↗</a>` : '<span class="admin-muted">ยังไม่มีไฟล์รูปในโหมดพรีวิวในเครื่อง — จะเปิดดูได้เมื่อซิงก์กับเซิร์ฟเวอร์ LINE OA</span>'}
       </div>`;
     }).join('')}</div>`;
   }
@@ -1677,7 +1743,13 @@
         <section class="detail-box detail-box--identity" data-booking-identity>
           <h3>เอกสารยืนยันตัวตนลูกค้า (บัตรประชาชน / ใบขับขี่)</h3>
           ${identityDocsHtml(b.identityDocuments)}
-          <p class="admin-muted">เอกสารจากหน้าเว็บลูกค้าและ LINE ถูกบันทึกเข้าที่การจองเดียวกัน — เอกสารส่วนบุคคล กรุณาเก็บเป็นความลับและไม่ส่งต่อ</p>
+          <p class="admin-muted">เอกสารจากหน้าเว็บลูกค้าและ LINE ถูกบันทึกเข้าที่การจองเดียวกัน — กดปุ่มเพื่อดูรูปภาพแนบเต็มจอ เอกสารส่วนบุคคล กรุณาเก็บเป็นความลับและไม่ส่งต่อ</p>
+        </section>
+
+        <section class="detail-box detail-box--slips" data-booking-slips>
+          <h3>สลิปโอนเงิน / หลักฐานการชำระ</h3>
+          ${slipsHtml(b.slips)}
+          <p class="admin-muted">สลิปจากหน้าเว็บลูกค้าและ LINE ถูกบันทึกเข้าที่การจองเดียวกัน — กดปุ่ม “ดูรูปสลิปโอนเงิน” เพื่อตรวจยอดก่อนยืนยันรับมัดจำ</p>
         </section>
 
         <section class="detail-box detail-box--signature" data-booking-signature>
@@ -2466,6 +2538,164 @@
     let text = String(value == null ? '' : value).replace(/\r?\n/g, ' ').replace(/\r/g, ' ');
     if (!isHeader && /^[=+\-@\t]/.test(text)) text = "'" + text;
     return '"' + text.replace(/"/g, '""') + '"';
+  }
+
+  function buildArchiveWorkbookSheets(db) {
+    const bookings = (db.bookings || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const adminBookingUrl = (booking) => {
+      const ref = booking.serverRef || booking.ref;
+      if (!ref) return '';
+      const url = new URL('admin.html', window.location.href);
+      url.searchParams.set('ref', ref);
+      return url.href;
+    };
+    const linkOrText = (text, url) => (url && /^https?:\/\//i.test(String(url)) ? { text, url } : text);
+    const bookingRows = bookings.map((b) => {
+      const t = Store.calcTotals(b);
+      const cust = b.customer || {};
+      const wf = bookingWorkflowInfo(b);
+      const identityDocs = Array.isArray(b.identityDocuments) ? b.identityDocuments : [];
+      const slips = Array.isArray(b.slips) ? b.slips : [];
+      const docs = Array.isArray(b.documents) ? b.documents : [];
+      const identityImages = identityDocs.filter((doc) => doc.hasImage || doc.previewUrl).length;
+      const slipImages = slips.filter((slip) => slip.hasImage || slip.previewUrl).length;
+      const bookingUrl = adminBookingUrl(b);
+      const cid = `${cust.name || ''}_${String(cust.phone || '').replace(/\D/g, '').slice(-4)}`;
+      const bookingFolder = `${String(b.pickup || '').slice(0, 10)}_${String(b.pickupTime || '09:00').replace(':', '-')}_รับรถ_${b.ref || ''}_${vehicleLabel(b.vehicleId) || b.preferredModel || ''}`.replace(/[\\/:*?"<>|]/g, '-').slice(0, 110);
+      return {
+        b, t, cust, wf, identityDocs, slips, docs, bookingUrl, cid, bookingFolder,
+        row: [
+          b.ref || '', b.createdAt ? thaiDateTime(b.createdAt) : '', (Store.STATUS[b.status] || {}).label || b.status || '', wf.label,
+          cust.name || '', cust.phone || '', cust.email || '', `${vehicleLabel(b.vehicleId) || b.preferredModel || ''}${b.destinationProvinceName ? ' · ปลายทาง ' + b.destinationProvinceName : ''}`,
+          b.pickup || '', b.pickupTime || '', b.return || '', b.returnTime || '', TYPE_LABEL[b.type] || b.type, t.units,
+          b.destinationProvinceName || '', t.total, b.bookingDepositAmount != null ? Number(b.bookingDepositAmount) || 0 : (Number(b.depositAmount) || 0), t.paid, t.balance, t.deposit, DEPOSIT_LABEL[b.depositStatus] || b.depositStatus || '',
+          b.invoiceNo || '', b.contractNo || '', identityDocs.length, slips.length,
+          cid, bookingFolder,
+          identityImages ? linkOrText('ดูเอกสารยืนยันตัวตนในหลังบ้าน (' + identityImages + ')', bookingUrl) : '—',
+          slipImages ? linkOrText('ดูสลิปในหลังบ้าน (' + slipImages + ')', bookingUrl) : '—',
+          docs.length ? linkOrText('ดูเอกสารการจองในหลังบ้าน', bookingUrl) : '—',
+          b.adminNote || b.customerNote || '', b.demo ? 'ใช่' : '',
+        ],
+      };
+    });
+    const customersMap = new Map();
+    for (const item of bookingRows) {
+      const { b, t, cust, identityDocs, slips } = item;
+      const key = (String(cust.phone || '').replace(/\D/g, '') || String(cust.name || '').trim() || 'ไม่ระบุลูกค้า').toLowerCase();
+      if (!customersMap.has(key)) customersMap.set(key, { name: cust.name || 'ไม่ระบุชื่อ', phone: cust.phone || '', email: cust.email || '', lineId: cust.lineId || '', total: 0, success: 0, days: 0, rental: 0, paid: 0, balance: 0, latest: '', latestCar: '', refs: [], profileFolder: item.cid, idCount: 0, slipCount: 0 });
+      const c = customersMap.get(key);
+      c.total += 1;
+      if (['confirmed', 'picked_up', 'returned', 'closed'].includes(b.status)) c.success += 1;
+      c.days += Math.max(0, Number(t.units) || 0);
+      c.rental += Math.max(0, Number(t.total) || 0);
+      c.paid += Math.max(0, Number(t.paid) || 0);
+      c.balance += Math.max(0, Number(t.balance) || 0);
+      c.idCount += identityDocs.length;
+      c.slipCount += slips.length;
+      const stamp = String(b.pickup || b.createdAt || '');
+      if (!c.latest || stamp > c.latest) { c.latest = stamp; c.latestCar = vehicleLabel(b.vehicleId) || b.preferredModel || ''; }
+      if (b.ref) c.refs.push(b.ref);
+      if (!c.email && cust.email) c.email = cust.email;
+      if (!c.lineId && cust.lineId) c.lineId = cust.lineId;
+    }
+    const customerRows = Array.from(customersMap.values()).sort((a, b) => String(b.latest).localeCompare(String(a.latest)));
+    const docRows = [];
+    for (const item of bookingRows) {
+      const { b, cust } = item;
+      for (const d of item.identityDocs) {
+        docRows.push(['เอกสารยืนยันตัวตน (' + (d.docType === 'id_card' ? 'บัตรประชาชน' : d.docType === 'driver_license' ? 'ใบขับขี่' : 'เอกสารตัวตน') + ')', b.ref || '', cust.name || '', d.createdAt ? thaiDateTime(d.createdAt) : '', `${d.originalName || ''}${d.source ? ' · ส่งผ่าน ' + (d.source === 'line' ? 'LINE' : 'หน้าเว็บ') : ''}`.trim(), ({ submitted: 'รอตรวจสอบ', verified: 'ตรวจสอบแล้ว', rejected: 'ต้องส่งใหม่' })[d.status] || d.status || '', (d.hasImage || d.previewUrl) ? linkOrText('ดูรูปเอกสารในหลังบ้าน', item.bookingUrl) : '—']);
+      }
+      for (const s of item.slips) {
+        docRows.push(['สลิปโอนเงิน', b.ref || '', cust.name || '', s.createdAt ? thaiDateTime(s.createdAt) : '', `${Number(s.amount) || 0} บาท · ${SLIP_METHOD_LABELS[s.method] || s.method || 'โอนเงิน'}${s.transferDate ? ' · โอนเมื่อ ' + thaiDate(s.transferDate) + (s.transferTime ? ' ' + s.transferTime + ' น.' : '') : ''}`, ({ submitted: 'รอตรวจสอบ', verified: 'ร้านยืนยันแล้ว', rejected: 'ต้องส่งใหม่' })[s.status] || s.status || '', (s.hasImage || s.previewUrl) ? linkOrText('ดูรูปสลิปในหลังบ้าน', item.bookingUrl) : '—']);
+      }
+      for (const d of item.docs) {
+        docRows.push([d.docType === 'contract' ? 'สัญญาเช่ารถ' : 'ใบแจ้งหนี้ / ใบเสร็จ', b.ref || '', cust.name || '', (d.issuedAt || d.createdAt) ? thaiDateTime(d.issuedAt || d.createdAt) : '', `${d.docNo || ''} · ฉบับที่ ${d.version || 1}${d.signatureMethod === 'handwritten_canvas' ? ' · เซ็นลายมือชื่อแล้ว' : ''}`.trim(), d.status || 'ออกแล้ว', linkOrText('ดูเอกสาร A4 ในหลังบ้าน', item.bookingUrl)]);
+      }
+      // Trailing empty-link row if the booking already has a signed flag or no uploaded files? Keep only actual documents.
+    }
+    // Always include a "หลักฐานหน้างาน / ลิงก์ที่เกี่ยวข้อง" row for overflowing docs? Handled by rows above.
+    const paymentRows = [];
+    for (const item of bookingRows) {
+      const { b, t, cust } = item;
+      const pays = Array.isArray(b.payments) ? b.payments : [];
+      if (!pays.length) continue;
+      for (const p of pays) {
+        const when = p.receivedAt || p.at || p.confirmedAt || p.createdAt || '';
+        paymentRows.push([when ? thaiDateTime(when) : '', b.ref || '', cust.name || '', p.kind === 'booking_deposit' || p.kind === 'deposit' ? 'มัดจำจอง' : p.kind === 'rental' || p.kind === 'rent' ? 'ค่าเช่า' : p.kind === 'insurance_deposit' ? 'เงินประกัน' : p.kind === 'insurance_refund' ? 'คืนเงินประกัน' : (p.kind || 'ชำระเงิน'), Math.max(0, Number(p.amount) || 0), METHOD_LABEL[p.method] || p.method || '', p.status || 'confirmed', p.note || '']);
+      }
+    }
+    const totalRental = bookingRows.filter((x) => x.b.status !== 'cancelled').reduce((sum, x) => sum + (Number(x.t.total) || 0), 0);
+    const totalPaid = bookingRows.filter((x) => x.b.status !== 'cancelled').reduce((sum, x) => sum + (Number(x.t.paid) || 0), 0);
+    const totalBalance = bookingRows.filter((x) => x.b.status !== 'cancelled').reduce((sum, x) => sum + (Number(x.t.balance) || 0), 0);
+    const today = Store.todayIso();
+    const driveLink = (text) => ({ text, url: 'https://drive.google.com/drive/folders/12RliBynHvMDdw_2vcLTM1zYyz3cONTA4' });
+    return [
+      {
+        name: 'เริ่มต้นที่นี่', colWidths: [34, 78],
+        rows: [
+          ['หัวข้อ', 'รายละเอียด'],
+          ['ไฟล์ Excel รวมทุกอย่าง Safeway Car Rentals', 'สร้างจากข้อมูลหลังบ้านเมื่อ ' + thaiDateTime(new Date().toISOString()) + ' น. (เวลาไทย)'],
+          ['สรุปภาพรวม', `ลูกค้า ${customerRows.length} ราย · การจอง ${bookingRows.length} รายการ · ยอดค่าเช่ารวม ${Store.formatAmount(totalRental)} บาท · ชำระแล้ว ${Store.formatAmount(totalPaid)} บาท · คงเหลือ ${Store.formatAmount(totalBalance)} บาท`],
+          ['คลังเอกสาร Google Drive', driveLink('เปิดโฟลเดอร์ Safeway Car Rentals')],
+          ['โฟลเดอร์ลูกค้าที่ใช้บริการ', { text: 'เปิดโฟลเดอร์ ลูกค้าที่ใช้บริการ', url: 'https://drive.google.com/drive/folders/1XGy5g-m5rMlREyvy-vmwp4nUP4uQgl5P' }],
+          ['โฟลเดอร์ประวัติลูกค้า', { text: 'เปิดโฟลเดอร์ ประวัติลูกค้า', url: 'https://drive.google.com/drive/folders/1k9DPaw0XC5tWFF1mApNuc1sLQTQn85D5' }],
+          ['โฟลเดอร์ Excel รวมทุกอย่าง', { text: 'เปิดโฟลเดอร์ Excel รวมทุกอย่าง', url: 'https://drive.google.com/drive/folders/1inh6Sxcl53wcNcoDHO_vbqlJAMsOp5F_' }],
+          ['โฟลเดอร์คู่มือการใช้งาน', { text: 'เปิดโฟลเดอร์ คู่มือการใช้งาน', url: 'https://drive.google.com/drive/folders/1HZNlMyt3cur48zmet7m5Fbk5lol-DyUT' }],
+          ['โครงสร้างโฟลเดอร์ลูกค้า', 'ลูกค้าที่ใช้บริการ/{ชื่อลูกค้า}_{เบอร์4ตัวท้าย}/{วันที่ YYYY-MM-DD}_{เวลา HH-MM}_รับรถ_{เลขอ้างอิง}_{รุ่นรถ}/'],
+          ['โฟลเดอร์ย่อยในการจอง', '02_บัตรประชาชน-ใบขับขี่ · 03_สลิปโอนเงิน · 04_เอกสารการจอง (สัญญา/ใบแจ้งหนี้)'],
+          ['ประวัติลูกค้า', 'ประวัติลูกค้า/{ชื่อลูกค้า}_{เบอร์4ตัวท้าย}/ประวัติลูกค้า_{ชื่อลูกค้า}.xlsx'],
+          ['วิธีอัปเดตไฟล์นี้', 'หลังบ้าน Safeway > รายงาน > “ส่งออก Excel รวมทุกอย่าง (.xlsx)” แล้วอัปโหลดทับ/เพิ่มในโฟลเดอร์ Excel รวมทุกอย่าง'],
+          ['ความเป็นส่วนตัว', 'เอกสารบัตรประชาชนและสลิปเป็นข้อมูลส่วนบุคคล — ตั้งสิทธิ์โฟลเดอร์เป็นส่วนตัว ไม่แชร์ลิงก์สาธารณะ'],
+        ],
+      },
+      {
+        name: 'ลูกค้า', colWidths: [26, 15, 26, 22, 14, 14, 12, 14, 14, 14, 18, 26, 32, 18],
+        moneyCols: [7, 8, 9],
+        rows: [
+          ['ชื่อลูกค้า', 'เบอร์โทร', 'อีเมล', 'LINE ID', 'จำนวนการจองทั้งหมด', 'จำนวนที่สำเร็จ', 'จำนวนวันรวม', 'ยอดค่าเช่ารวม', 'ชำระแล้วรวม', 'คงเหลือรวม', 'ครั้งล่าสุด', 'รถล่าสุด', 'โฟลเดอร์ลูกค้า (แนะนำ)', 'เอกสารยืนยันตัวตน / สลิป'],
+          ...customerRows.map((c) => [c.name, c.phone, c.email, c.lineId, c.total, c.success, c.days, Store.round2(c.rental), Store.round2(c.paid), Store.round2(c.balance), c.latest, c.latestCar, c.profileFolder, `${c.idCount} / ${c.slipCount}`]),
+        ],
+      },
+      {
+        name: 'การจอง', colWidths: [14, 16, 12, 20, 22, 14, 30, 32, 12, 11, 12, 11, 10, 8, 12, 12, 12, 12, 12, 11, 14, 18, 18, 18, 10, 8, 34, 44, 28, 26, 28, 26, 10],
+        moneyCols: [15, 16, 17, 18, 19],
+        rows: [
+          ['เลขอ้างอิง', 'วันที่สร้าง', 'สถานะ', 'ขั้นตอนปัจจุบัน', 'ชื่อลูกค้า', 'เบอร์โทร', 'อีเมล', 'รุ่นรถ/ทะเบียน', 'วันรับรถ', 'เวลารับรถ', 'วันคืนรถ', 'เวลาคืนรถ', 'ประเภท', 'จำนวนวัน', 'จังหวัดปลายทาง', 'ยอดค่าเช่ารวม', 'มัดจำจอง', 'ชำระแล้ว', 'คงเหลือ', 'เงินประกัน', 'สถานะเงินประกัน', 'ใบแจ้งหนี้', 'สัญญาเช่า', 'จำนวนเอกสารยืนยันตัวตน', 'จำนวนสลิป', 'โฟลเดอร์ลูกค้า (แนะนำ)', 'โฟลเดอร์การจอง (แนะนำ)', 'ลิงก์เอกสารยืนยันตัวตน', 'ลิงก์สลิปโอนเงิน', 'ลิงก์สัญญา/ใบแจ้งหนี้', 'หมายเหตุ', 'ตัวอย่าง'],
+          ...bookingRows.map((x) => x.row),
+        ],
+      },
+      {
+        name: 'เอกสารและลิงก์', colWidths: [26, 14, 24, 20, 48, 18, 40],
+        rows: [
+          ['ประเภทเอกสาร', 'เลขอ้างอิง', 'ชื่อลูกค้า', 'วันที่/เวลา', 'ชื่อไฟล์ / รายละเอียด', 'สถานะ', 'ลิงก์เปิดดู'],
+          ...(docRows.length ? docRows : [['—', '—', '—', '—', 'ยังไม่มีเอกสารยืนยันตัวตน/สลิป/เอกสารการจองที่ซิงก์เข้าระบบ', '—', '—']]),
+        ],
+      },
+      {
+        name: 'การชำระเงิน', colWidths: [18, 14, 24, 18, 14, 18, 14, 36],
+        moneyCols: [4],
+        rows: [
+          ['วันที่ชำระ', 'เลขอ้างอิง', 'ชื่อลูกค้า', 'ประเภท', 'จำนวนเงิน', 'วิธีชำระ', 'สถานะ', 'หมายเหตุ'],
+          ...(paymentRows.length ? paymentRows : [['—', '—', '—', '—', 0, '—', '—', 'ยังไม่มีรายการชำระเงิน']]),
+        ],
+      },
+    ];
+  }
+
+  function exportXlsx() {
+    const Xlsx = window.SafewayXlsx;
+    if (!Xlsx || typeof Xlsx.downloadWorkbook !== 'function') {
+      toast('ยังโหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ — กรุณารีเฟรชหน้าแล้วลองใหม่');
+      return;
+    }
+    try {
+      const sheets = buildArchiveWorkbookSheets(state.db);
+      const filename = `Safeway_Master_Data_${Store.todayIso()}.xlsx`;
+      const result = Xlsx.downloadWorkbook(filename, { title: `${filename} · Safeway Car Rentals`, sheets });
+      toast('ส่งออก Excel รวมทุกอย่างแล้ว: ' + (result && result.filename ? result.filename : filename) + ' (' + sheets.length + ' ชีต)');
+    } catch (error) {
+      toast('ส่งออก Excel ไม่สำเร็จ: ' + (error && error.message ? error.message : 'ไม่ทราบสาเหตุ'));
+    }
   }
 
   function exportCsv() {
@@ -4155,6 +4385,16 @@
       closeDialog(dialog);
       return;
     }
+    const imageTrigger = event.target.closest('[data-open-image-preview]');
+    if (imageTrigger) {
+      event.preventDefault();
+      openImagePreview(
+        imageTrigger.getAttribute('data-image-url') || imageTrigger.getAttribute('href') || '',
+        imageTrigger.getAttribute('data-image-title') || 'ภาพเอกสารลูกค้า',
+        imageTrigger.getAttribute('data-image-meta') || '',
+      );
+      return;
+    }
     const action = event.target.closest('[data-action]');
     if (action) {
       const name = action.dataset.action;
@@ -4326,6 +4566,7 @@
     }
     if (event.target.closest('#doc-print')) { printDoc(); return; }
     if (event.target.closest('#doc-download')) { downloadDoc(); return; }
+    if (event.target.closest('#export-xlsx')) { exportXlsx(); return; }
     if (event.target.closest('#export-csv')) { exportCsv(); return; }
     if (event.target.closest('#btn-export-json')) { exportJson(); return; }
     if (event.target.closest('#btn-clear-demo')) {
@@ -4586,9 +4827,18 @@
   el.confirmCancel.addEventListener('click', () => finishConfirm(false));
   el.confirmDialog.addEventListener('cancel', (event) => { event.preventDefault(); finishConfirm(false); });
   el.confirmDialog.addEventListener('click', (event) => { if (event.target === el.confirmDialog) finishConfirm(false); });
-  [el.bookingDialog, el.manualDialog, el.vehicleDialog, el.docDialog].forEach((dialog) => {
+  [el.bookingDialog, el.manualDialog, el.vehicleDialog, el.docDialog, el.imageDialog].forEach((dialog) => {
+    if (!dialog) return;
     dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(dialog); });
   });
+  if (el.imageDialog) {
+    el.imageDialog.addEventListener('close', () => {
+      if (!el.imageDialog.open) clearImagePreview();
+    });
+    el.imageDialog.addEventListener('cancel', () => {
+      window.setTimeout(() => { if (el.imageDialog && !el.imageDialog.open) clearImagePreview(); }, 0);
+    });
+  }
 
   // tab links inside content are handled by the document click delegate; external hash changes:
   window.addEventListener('hashchange', () => {

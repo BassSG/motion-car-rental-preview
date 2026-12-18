@@ -71,6 +71,7 @@
   <script src="site.js" defer></script>
   <script src="line-sync.js" defer></script>
   <script src="line-flex-fallback.js" defer></script>
+  <script src="xlsx-lite.js" defer></script>
   <script src="admin.js" defer></script>
 </head>
 <body data-page="admin">
@@ -352,7 +353,10 @@
               <div>
                 <p class="eyebrow">บิล &amp; สัญญา · DOCUMENTS</p>
                 <h2 class="admin-panel-title" id="documents-title">ออกบิลและสัญญาแยกตามการจอง</h2>
-                <p class="admin-panel-sub">ทุกการจองมีเลขที่ใบแจ้งหนี้และเลขที่สัญญาของตัวเอง — เปิดดู พิมพ์/บันทึก PDF หรือดาวน์โหลดไฟล์แยกของใครของมันได้</p>
+                <p class="admin-panel-sub">ทุกการจองมีเลขที่ใบแจ้งหนี้และเลขที่สัญญาของตัวเอง — เปิดดู พิมพ์/บันทึก PDF หรือดาวน์โหลดไฟล์แยกของใครของมันได้ และเก็บสำเนาลงคลัง Google Drive ของร้าน</p>
+              </div>
+              <div class="admin-head-actions">
+                <a class="btn btn-outline-navy btn-sm" id="open-drive-folder-docs" href="https://drive.google.com/drive/folders/12RliBynHvMDdw_2vcLTM1zYyz3cONTA4" target="_blank" rel="noopener noreferrer">เปิดคลังเอกสาร Google Drive ↗</a>
               </div>
             </div>
             <div class="admin-info-band">
@@ -384,10 +388,12 @@
               <div>
                 <p class="eyebrow">รายงาน · REPORTS</p>
                 <h2 class="admin-panel-title" id="reports-title">สรุปรายได้ การใช้รถ และช่องทางลูกค้า</h2>
-                <p class="admin-panel-sub">คำนวณจากรายการจองในเบราว์เซอร์นี้แบบเรียลไทม์ — เลือกเดือนเพื่อดูรายงาน หรือส่งออก CSV ไปทำบัญชีต่อ</p>
+                <p class="admin-panel-sub">คำนวณจากรายการจองในเบราว์เซอร์นี้แบบเรียลไทม์ — เลือกเดือนเพื่อดูรายงาน ส่งออก Excel รวมทุกอย่าง หรือ CSV ไปทำบัญชีต่อ</p>
               </div>
               <div class="admin-head-actions">
                 <label class="admin-filter"><span>เดือน</span><select id="report-month" aria-label="เลือกเดือนของรายงาน"></select></label>
+                <a class="btn btn-outline-navy btn-sm" id="open-drive-folder" href="https://drive.google.com/drive/folders/12RliBynHvMDdw_2vcLTM1zYyz3cONTA4" target="_blank" rel="noopener noreferrer">เปิดคลังเอกสาร Google Drive ↗</a>
+                <button class="btn btn-gold btn-sm" type="button" id="export-xlsx">ส่งออก Excel รวมทุกอย่าง (.xlsx)</button>
                 <button class="btn btn-outline-navy btn-sm" type="button" id="export-csv">ส่งออก CSV การจอง</button>
               </div>
             </div>
@@ -496,6 +502,30 @@
         <button class="btn btn-outline-navy" type="button" id="confirm-cancel">ยกเลิก</button>
         <button class="btn btn-gold" type="button" id="confirm-ok">ยืนยัน</button>
       </div>
+    </div>
+  </dialog>
+
+  <dialog class="admin-dialog admin-image-dialog" id="image-preview-dialog" aria-labelledby="image-preview-title">
+    <div class="admin-dialog-card image-preview-card">
+      <div class="admin-dialog-head">
+        <div>
+          <p class="eyebrow">ภาพหลักฐานจากลูกค้า · EVIDENCE VIEWER</p>
+          <h2 id="image-preview-title">ภาพเอกสารลูกค้า</h2>
+        </div>
+        <button class="admin-dialog-x" type="button" data-close-dialog aria-label="ปิดหน้าต่างดูรูป">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="image-preview-frame">
+        <img id="image-preview-img" alt="" hidden>
+        <p id="image-preview-fallback" class="admin-muted" hidden>ไม่สามารถแสดงตัวอย่างรูปได้ — กดปุ่ม “เปิดรูปเต็มในแท็บใหม่” ด้านล่าง</p>
+      </div>
+      <p class="image-preview-meta" id="image-preview-meta"></p>
+      <div class="image-preview-actions">
+        <a class="btn btn-gold btn-sm" id="image-preview-open" href="#" target="_blank" rel="noopener noreferrer">เปิดรูปเต็มในแท็บใหม่ ↗</a>
+        <button class="btn btn-outline-navy btn-sm" type="button" data-close-dialog>ปิด</button>
+      </div>
+      <p class="admin-muted image-preview-note">ภาพนี้เป็นข้อมูลส่วนบุคคลจากลูกค้า — ใช้ตรวจสอบตัวตน/การชำระเงินเท่านั้น ไม่ควรบันทึกหรือส่งต่อ</p>
     </div>
   </dialog>
 </body>
