@@ -14710,6 +14710,231 @@ html[data-theme="dark"] .portal-finance-row.is-highlight {
   accent-color: #c9a15a;
 }
 
+/* Handwritten signature pad (status portal) */
+.portal-sign-pad-field {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.portal-sign-name-hint {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.sign-pad {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--ivory);
+}
+
+.sign-pad.is-error {
+  border-color: var(--v8-danger);
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, 0.14);
+}
+
+.sign-pad-stage {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 2px dashed #b08a4f;
+  border-radius: 0.85rem;
+  background: #fffdf7;
+  forced-color-adjust: none;
+  -webkit-forced-color-adjust: none;
+}
+
+.sign-pad-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(150px, 42vw, 200px);
+  border-radius: 0.8rem;
+  background: #fffdf7;
+  cursor: crosshair;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.sign-pad-canvas:focus-visible {
+  outline: 3px solid var(--gold-500);
+  outline-offset: -3px;
+}
+
+.sign-pad-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  color: #8a8f98;
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
+  forced-color-adjust: none;
+  -webkit-forced-color-adjust: none;
+}
+
+.sign-pad-placeholder[hidden] {
+  display: none;
+}
+
+.sign-pad-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.sign-pad-hint {
+  flex: 1 1 11rem;
+  min-width: 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.sign-pad-bar .btn {
+  flex: none;
+}
+
+.sign-pad-bar .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.portal-signed-signature {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+  max-width: 100%;
+  margin: 0.35rem 0 0.2rem;
+}
+
+.portal-signed-signature img {
+  display: block;
+  width: auto;
+  max-width: min(100%, 22rem);
+  max-height: 10rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: #fffdf7;
+  object-fit: contain;
+}
+
+.portal-signed-signature figcaption {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Admin: customer handwritten signature in the booking detail dialog */
+.admin-signature-figure {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+  margin: 0 0 0.6rem;
+}
+
+.admin-signature-figure img {
+  display: block;
+  width: auto;
+  max-width: min(100%, 21rem);
+  max-height: 9.5rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: #fffdf7;
+  object-fit: contain;
+}
+
+.admin-signature-figure figcaption {
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.admin-signature-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+}
+
+.admin-signature-meta > div {
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--white);
+}
+
+.admin-signature-meta span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.admin-signature-meta strong {
+  display: block;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .admin-signature-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 360px) {
+  .sign-pad {
+    padding: 0.5rem;
+  }
+}
+
+html[data-theme="dark"] .sign-pad {
+  border-color: #29425f;
+  background: #0b1a2c;
+}
+
+html[data-theme="dark"] .admin-signature-meta > div {
+  border-color: #29425f;
+  background: #0b1a2c;
+}
+
+html[data-forced-dark="on"] .sign-pad {
+  border: 1px solid #051b35;
+  background: #d6e8fe;
+}
+
+html[data-forced-dark="on"] .admin-signature-meta > div {
+  border-color: #051b35;
+  background: #d6e8fe;
+}
+
 .portal-notice {
   display: flex;
   align-items: flex-start;

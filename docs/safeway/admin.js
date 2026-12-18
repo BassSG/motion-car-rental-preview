@@ -1437,6 +1437,40 @@
     }).join('')}</div>`;
   }
 
+  const SIGNATURE_METHOD_LABELS = { handwritten_canvas: 'ลายมือชื่ออิเล็กทรอนิกส์ (วาดบนหน้าจอ)' };
+
+  function adminSafeSignatureImage(value) {
+    const s = String(value || '').trim();
+    if (!s || s.length > 520000) return '';
+    return /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : '';
+  }
+
+  function bookingSignatureHtml(b) {
+    const img = adminSafeSignatureImage(b && b.contractSignatureImage);
+    const signedAt = String((b && b.contractSignedAt) || '').trim();
+    const signer = String((b && b.contractSignerName) || '').trim();
+    const phone = String((b && b.contractSignerPhone) || '').trim();
+    if (!img && !signedAt) {
+      return '<div class="detail-note" data-booking-signature-empty><strong>ยังไม่ได้ลงนามสัญญาออนไลน์:</strong> เมื่อลูกค้าเซ็นลายมือชื่อจริงบนหน้าจอ ภาพลายเซ็นจะแสดงที่นี่เพื่อเทียบกับบัตรประชาชน/ใบขับขี่</div>';
+    }
+    const methodLabel = img
+      ? 'ลายมือชื่ออิเล็กทรอนิกส์จากอุปกรณ์ผู้เช่า'
+      : (SIGNATURE_METHOD_LABELS[b.signatureMethod] || 'ยืนยันออนไลน์ (เอกสารก่อนใช้ลายเซ็น)');
+    const meta = `<div class="admin-signature-meta">
+      <div><span>ชื่อ-นามสกุลผู้ลงนาม (ตามบัตร)</span><strong data-booking-signature-name>${esc(signer || '—')}</strong></div>
+      <div><span>เวลาที่ลงนาม (เวลาไทย)</span><strong data-booking-signature-time>${esc(signedAt ? thaiDateTime(signedAt) + ' น.' : '—')}</strong></div>
+      <div><span>วิธีลงนาม</span><strong>${esc(methodLabel)}</strong></div>
+      <div><span>เบอร์ติดต่อผู้ลงนาม</span><strong data-booking-signature-phone>${esc(phone || '—')}</strong></div>
+    </div>`;
+    if (!img) {
+      return `<div class="detail-note" data-booking-signature-legacy>เอกสารนี้ลงนามด้วยวิธียืนยันออนไลน์เดิมก่อนเปิดใช้กระดานเซ็นลายมือ (ไม่มีภาพลายเซ็นบันทึกไว้)</div>${meta}`;
+    }
+    return `<figure class="admin-signature-figure">
+      <img src="${esc(img)}" alt="ลายมือชื่อจริงของลูกค้า ${esc(signer || '')}" data-booking-signature-img>
+      <figcaption>ภาพลายเซ็นจริงที่ลูกค้าเซ็นบนอุปกรณ์ (บันทึกอยู่ในสัญญา A4) — ใช้เทียบลายมือชื่อกับเอกสารยืนยันตัวตน</figcaption>
+    </figure>${meta}`;
+  }
+
   function conflictAlertFor(b) {
     if (!b) return '';
     if (b.status === 'new') {
@@ -1607,6 +1641,12 @@
           <h3>เอกสารยืนยันตัวตนลูกค้า (บัตรประชาชน / ใบขับขี่)</h3>
           ${identityDocsHtml(b.identityDocuments)}
           <p class="admin-muted">เอกสารจากหน้าเว็บลูกค้าและ LINE ถูกบันทึกเข้าที่การจองเดียวกัน — เอกสารส่วนบุคคล กรุณาเก็บเป็นความลับและไม่ส่งต่อ</p>
+        </section>
+
+        <section class="detail-box detail-box--signature" data-booking-signature>
+          <h3>ลายเซ็นผู้เช่าในสัญญาออนไลน์</h3>
+          ${bookingSignatureHtml(b)}
+          <p class="admin-muted">ภาพลายเซ็นนี้บันทึกจากกระดานเซ็นของผู้เช่าโดยตรงและแสดงในสัญญา A4 — เก็บเป็นข้อมูลส่วนบุคคลเช่นเดียวกับเอกสารยืนยันตัวตน</p>
         </section>
 
         <section class="detail-box">
@@ -2874,6 +2914,11 @@
       ? base.history.map((h) => ({ ...h }))
       : [{ at: createdAt, type: 'server-sync', label: 'ซิงก์รายการจองออนไลน์จากเซิร์ฟเวอร์ LINE OA' }];
     const preferredModel = String(lineText(src.preferredModel, '') || lineText(src.vehicleName, '') || (src.vehicle && src.vehicle.name) || base.preferredModel || '');
+    const rawContractSignatureImage = String(linePick(src.contractSignatureImage, src.contract_signature_image, base.contractSignatureImage, '') || '');
+    const contractSignatureImage = adminSafeSignatureImage(rawContractSignatureImage);
+    const contractSignedAt = String(linePick(src.contractSignedAt, src.contract_signed_at, base.contractSignedAt, '') || '');
+    const contractSignerName = String(lineText(linePick(src.contractSignerName, src.contract_signer_name, base.contractSignerName), '') || '');
+    const contractSignerPhone = String(lineText(linePick(src.contractSignerPhone, src.contract_signer_phone, base.contractSignerPhone), '') || '');
 
     return {
       ...base,
@@ -2911,6 +2956,10 @@
       adminNote: src.adminNote !== undefined ? String(src.adminNote || '') : String(base.adminNote || ''),
       cancelReason: String(linePick(src.rejectReason, src.cancelReason, base.cancelReason, '') || ''),
       message: String(base.message || ''),
+      contractSignedAt: contractSignedAt || null,
+      contractSignerName,
+      contractSignerPhone,
+      contractSignatureImage,
       demo: src.demo !== undefined ? Boolean(src.demo) : false,
       createdAt,
       updatedAt,

@@ -210,6 +210,8 @@
         holdExpiresAt,
         contractSignedAt: null,
         contractSignerName: '',
+        contractSignerPhone: '',
+        contractSignatureImage: '',
         invoiceNo: 'INV-2569-0001',
         contractNo: 'CT-2569-0001',
         customerNote: 'ตัวอย่างข้อมูลสำหรับสาธิตหน้าจอลูกค้า',
@@ -726,7 +728,7 @@
     const metaBits = [
       'ฉบับที่ ' + Math.max(1, Math.round(num(doc.version, 1))),
       doc.issuedAt ? 'ออกเมื่อ ' + thaiDateTime(doc.issuedAt) : '',
-      isSigned ? 'ลงนามออนไลน์แล้ว' + (doc.signerName ? ' โดย ' + doc.signerName : '') : '',
+      isSigned ? (clean(doc.signatureMethod) === 'handwritten_canvas' ? 'ลงนามด้วยลายมือชื่อแล้ว' : 'ลงนามออนไลน์แล้ว') + (doc.signerName ? ' โดย ' + doc.signerName : '') : '',
     ].filter(Boolean).join(' · ');
     const btn = viewUrl
       ? `<a class="btn btn-gold btn-sm" href="${esc(viewUrl)}" target="_blank" rel="noopener">เปิดดู / พิมพ์ A4</a>`
@@ -796,8 +798,361 @@
     return `<div class="portal-terms" tabindex="0" aria-label="ข้อตกลงและเงื่อนไขสัญญาเช่า">
       <h3>ข้อตกลงและเงื่อนไขการเช่ารถ Safeway Car Rentals</h3>
       <ol>${CONTRACT_TERMS.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
-      <p class="portal-terms-foot">การกดยอมรับและลงนามออนไลน์ถือเป็นการแสดงเจตนาตกลงตามเงื่อนไขข้างต้น และระบบจะบันทึกชื่อ เบอร์โทร และเวลาลงนามไว้ในสัญญาเช่าฉบับทางการ</p>
+      <p class="portal-terms-foot">การเซ็นลายมือชื่อจริงในกรอบและการกดยืนยันถือเป็นการแสดงเจตนาตกลงตามเงื่อนไขข้างต้น และระบบจะบันทึกลายมือชื่อ ชื่อ-นามสกุล เบอร์โทร และเวลาลงนามไว้ในสัญญาเช่าฉบับทางการ</p>
     </div>`;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Handwritten signature pad (pointer/touch + mouse, DPR-aware canvas)       */
+  /* ------------------------------------------------------------------------ */
+
+  const SIGNATURE_PAD_BG = '#fffdf7';
+  const SIGNATURE_INK_COLOR = '#0c2340';
+  const SIGNATURE_LINE_WIDTH = 2.6;
+  const SIGNATURE_MIN_INK = 150;
+  const SIGNATURE_MIN_WIDTH = 45;
+  const SIGNATURE_MIN_HEIGHT = 12;
+  const SIGNATURE_MIN_POINTS = 6;
+  const SIGNATURE_MAX_EXPORT_WIDTH = 900;
+  const SIGNATURE_EXPORT_MAX_BYTES = 330 * 1024;
+  let signaturePad = null;
+
+  function teardownSignaturePad() {
+    if (!signaturePad) return;
+    try { if (signaturePad.abort) signaturePad.abort.abort(); } catch (error) { /* ignore */ }
+    try { if (signaturePad.resizeObserver) signaturePad.resizeObserver.disconnect(); } catch (error) { /* ignore */ }
+    signaturePad = null;
+  }
+
+  function clearSignatureCanvasOnly() {
+    if (!signaturePad) return;
+    const ctx = signaturePad.ctx;
+    const canvas = signaturePad.canvas;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = SIGNATURE_PAD_BG;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  function redrawSignatureStrokes() {
+    if (!signaturePad) return;
+    const ctx = signaturePad.ctx;
+    ctx.strokeStyle = SIGNATURE_INK_COLOR;
+    ctx.fillStyle = SIGNATURE_INK_COLOR;
+    ctx.lineWidth = SIGNATURE_LINE_WIDTH;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    signaturePad.strokes.forEach((stroke) => {
+      const pts = stroke.points || [];
+      if (!pts.length) return;
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(pts[0].x, pts[0].y, SIGNATURE_LINE_WIDTH * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+    });
+  }
+
+  function signatureMetrics(strokes) {
+    let length = 0;
+    let points = 0;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    (strokes || []).forEach((stroke) => {
+      const pts = stroke.points || [];
+      points += pts.length;
+      pts.forEach((p, index) => {
+        if (index > 0) {
+          const prev = pts[index - 1];
+          length += Math.hypot(p.x - prev.x, p.y - prev.y);
+        }
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      });
+    });
+    if (!points) return { length: 0, points: 0, width: 0, height: 0 };
+    return { length, points, width: Math.max(0, maxX - minX), height: Math.max(0, maxY - minY) };
+  }
+
+  function isSignatureInkAcceptable(metrics) {
+    return Boolean(metrics && metrics.points >= SIGNATURE_MIN_POINTS
+      && metrics.length >= SIGNATURE_MIN_INK
+      && metrics.width >= SIGNATURE_MIN_WIDTH
+      && metrics.height >= SIGNATURE_MIN_HEIGHT);
+  }
+
+  function resizeSignaturePad() {
+    if (!signaturePad || !signaturePad.canvas) return;
+    const canvas = signaturePad.canvas;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const dpr = Math.min(3, Math.max(1, Number(window.devicePixelRatio) || 1));
+    const newWidth = Math.round(rect.width);
+    const newHeight = Math.round(rect.height);
+    const previousWidth = signaturePad.cssWidth;
+    const previousHeight = signaturePad.cssHeight;
+    if (previousWidth > 0 && previousHeight > 0 && signaturePad.strokes.length && (newWidth !== previousWidth || newHeight !== previousHeight)) {
+      const scaleX = newWidth / previousWidth;
+      const scaleY = newHeight / previousHeight;
+      signaturePad.strokes.forEach((stroke) => stroke.points.forEach((p) => { p.x *= scaleX; p.y *= scaleY; }));
+    }
+    signaturePad.cssWidth = newWidth;
+    signaturePad.cssHeight = newHeight;
+    signaturePad.dpr = dpr;
+    canvas.width = Math.max(1, Math.round(newWidth * dpr));
+    canvas.height = Math.max(1, Math.round(newHeight * dpr));
+    signaturePad.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    clearSignatureCanvasOnly();
+    redrawSignatureStrokes();
+  }
+
+  function exportSignaturePng() {
+    if (!signaturePad || !signaturePad.canvas || !signaturePad.strokes.length) return '';
+    const source = signaturePad.canvas;
+    const ratio = (source.height || 1) / (source.width || 1);
+    let targetWidth = Math.min(SIGNATURE_MAX_EXPORT_WIDTH, source.width || SIGNATURE_MAX_EXPORT_WIDTH);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const width = Math.max(280, Math.round(targetWidth));
+      const height = Math.max(48, Math.round(width * ratio));
+      const out = document.createElement('canvas');
+      out.width = width;
+      out.height = height;
+      const ctx = out.getContext('2d');
+      if (!ctx) return '';
+      ctx.fillStyle = SIGNATURE_PAD_BG;
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(source, 0, 0, width, height);
+      let dataUrl = '';
+      try { dataUrl = out.toDataURL('image/png'); } catch (error) { return ''; }
+      if (dataUrl.startsWith('data:image/png;base64,')) {
+        const b64 = dataUrl.slice('data:image/png;base64,'.length);
+        const padding = b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0);
+        const bytes = (b64.length * 3) / 4 - padding;
+        if (bytes <= SIGNATURE_EXPORT_MAX_BYTES) return dataUrl;
+      }
+      targetWidth *= 0.78;
+    }
+    return '';
+  }
+
+  function updateSignaturePadUi() {
+    const root = $('#sign-pad');
+    const placeholder = $('#sign-pad-placeholder');
+    const hidden = $('#sign-signature-image');
+    const clearBtn = $('#sign-clear');
+    const hasInk = Boolean(signaturePad && signaturePad.strokes.some((stroke) => stroke.points && stroke.points.length));
+    const metrics = signaturePad ? signatureMetrics(signaturePad.strokes) : null;
+    const ready = hasInk && isSignatureInkAcceptable(metrics);
+    if (root) {
+      root.dataset.hasInk = hasInk ? 'true' : 'false';
+      root.dataset.signatureReady = ready ? 'true' : 'false';
+    }
+    if (placeholder) placeholder.hidden = hasInk;
+    if (clearBtn) clearBtn.disabled = !hasInk;
+    if (hidden) hidden.value = ready ? (exportSignaturePng() || '') : '';
+  }
+
+  function signaturePointFromClient(clientX, clientY) {
+    if (!signaturePad) return { x: 0, y: 0 };
+    const rect = signaturePad.canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(signaturePad.cssWidth, clientX - rect.left)),
+      y: Math.max(0, Math.min(signaturePad.cssHeight, clientY - rect.top)),
+    };
+  }
+
+  function beginSignatureStroke(clientX, clientY, pointerId = null) {
+    if (!signaturePad) return;
+    const point = signaturePointFromClient(clientX, clientY);
+    const stroke = { points: [point] };
+    signaturePad.strokes.push(stroke);
+    signaturePad.activeStroke = stroke;
+    signaturePad.activePointerId = pointerId;
+    signaturePad.drawing = true;
+    const root = $('#sign-pad');
+    if (root) { root.dataset.hasInk = 'true'; root.dataset.signatureReady = 'false'; root.classList.remove('is-error'); }
+    const placeholder = $('#sign-pad-placeholder');
+    if (placeholder) placeholder.hidden = true;
+    const hidden = $('#sign-signature-image');
+    if (hidden) hidden.value = '';
+    const ctx = signaturePad.ctx;
+    ctx.fillStyle = SIGNATURE_INK_COLOR;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, SIGNATURE_LINE_WIDTH * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function extendSignatureStroke(clientX, clientY) {
+    if (!signaturePad || !signaturePad.drawing || !signaturePad.activeStroke) return;
+    const stroke = signaturePad.activeStroke;
+    const prev = stroke.points[stroke.points.length - 1];
+    const point = signaturePointFromClient(clientX, clientY);
+    if (Math.hypot(point.x - prev.x, point.y - prev.y) < 0.8) return;
+    stroke.points.push(point);
+    const ctx = signaturePad.ctx;
+    ctx.strokeStyle = SIGNATURE_INK_COLOR;
+    ctx.fillStyle = SIGNATURE_INK_COLOR;
+    ctx.lineWidth = SIGNATURE_LINE_WIDTH;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+  }
+
+  function endSignatureStroke(pointerId = null) {
+    if (!signaturePad || !signaturePad.drawing) return;
+    if (pointerId !== null && signaturePad.activePointerId !== null && pointerId !== signaturePad.activePointerId) return;
+    signaturePad.drawing = false;
+    signaturePad.activeStroke = null;
+    signaturePad.activePointerId = null;
+    updateSignaturePadUi();
+  }
+
+  function clearSignaturePad() {
+    if (!signaturePad) return;
+    signaturePad.strokes = [];
+    signaturePad.activeStroke = null;
+    signaturePad.activePointerId = null;
+    signaturePad.drawing = false;
+    clearSignatureCanvasOnly();
+    const root = $('#sign-pad');
+    if (root) { root.dataset.hasInk = 'false'; root.dataset.signatureReady = 'false'; root.classList.remove('is-error'); }
+    const placeholder = $('#sign-pad-placeholder');
+    if (placeholder) placeholder.hidden = false;
+    const hidden = $('#sign-signature-image');
+    if (hidden) hidden.value = '';
+    const clearBtn = $('#sign-clear');
+    if (clearBtn) clearBtn.disabled = true;
+    const msg = $('#sign-form-msg');
+    if (msg) { msg.hidden = true; msg.textContent = ''; msg.className = 'portal-form-msg'; }
+  }
+
+  function validateSignaturePad() {
+    if (!signaturePad) return { ok: false, error: 'ไม่พบกระดานเซ็นลายเซ็น กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง' };
+    const metrics = signatureMetrics(signaturePad.strokes);
+    if (!metrics.points) {
+      return { ok: false, error: 'กรุณาเซ็นลายเซ็นจริงในกรอบด้วยนิ้วหรือเมาส์ก่อนกดยืนยัน (ใช้ชื่อพิมพ์หรือชื่อ LINE แทนลายเซ็นไม่ได้)' };
+    }
+    if (!isSignatureInkAcceptable(metrics)) {
+      return { ok: false, error: 'ลายเซ็นสั้นเกินไปหรือเป็นการแตะจุดเดียว กรุณาเซ็นชื่อให้ชัดเจนในกรอบแล้วกดยืนยันอีกครั้ง' };
+    }
+    const dataUrl = exportSignaturePng();
+    if (!dataUrl) return { ok: false, error: 'บันทึกลายเซ็นไม่สำเร็จ กรุณาล้างลายเซ็นแล้วเซ็นใหม่อีกครั้ง' };
+    return { ok: true, dataUrl, metrics };
+  }
+
+  function setupSignaturePad() {
+    teardownSignaturePad();
+    const canvas = $('#sign-pad-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      const root = $('#sign-pad');
+      if (root) root.classList.add('is-unsupported');
+      return;
+    }
+    const pad = {
+      canvas,
+      ctx,
+      strokes: [],
+      activeStroke: null,
+      activePointerId: null,
+      drawing: false,
+      cssWidth: 0,
+      cssHeight: 0,
+      dpr: 1,
+      abort: new AbortController(),
+      resizeObserver: null,
+    };
+    signaturePad = pad;
+    const signal = pad.abort.signal;
+    const clearBtn = $('#sign-clear');
+    if (clearBtn) {
+      clearBtn.disabled = true;
+      clearBtn.addEventListener('click', (event) => { event.preventDefault(); clearSignaturePad(); }, { signal });
+    }
+    resizeSignaturePad();
+    clearSignatureCanvasOnly();
+    updateSignaturePadUi();
+
+    if (typeof window.PointerEvent === 'function') {
+      canvas.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
+        beginSignatureStroke(event.clientX, event.clientY, event.pointerId);
+      }, { signal });
+      canvas.addEventListener('pointermove', (event) => {
+        if (!signaturePad || !signaturePad.drawing || event.pointerId !== signaturePad.activePointerId) return;
+        event.preventDefault();
+        extendSignatureStroke(event.clientX, event.clientY);
+      }, { signal });
+      const finish = (event) => {
+        if (!signaturePad || !signaturePad.drawing) return;
+        endSignatureStroke(event && event.pointerId != null ? event.pointerId : null);
+      };
+      canvas.addEventListener('pointerup', finish, { signal });
+      canvas.addEventListener('pointercancel', finish, { signal });
+      canvas.addEventListener('lostpointercapture', finish, { signal });
+    } else {
+      canvas.addEventListener('mousedown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        beginSignatureStroke(event.clientX, event.clientY, 'mouse');
+      }, { signal });
+      window.addEventListener('mousemove', (event) => {
+        if (!signaturePad || !signaturePad.drawing || signaturePad.activePointerId !== 'mouse') return;
+        extendSignatureStroke(event.clientX, event.clientY);
+      }, { signal });
+      window.addEventListener('mouseup', () => {
+        if (!signaturePad || signaturePad.activePointerId !== 'mouse') return;
+        endSignatureStroke('mouse');
+      }, { signal });
+      canvas.addEventListener('touchstart', (event) => {
+        event.preventDefault();
+        const touch = event.changedTouches && event.changedTouches[0];
+        if (!touch) return;
+        beginSignatureStroke(touch.clientX, touch.clientY, touch.identifier);
+      }, { passive: false, signal });
+      canvas.addEventListener('touchmove', (event) => {
+        if (!signaturePad || !signaturePad.drawing) return;
+        event.preventDefault();
+        const touch = Array.from(event.changedTouches || []).find((item) => item.identifier === signaturePad.activePointerId) || (event.changedTouches && event.changedTouches[0]);
+        if (touch) extendSignatureStroke(touch.clientX, touch.clientY);
+      }, { passive: false, signal });
+      const touchEnd = (event) => {
+        if (!signaturePad || !signaturePad.drawing) return;
+        const touch = Array.from(event.changedTouches || []).find((item) => item.identifier === signaturePad.activePointerId);
+        if (touch) endSignatureStroke(touch.identifier);
+      };
+      canvas.addEventListener('touchend', touchEnd, { signal });
+      canvas.addEventListener('touchcancel', touchEnd, { signal });
+    }
+    if (typeof window.ResizeObserver === 'function') {
+      try {
+        const observer = new window.ResizeObserver(() => {
+          if (signaturePad === pad) resizeSignaturePad();
+        });
+        observer.observe(canvas);
+        pad.resizeObserver = observer;
+      } catch (error) { /* ignore */ }
+    } else {
+      window.addEventListener('resize', () => {
+        if (signaturePad === pad) resizeSignaturePad();
+      }, { signal });
+    }
   }
 
   function renderSign() {
@@ -805,6 +1160,7 @@
     const b = d.booking;
     const node = $('#sign-body');
     if (!node) return;
+    teardownSignaturePad();
     const status = clean(b.status, 'pending');
     const signedAt = clean(b.contractSignedAt);
     const contractDoc = (d.documents || []).filter((doc) => doc.docType === 'contract').slice(-1)[0] || null;
@@ -815,14 +1171,22 @@
     const latestResult = state.lastSignResult;
     const signerName = clean(b.contractSignerName || (latestResult && latestResult.contract && latestResult.contract.signerName), '');
     const docNo = clean((contractDoc && contractDoc.docNo) || (latestResult && latestResult.contract && latestResult.contract.docNo) || b.contractNo, '');
+    const rawSignatureImage = clean(b.contractSignatureImage || (latestResult && (latestResult.signatureImage || (latestResult.contract && latestResult.contract.signatureImage))) || '');
+    const signatureImage = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(rawSignatureImage) && rawSignatureImage.length <= 520000 ? rawSignatureImage : '';
+    const displaySigner = signerName || clean((b.customer && b.customer.name), 'ลูกค้า');
 
     let html = '';
     if (signedAt) {
+      const isHandwritten = Boolean(signatureImage) || clean(contractDoc && contractDoc.signatureMethod, '') === 'handwritten_canvas';
       html += `<div class="portal-result portal-result--success" id="sign-result" role="status" data-signed="true">
         <span class="portal-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
         <div>
-          <strong>${state.demo && latestResult ? 'โหมดตัวอย่าง: จำลองการลงนามแล้ว' : 'ลงนามสัญญาออนไลน์เรียบร้อยแล้ว'}</strong>
-          <p>ผู้ลงนาม ${esc(signerName || clean((b.customer && b.customer.name), 'ลูกค้า'))}${docNo ? ' · สัญญาเลขที่ ' + esc(docNo) : ''} · เมื่อ ${esc(thaiDateTime(signedAt))} น.</p>
+          <strong>${state.demo && latestResult ? 'โหมดตัวอย่าง: บันทึกลายเซ็นและจำลองการลงนามแล้ว' : (isHandwritten ? 'ลงนามสัญญาด้วยลายมือชื่อเรียบร้อยแล้ว' : 'ลงนามสัญญาออนไลน์เรียบร้อยแล้ว')}</strong>
+          <p>ผู้ลงนาม ${esc(displaySigner)}${docNo ? ' · สัญญาเลขที่ ' + esc(docNo) : ''} · เมื่อ ${esc(thaiDateTime(signedAt))} น.</p>
+          ${signatureImage ? `<figure class="portal-signed-signature" data-signed-signature>
+            <img src="${esc(signatureImage)}" alt="ลายมือชื่อจริงของผู้ลงนาม ${esc(displaySigner)}" data-signed-signature-img>
+            <figcaption>ลายมือชื่อจริงที่ลูกค้าเซ็นบนหน้าจอ (บันทึกไว้ในสัญญา A4)${state.demo ? ' · ภาพตัวอย่างในโหมดทดลอง' : ''}</figcaption>
+          </figure>` : ''}
           ${documentUrl ? `<a class="btn btn-gold btn-sm" href="${esc(documentUrl)}" target="_blank" rel="noopener" data-open-contract>เปิดสัญญา A4</a>` : '<p>สัญญาฉบับทางการจะแสดงในหัวข้อเอกสารด้านบน</p>'}
         </div>
       </div>`;
@@ -831,14 +1195,31 @@
       html += contractTermsHtml();
       html += `<form id="sign-form" class="portal-form" novalidate>
         <div class="portal-form-grid">
-          <label><span>ชื่อ-นามสกุลผู้เช่า (ตามบัตรประชาชน)</span><input id="sign-name" name="signerName" type="text" maxlength="120" autocomplete="name" value="${esc(clean((b.customer && b.customer.name) || b.customerName, ''))}" required></label>
+          <label class="portal-field-full" for="sign-name"><span>ชื่อ-นามสกุลจริง (ตามบัตรประชาชน/ใบขับขี่) <small>(จำเป็น)</small></span>
+            <input id="sign-name" name="signerName" type="text" maxlength="120" autocomplete="name" placeholder="เช่น นายสมชาย ใจดี (ตรงตามบัตรประชาชน/ใบขับขี่)" required>
+            <small class="portal-sign-name-hint">กรอกชื่อ-นามสกุลจริงตามบัตรประชาชนหรือใบขับขี่ให้ตรงกับเอกสารยืนยันตัวตน (ไม่ใช่ชื่อที่แสดงใน LINE) — ช่องนี้ใช้พิมพ์ชื่อคู่กับลายเซ็น ไม่สามารถใช้แทนลายเซ็นจริงได้</small>
+          </label>
           <label><span>เบอร์โทรติดต่อ</span><input id="sign-phone" name="phone" type="tel" inputmode="tel" maxlength="40" autocomplete="tel" value="${esc(clean((b.customer && b.customer.phone) || b.customerPhone, ''))}"></label>
         </div>
-        <label class="portal-check"><input type="checkbox" id="sign-accept" name="acceptedTerms"><span>ข้าพเจ้าได้อ่านและยอมรับข้อตกลงและเงื่อนไขการเช่าทั้งหมด รวมถึงยินยอมให้บันทึกชื่อ เบอร์โทร และเวลาลงนามอิเล็กทรอนิกส์ไว้ในสัญญา</span></label>
+        <div class="portal-field-full portal-sign-pad-field">
+          <span class="portal-label">ลายเซ็นจริงของผู้เช่า <small>(จำเป็น · ใช้นิ้วหรือปากกา/เมาส์เซ็นในกรอบด้านล่าง)</small></span>
+          <div class="sign-pad" id="sign-pad" data-has-ink="false" data-signature-ready="false">
+            <div class="sign-pad-stage">
+              <canvas id="sign-pad-canvas" class="sign-pad-canvas" width="640" height="220" tabindex="0" aria-label="กระดานเซ็นลายเซ็นจริงของผู้เช่า ใช้นิ้วหรือเมาส์เซ็นชื่อในกรอบ"></canvas>
+              <span class="sign-pad-placeholder" id="sign-pad-placeholder" aria-hidden="true">ใช้นิ้วหรือปากกาเซ็นชื่อในกรอบนี้</span>
+            </div>
+            <div class="sign-pad-bar">
+              <span class="sign-pad-hint">ลายเซ็นจะถูกบันทึกเป็นภาพ PNG และแนบไว้ในสัญญา A4 โดยตรง</span>
+              <button type="button" class="btn btn-outline-navy btn-sm" id="sign-clear" disabled>ล้างลายเซ็น</button>
+            </div>
+          </div>
+          <input type="hidden" id="sign-signature-image" name="signatureImage" value="">
+        </div>
+        <label class="portal-check"><input type="checkbox" id="sign-accept" name="acceptedTerms"><span>ข้าพเจ้าได้อ่านและยอมรับข้อตกลงและเงื่อนไขการเช่าทั้งหมด รวมถึงยินยอมให้บันทึกลายมือชื่อ ชื่อ-นามสกุล เบอร์โทร และเวลาลงนามอิเล็กทรอนิกส์ไว้ในสัญญา</span></label>
         <p id="sign-form-msg" class="portal-form-msg" role="status" hidden></p>
         <div class="portal-form-actions">
-          <button type="submit" id="sign-submit" class="btn btn-gold btn-lg">ยอมรับและลงนามออนไลน์</button>
-          <span class="portal-form-hint">หลังลงนาม ระบบจะออกร่างสัญญาฉบับทางการและแจ้งแอดมินทันที</span>
+          <button type="submit" id="sign-submit" class="btn btn-gold btn-lg">ยืนยันและลงนามด้วยลายเซ็นนี้</button>
+          <span class="portal-form-hint">กรุณาเซ็นลายมือชื่อจริงในกรอบก่อนกดยืนยัน — หลังลงนาม ระบบจะออกร่างสัญญาฉบับทางการและแจ้งแอดมินทันที</span>
         </div>
       </form>`;
     } else {
@@ -850,6 +1231,7 @@
       html += `<details class="portal-terms-details" open><summary>ข้อตกลงและเงื่อนไขการเช่า (ฉบับอ่านล่วงหน้า)</summary>${contractTermsHtml()}</details>`;
     }
     node.innerHTML = html;
+    if ($('#sign-form')) setupSignaturePad();
   }
 
   function renderTimeline() {
@@ -1001,7 +1383,11 @@
     if (state.demo || !Line || !state.ref || !state.token) return false;
     const res = await Line.status(state.ref, state.token);
     if (res && res.ok) {
+      const previousSignature = state.data && state.data.booking ? clean(state.data.booking.contractSignatureImage) : '';
       state.data = normalizePayload(res);
+      if (previousSignature && state.data.booking && state.data.booking.contractSignedAt && !clean(state.data.booking.contractSignatureImage)) {
+        state.data.booking.contractSignatureImage = previousSignature;
+      }
       renderPortal();
       return true;
     }
@@ -1010,6 +1396,7 @@
   }
 
   async function loadStatus(ref, token) {
+    teardownSignaturePad();
     state.ref = ref;
     state.token = token;
     state.demo = false;
@@ -1037,6 +1424,7 @@
   }
 
   function enterDemo() {
+    teardownSignaturePad();
     state.demo = true;
     state.mode = 'demo';
     state.ref = 'BK-2569-0001';
@@ -1511,9 +1899,18 @@
     const phone = clean(($('#sign-phone') || {}).value).slice(0, 40);
     const accepted = Boolean(($('#sign-accept') || {}).checked);
     const msgSel = '#sign-form-msg';
-    if (signerName.length < 2) { setFormMessage(msgSel, 'กรุณากรอกชื่อ-นามสกุลผู้เช่าที่จะลงนาม (อย่างน้อย 2 ตัวอักษร)', true); return; }
+    if (signerName.length < 2) { setFormMessage(msgSel, 'กรุณากรอกชื่อ-นามสกุลจริงตามบัตรประชาชน/ใบขับขี่ (อย่างน้อย 2 ตัวอักษร และไม่ใช่ชื่อที่แสดงใน LINE)', true); return; }
     if (phone && !/^[0-9+\-()\s]{6,20}$/.test(phone)) { setFormMessage(msgSel, 'รูปแบบเบอร์โทรไม่ถูกต้อง เช่น 081-234-5678', true); return; }
     if (!accepted) { setFormMessage(msgSel, 'กรุณาติ๊กยอมรับข้อตกลงและเงื่อนไขการเช่าก่อนยืนยันลงนาม', true); return; }
+    const signature = validateSignaturePad();
+    if (!signature.ok) {
+      setFormMessage(msgSel, signature.error, true);
+      const padRoot = $('#sign-pad');
+      if (padRoot) padRoot.classList.add('is-error');
+      showToast(signature.error, true);
+      return;
+    }
+    const signatureImage = signature.dataUrl;
 
     const button = $('#sign-submit');
     const nowIso = new Date().toISOString();
@@ -1521,10 +1918,11 @@
       state.data.booking.contractSignedAt = nowIso;
       state.data.booking.contractSignerName = signerName;
       state.data.booking.contractSignerPhone = phone;
+      state.data.booking.contractSignatureImage = signatureImage;
       state.data.booking.canSignContract = false;
-      appendLocalEvent('contract_signed', 'ลูกค้ายืนยันและลงนามสัญญาออนไลน์ ' + clean(state.data.booking.contractNo, 'CT-2569-0001') + ' โดย ' + signerName + ' (โหมดตัวอย่าง)', 'customer');
-      state.lastSignResult = { contract: { docNo: clean(state.data.booking.contractNo, 'CT-2569-0001'), signerName, signedAt: nowIso, viewUrl: '' }, alreadySigned: false, demo: true };
-      showToast('โหมดตัวอย่าง: จำลองการลงนามสัญญาแล้ว');
+      appendLocalEvent('contract_signed', 'ลูกค้าเซ็นลายมือชื่อและลงนามสัญญาออนไลน์ ' + clean(state.data.booking.contractNo, 'CT-2569-0001') + ' โดย ' + signerName + ' (โหมดตัวอย่าง)', 'customer');
+      state.lastSignResult = { contract: { docNo: clean(state.data.booking.contractNo, 'CT-2569-0001'), signerName, signedAt: nowIso, viewUrl: '' }, signatureImage, alreadySigned: false, demo: true };
+      showToast('โหมดตัวอย่าง: บันทึกลายเซ็นและจำลองการลงนามสัญญาแล้ว');
       renderPortal();
       const resNode = $('#sign-result');
       if (resNode) resNode.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1535,9 +1933,15 @@
       return;
     }
     setFormMessage(msgSel, '');
-    setButtonBusy(button, true, 'กำลังบันทึกลงนาม…');
-    const res = await Line.signContract(state.ref, state.token, { signerName, acceptedTerms: true, phone });
-    setButtonBusy(button, false, '', 'ยอมรับและลงนามออนไลน์');
+    setButtonBusy(button, true, 'กำลังบันทึกลายเซ็นและลงนาม…');
+    const res = await Line.signContract(state.ref, state.token, {
+      signerName,
+      acceptedTerms: true,
+      phone,
+      signatureImage,
+      signatureMethod: 'handwritten_canvas',
+    });
+    setButtonBusy(button, false, '', 'ยืนยันและลงนามด้วยลายเซ็นนี้');
     if (!res || !res.ok) {
       setFormMessage(msgSel, clean(res && res.error, 'บันทึกลงนามไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'), true);
       showToast(clean(res && res.error, 'บันทึกลงนามไม่สำเร็จ'), true);
@@ -1545,12 +1949,19 @@
     }
     const contract = res.contract && typeof res.contract === 'object' ? res.contract : {};
     const signedAt = clean(contract.signedAt) || nowIso;
-    state.lastSignResult = { contract, alreadySigned: Boolean(res.alreadySigned) };
+    state.lastSignResult = { contract, alreadySigned: Boolean(res.alreadySigned), signatureImage };
     state.data.booking.contractSignedAt = signedAt;
     state.data.booking.contractSignerName = clean(contract.signerName, signerName);
+    state.data.booking.contractSignatureImage = signatureImage;
     state.data.booking.canSignContract = false;
     if (res.booking && typeof res.booking === 'object') {
-      state.data.booking = { ...state.data.booking, ...res.booking, contractSignedAt: signedAt, canSignContract: false };
+      state.data.booking = {
+        ...state.data.booking,
+        ...res.booking,
+        contractSignedAt: signedAt,
+        canSignContract: false,
+        contractSignatureImage: clean(res.booking.contractSignatureImage) || signatureImage,
+      };
     }
     if (contract.docNo) {
       const exists = state.data.documents.some((doc) => doc.docNo === contract.docNo && doc.docType === 'contract');
@@ -1563,12 +1974,13 @@
           issuedAt: contract.issuedAt || signedAt,
           signedAt,
           signerName: clean(contract.signerName, signerName),
+          signatureMethod: clean(contract.signatureMethod, 'handwritten_canvas'),
           viewUrl: clean(contract.viewUrl),
         });
       }
     }
-    appendLocalEvent('contract_signed', 'ลูกค้ายืนยันและลงนามสัญญาออนไลน์ ' + clean(contract.docNo, '') + ' โดย ' + signerName, 'customer');
-    showToast('ลงนามสัญญาออนไลน์เรียบร้อยแล้ว');
+    appendLocalEvent('contract_signed', 'ลูกค้าเซ็นลายมือชื่อและลงนามสัญญาออนไลน์ ' + clean(contract.docNo, '') + ' โดย ' + signerName, 'customer');
+    showToast('บันทึกลายเซ็นและลงนามสัญญาออนไลน์เรียบร้อยแล้ว');
     renderPortal();
     refreshStatus({ silent: true }).then((ok) => { if (ok) renderPortal(); });
   }
@@ -1662,10 +2074,13 @@
     const params = new URLSearchParams(location.search);
     const ref = clean(params.get('ref'));
     const token = clean(params.get('t'));
+    const demoParam = clean(params.get('demo')).toLowerCase();
     if (ref && token) {
       void loadStatus(ref, token);
     } else if (ref || token) {
       showLookup('ลิงก์ติดตามสถานะไม่ครบถ้วน (ต้องมีทั้งรหัสการจองและโทเค็น) — กรุณากดลิงก์ล่าสุดจาก LINE อีกครั้ง');
+    } else if (demoParam === '1' || demoParam === 'true') {
+      enterDemo();
     } else {
       showLookup();
     }
