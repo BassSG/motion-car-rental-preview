@@ -91,6 +91,18 @@
   const pickupTime = form.querySelector('#pickup-time');
   const returnTime = form.querySelector('#return-time');
   const defaultTime = '09:00';
+  for (const field of [pickupTime, returnTime]) {
+    const slots = [];
+    for (let minutes = 8 * 60; minutes <= 20 * 60; minutes += 30) {
+      const hour = String(Math.floor(minutes / 60)).padStart(2, '0');
+      const minute = String(minutes % 60).padStart(2, '0');
+      const time = hour + ':' + minute;
+      slots.push(new Option(time + ' น.', time, time === defaultTime));
+    }
+    field.replaceChildren(...slots);
+    field.value = defaultTime;
+  }
+  let returnTimeEdited = false;
   const destinationSelect = form.querySelector('#destination-province');
   const priceEstimate = document.querySelector('#price-estimate');
   const tripNoteInput = form.querySelector('#trip-note');
@@ -1255,7 +1267,14 @@
   }
   if (pickup) pickup.addEventListener('change', handleDateRangeChange);
   if (returnDate) returnDate.addEventListener('change', handleDateRangeChange);
-  [pickupTime, returnTime].forEach((field) => field.addEventListener('input', handleDateRangeChange));
+  pickupTime.addEventListener('input', () => {
+    if (!returnTimeEdited) returnTime.value = pickupTime.value;
+    handleDateRangeChange();
+  });
+  returnTime.addEventListener('input', () => {
+    returnTimeEdited = true;
+    handleDateRangeChange();
+  });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     void (async () => {
