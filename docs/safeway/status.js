@@ -368,7 +368,8 @@
     const status = clean(b.status);
     const deposit = clean(b.depositStatus);
     if (status === 'cancelled') return '<span class="portal-pill portal-pill--muted">ไม่มียอดต้องชำระ</span>';
-    if (status === 'returned' || status === 'closed') return '<span class="portal-pill portal-pill--done">ปิดยอดแล้ว</span>';
+    if (status === 'closed') return '<span class="portal-pill portal-pill--done">ปิดยอดแล้ว</span>';
+    if (status === 'returned') return '<span class="portal-pill portal-pill--muted">รอร้านปิดยอด</span>';
     if (deposit === 'confirmed') return '<span class="portal-pill portal-pill--ok">ยืนยันมัดจำแล้ว</span>';
     if (deposit === 'review') return '<span class="portal-pill portal-pill--warn">รอตรวจสอบสลิป</span>';
     if (deposit === 'rejected') return '<span class="portal-pill portal-pill--danger">สลิปไม่ผ่าน · ส่งใหม่</span>';
@@ -438,7 +439,7 @@
     const status = clean(b.status, 'pending');
     const depositAmount = Math.max(0, num(b.bookingDepositAmount));
     const depositStatus = clean(b.depositStatus, 'none');
-    const approved = ['confirmed', 'picked_up', 'returned'].includes(status);
+    const approved = ['confirmed', 'picked_up', 'returned', 'closed'].includes(status);
     const cancelled = status === 'cancelled';
     const zeroDeposit = depositAmount <= 0;
     const depositDone = approved && (zeroDeposit || depositStatus === 'confirmed');

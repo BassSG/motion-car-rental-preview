@@ -1610,6 +1610,87 @@
     return 'รถที่ว่างในช่วงวันเวลานี้: ' + free.map((v) => esc(v.name)).join(', ');
   }
 
+  function serverBookingOperationForm(b) {
+    if (!b.serverSynced) return '';
+    if (b.status === 'returned') {
+      const balance = Math.max(0, Number(b.serverRentalBalance) || 0);
+      return `<details class="detail-box">
+        <summary>เคลียร์ยอดและปิดงาน</summary>
+        <form class="admin-form" data-booking-operation="close_booking">
+          <p>ยอดค่าเช่าคงเหลือ <strong>${money(balance)} บาท</strong></p>
+          ${balance > 0 ? `<label>วิธีชำระ <select name="method" required>
+            <option value="">เลือกวิธีชำระ</option><option value="transfer">โอนเงิน</option><option value="cash">เงินสด</option><option value="other">อื่น ๆ</option>
+          </select></label><label><input type="checkbox" name="received" required> ได้รับชำระ ${money(balance)} บาทแล้ว</label>` : ''}
+          <button class="btn btn-gold btn-sm" type="submit">ยืนยันปิดงาน</button>
+          <p role="status" data-operation-message hidden></p>
+        </form>
+      </details>`;
+    }
+    const extend = b.status === 'picked_up';
+    if (!extend && !['pending', 'confirmed'].includes(b.status)) return '';
+    const label = extend ? 'ต่อเวลาเช่า' : 'เลื่อนวันหรือเวลานัด';
+    return `<details class="detail-box">
+      <summary>${label}</summary>
+      <form class="admin-form" data-booking-operation="${extend ? 'extend_booking' : 'reschedule'}">
+        ${extend ? '' : `<label>วันรับรถ <input type="date" name="pickupDate" value="${esc(b.pickup)}" required></label>
+          <label>เวลารับรถ <input type="time" name="pickupTime" value="${esc(b.pickupTime)}" required></label>`}
+        <label>วันคืนรถ <input type="date" name="returnDate" value="${esc(b.return)}" required></label>
+        <label>เวลาคืนรถ <input type="time" name="returnTime" value="${esc(b.returnTime)}" required></label>
+        ${b.contractSignedAt ? '<p>สัญญาที่ลงนามแล้วเก็บตามเดิม กรุณาบันทึกข้อตกลงแก้ไขกับลูกค้าก่อนเปลี่ยนคิว</p>' : ''}
+        <label>เหตุผล <input type="text" name="reason" maxlength="300" ${b.contractSignedAt ? 'required' : ''}></label>
+        <button class="btn btn-gold btn-sm" type="submit">บันทึก${label}</button>
+        <p role="status" data-operation-message hidden></p>
+      </form>
+    </details>`;
+  }
+
+  async function submitBookingOperation(form) {
+    const booking = bookingById(state.openBookingId);
+    const message = form.querySelector('[data-operation-message]');
+    const submit = form.querySelector('button[type="submit"]');
+    if (!booking?.serverSynced || submit.disabled) return;
+    const show = (text) => { message.hidden = false; message.textContent = text; };
+    if (!LineBridge?.enabled || !LineBridge.hasAdminKey()) {
+      show('กรุณาเชื่อมต่อระบบกลางด้วยสิทธิ์แอดมินก่อนบันทึก');
+      return;
+    }
+
+    const action = form.dataset.bookingOperation;
+    const values = Object.fromEntries(new FormData(form));
+    const payload = { ...values, action, notifyLine: false, expectedUpdatedAt: booking.updatedAt };
+    if (action === 'close_booking') {
+      payload.balanceReceived = values.received ? booking.serverRentalBalance : 0;
+      delete payload.received;
+    }
+    const fingerprint = JSON.stringify(payload);
+    if (form.dataset.quoteFor === fingerprint) payload.expectedTotal = Number(form.dataset.quoteTotal);
+    submit.disabled = true;
+    show('กำลังบันทึกกับระบบกลาง…');
+    let result;
+    try { result = await LineBridge.bookingAction(booking.serverRef || booking.ref, payload); }
+    catch { result = { ok: false, error: 'เชื่อมต่อระบบกลางไม่สำเร็จ กรุณาลองอีกครั้ง' }; }
+    finally { submit.disabled = false; }
+    if (!result?.ok) {
+      if (result?.code === 'REVIEW_RENTAL_TOTAL') {
+        form.dataset.quoteFor = fingerprint;
+        form.dataset.quoteTotal = String(result.rentalTotal);
+        show(`ยอดค่าเช่าใหม่ ${money(result.rentalTotal)} บาท กดบันทึกอีกครั้งเพื่อยืนยันยอดนี้`);
+      } else {
+        show(result?.error || 'บันทึกไม่สำเร็จ กรุณาตรวจข้อมูลอีกครั้ง');
+      }
+      return;
+    }
+
+    mergeWorkerBooking(result.booking, booking);
+    updateBootstrapBooking(result.booking);
+    Store.save(state.db);
+    renderAll();
+    if (state.openBookingId === booking.id && el.bookingDialog.open) {
+      renderBookingDetail(booking.id);
+      showBookingActionMsg(result.adminReplyText || 'บันทึกในระบบกลางแล้ว', 'success');
+    }
+  }
+
   function renderBookingDetail(id) {
     const b = bookingById(id);
     if (!b) { closeDialog(el.bookingDialog); return; }
@@ -1629,7 +1710,7 @@
       actions.push('<button type="button" class="btn btn-outline-navy btn-sm" data-status-action="cancel">ยกเลิกการจอง</button>');
     } else if (b.status === 'picked_up') {
       actions.push('<button type="button" class="btn btn-gold btn-sm" data-status-action="returned">ลูกค้าคืนรถแล้ว</button>');
-    } else if (b.status === 'returned') {
+    } else if (b.status === 'returned' && !b.serverSynced) {
       actions.push('<button type="button" class="btn btn-gold btn-sm" data-status-action="closed">ปิดงาน (ต้องเคลียร์ยอดและเงินประกัน)</button>');
     }
 
@@ -1656,10 +1737,11 @@
         </button>
       </div>
       ${conflictAlertFor(b)}
+      ${serverBookingOperationForm(b)}
       <div class="booking-action-msg" hidden></div>
       <div class="booking-actions">
         ${actions.join('')}
-        <button type="button" class="btn btn-outline-navy btn-sm" data-edit-booking="${esc(b.id)}">แก้ไขการจอง</button>
+        ${b.serverSynced ? '' : `<button type="button" class="btn btn-outline-navy btn-sm" data-edit-booking="${esc(b.id)}">แก้ไขการจอง</button>`}
         <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="invoice" data-doc-booking="${esc(b.id)}">ใบแจ้งหนี้${invCount ? ' (' + invCount + ')' : ''}</button>
         <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">สัญญาเช่า${conCount ? ' (' + conCount + ')' : ''}</button>
       </div>
@@ -3239,6 +3321,8 @@
       holdExpiresAt,
       actualPickupAt,
       actualReturnAt,
+      closedAt: src.closedAt || base.closedAt || null,
+      serverRentalBalance: lineNum(linePick(src.rentalBalance, base.serverRentalBalance), 0),
       lateReturnMinutes: lineNum(linePick(src.lateReturnMinutes, base.lateReturnMinutes), 0),
       docs,
       documents,
@@ -4693,6 +4777,11 @@
   });
 
   el.bookingBody.addEventListener('submit', (event) => {
+    if (event.target.matches('[data-booking-operation]')) {
+      event.preventDefault();
+      void submitBookingOperation(event.target);
+      return;
+    }
     if (event.target.id === 'booking-pay-form') {
       event.preventDefault();
       const b = bookingById(state.openBookingId);
