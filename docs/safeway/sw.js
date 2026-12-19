@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v8-evidence-drive';
+const CACHE = CACHE_PREFIX + 'v8-admin-alert-flex';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',

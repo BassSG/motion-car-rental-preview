@@ -3667,7 +3667,7 @@
           <li><strong>ซิงก์ข้อมูล LINE OA</strong><span>ระบบจะดึงชื่อบอท Basic ID โควตาข้อความ สถานะ Webhook ฐานลูกค้า และประวัติแจ้งเตือนล่าสุด</span></li>
           <li><strong>ทดสอบส่ง Flex &amp; ตั้งค่า</strong><span>กด “ส่งทดสอบเข้า LINE แอดมิน” ที่การ์ดใดก็ได้ และตั้งค่าบัญชีโอนเงิน/มัดจำ/ประกัน/LIFF ให้ตรงกับร้านก่อนเปิดใช้จริง</span></li>
         </ol>
-        <p class="line-hint">ระหว่างออฟไลน์ แกลเลอรี Flex ทั้ง 22 การ์ดด้านล่างยังแสดงจากชุดตัวอย่างในเครื่องได้ตามปกติ</p>
+        <p class="line-hint">ระหว่างออฟไลน์ แกลเลอรี Flex ด้านล่างยังแสดงจากชุดตัวอย่างในเครื่องได้ตามปกติ</p>
       </section>`;
     }
     const stats = boot.stats && typeof boot.stats === 'object' ? boot.stats : {};
@@ -3795,7 +3795,7 @@
       <div class="admin-card-head line-gallery-head">
         <div>
           <h2 id="line-flex-title">แกลเลอรีพรีวิว Flex Message พรีเมียม</h2>
-          <p class="admin-muted">21 แบบ · <span data-line-flex-count>${total}</span> การ์ด (ฝั่งแอดมิน A1–A10 และฝั่งลูกค้า C1–C11) · ธีม Executive Navy &amp; Champagne Gold — <span data-line-flex-source>${esc(source)}</span></p>
+          <p class="admin-muted">${catalog.logicalCount} แบบ · <span data-line-flex-count>${total}</span> การ์ด · แยกสีตามความสำคัญสำหรับแอดมิน · <span data-line-flex-source>${esc(source)}</span></p>
         </div>
         <span class="line-chip ${lineState.catalogSource === 'live' ? 'is-ok' : 'is-muted'}">${lineState.catalogSource === 'live' ? 'LIVE CATALOG' : 'LOCAL PREVIEW'}</span>
       </div>
@@ -3973,7 +3973,7 @@
     };
     const filters = $('#line-flex-filters');
     if (filters) {
-      const defs = [['all', 'ทั้งหมด'], ['admin', 'ฝั่งแอดมิน A1–A10'], ['customer', 'ฝั่งลูกค้า C1–C11']];
+      const defs = [['all', 'ทั้งหมด'], ['admin', 'ฝั่งแอดมิน'], ['customer', 'ฝั่งลูกค้า C1–C11']];
       filters.innerHTML = defs.map(([key, label]) => `<button type="button" class="line-filter-btn${lineState.filter === key ? ' is-active' : ''}" data-line-filter="${key}" aria-pressed="${lineState.filter === key ? 'true' : 'false'}">${label} <b>${counts[key]}</b></button>`).join('');
     }
     const visible = lineState.filter === 'all' ? list : list.filter((t) => t.audience === lineState.filter);
