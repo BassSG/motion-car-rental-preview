@@ -15438,6 +15438,30 @@ html[data-theme="dark"] .portal-finance-row.is-highlight {
   overflow-wrap: anywhere;
 }
 
+/* Admin: lessor signature pad inside the booking detail dialog */
+.detail-box--lessor-sign,
+.admin-lessor-sign {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.admin-lessor-sign > p {
+  margin: 0;
+}
+
+.admin-lessor-sign .portal-sign-pad-field {
+  min-width: 0;
+}
+
+.admin-lessor-sign .sign-pad {
+  width: 100%;
+}
+
+.admin-lessor-sign #lessor-sign-msg {
+  margin: 0;
+}
+
 @media (max-width: 520px) {
   .admin-signature-meta {
     grid-template-columns: 1fr;

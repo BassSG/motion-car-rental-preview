@@ -1055,19 +1055,31 @@
 
   function docCardHtml(doc, label) {
     const viewUrl = clean(doc.viewUrl);
+    const isContract = doc.docType === 'contract';
+    const isSuperseded = clean(doc.status) === 'superseded';
     const isSigned = clean(doc.status) === 'signed' || Boolean(doc.signedAt);
+    const lessorSigned = Boolean(doc.lessorSignedAt);
+    const customerLabel = isSigned
+      ? (clean(doc.signatureMethod) === 'handwritten_canvas' ? 'ลงนามด้วยลายมือชื่อแล้ว' : 'ลงนามออนไลน์แล้ว') + (doc.signerName ? ' โดย ' + doc.signerName : '')
+      : '';
+    const bilateralLabel = isSuperseded
+      ? 'ฉบับเดิม (เก็บเป็นประวัติ)'
+      : (isContract && isSigned
+        ? (lessorSigned ? 'ลงนามครบสองฝ่ายแล้ว' + (doc.lessorSignerName ? ' · ผู้ให้เช่า ' + doc.lessorSignerName : '') : 'รอผู้ให้เช่าลงนาม')
+        : '');
     const metaBits = [
       'ฉบับที่ ' + Math.max(1, Math.round(num(doc.version, 1))),
       doc.issuedAt ? 'ออกเมื่อ ' + thaiDateTime(doc.issuedAt) : '',
-      isSigned ? (clean(doc.signatureMethod) === 'handwritten_canvas' ? 'ลงนามด้วยลายมือชื่อแล้ว' : 'ลงนามออนไลน์แล้ว') + (doc.signerName ? ' โดย ' + doc.signerName : '') : '',
+      customerLabel,
+      bilateralLabel,
     ].filter(Boolean).join(' · ');
     const btn = viewUrl
       ? `<a class="btn btn-gold btn-sm" href="${esc(viewUrl)}" target="_blank" rel="noopener">เปิดดู / พิมพ์ A4</a>`
       : '<span class="portal-pill portal-pill--muted">ยังไม่มีลิงก์เอกสาร</span>';
-    return `<article class="portal-doc-card" data-doc-type="${esc(doc.docType || '')}">
-      <span class="portal-doc-mark" aria-hidden="true">${doc.docType === 'contract' ? 'สัญญา' : 'บิล'}</span>
+    return `<article class="portal-doc-card" data-doc-type="${esc(doc.docType || '')}" data-doc-status="${esc(doc.status || '')}" data-signing-status="${esc(doc.signingStatus || '')}">
+      <span class="portal-doc-mark" aria-hidden="true">${isContract ? 'สัญญา' : 'บิล'}</span>
       <div class="portal-doc-info">
-        <span class="portal-doc-kicker">${esc(label)}</span>
+        <span class="portal-doc-kicker">${esc(label)}${isSuperseded ? ' · ฉบับเดิม' : ''}</span>
         <strong>${esc(clean(doc.docNo, '—'))}</strong>
         <small>${esc(metaBits)}</small>
       </div>
@@ -1114,15 +1126,26 @@
     const signerName = clean(b.contractSignerName || (b.customer && b.customer.name) || b.customerName, 'ลูกค้า');
     const rawSignature = clean(b.contractSignatureImage);
     const signatureImage = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(rawSignature) && rawSignature.length <= 520000 ? rawSignature : '';
+    const lessorSignedAt = clean(b.lessorSignedAt);
+    const lessorSignerName = clean(b.lessorSignerName);
+    const rawLessorSignature = clean(b.lessorSignatureImage);
+    const lessorSignatureImage = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(rawLessorSignature) && rawLessorSignature.length <= 520000 ? rawLessorSignature : '';
     const bothDocs = invoices.length > 0 && contracts.length > 0;
-    return `<div class="portal-result portal-result--success" id="documents-signed-banner" data-step3-ready role="status">
+    const statusHeadline = lessorSignedAt
+      ? `${state.demo ? 'โหมดตัวอย่าง: ' : ''}สัญญาลงนามครบทั้งสองฝ่ายแล้ว · เอกสารฉบับสมบูรณ์พร้อมเปิดดู`
+      : `${state.demo ? 'โหมดตัวอย่าง: ' : ''}ลงนามผู้เช่าเรียบร้อย · ขั้นที่ 3/3 รอผู้ให้เช่าลงนาม (ใบแจ้งหนี้พร้อมแล้ว)`;
+    return `<div class="portal-result portal-result--success" id="documents-signed-banner" data-step3-ready data-signing-status="${lessorSignedAt ? 'completed' : 'pending_lessor'}" role="status">
       <span class="portal-result-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
       <div>
-        <strong>${state.demo ? 'โหมดตัวอย่าง: ' : ''}ลงนามสัญญาเรียบร้อย · ขั้นที่ 3/3 ใบแจ้งหนี้และเอกสารพร้อมแล้ว</strong>
-        <p>ผู้ลงนาม ${esc(signerName)} · เมื่อ ${esc(thaiDateTime(info.signedAt))} น.${bothDocs ? ' · เปิดดูหรือบันทึก PDF A4 ได้จากรายการด้านล่าง' : ''}</p>
+        <strong>${statusHeadline}</strong>
+        <p>ผู้เช่าลงนาม ${esc(signerName)} · เมื่อ ${esc(thaiDateTime(info.signedAt))} น.${lessorSignedAt ? ` · ผู้ให้เช่าลงนาม ${esc(lessorSignerName || 'ผู้มีอำนาจลงนาม')} เมื่อ ${esc(thaiDateTime(lessorSignedAt))} น.` : ' · อยู่ระหว่างรอผู้มีอำนาจฝั่งร้านลงนาม'}${bothDocs ? ' · เปิดดูหรือบันทึก PDF A4 ได้จากรายการด้านล่าง' : ''}</p>
         ${signatureImage ? `<figure class="portal-signed-signature" data-step3-signature>
           <img src="${esc(signatureImage)}" alt="ลายมือชื่อจริงของผู้ลงนาม ${esc(signerName)}" data-signed-signature-img>
           <figcaption>ลายมือชื่อจริงที่ลูกค้าเซ็นบนหน้าจอ (บันทึกไว้ในสัญญา A4)${state.demo ? ' · ภาพตัวอย่างในโหมดทดลอง' : ''}</figcaption>
+        </figure>` : ''}
+        ${lessorSignatureImage ? `<figure class="portal-signed-signature" data-step3-lessor-signature>
+          <img src="${esc(lessorSignatureImage)}" alt="ลายมือชื่อจริงของผู้ให้เช่า ${esc(lessorSignerName || 'ผู้มีอำนาจลงนาม')}" data-lessor-signed-signature-img>
+          <figcaption>ลายมือชื่อจริงของผู้มีอำนาจฝั่งผู้ให้เช่า (บันทึกไว้ในสัญญาฉบับสมบูรณ์ A4)</figcaption>
         </figure>` : ''}
       </div>
     </div>`;
@@ -1135,10 +1158,16 @@
     const docs = d.documents || [];
     const invoices = docs.filter((doc) => doc && doc.docType === 'invoice');
     const contracts = docs.filter((doc) => doc && doc.docType === 'contract');
+    const activeContracts = contracts.filter((doc) => clean(doc.status) !== 'superseded');
+    const archivedContracts = contracts.filter((doc) => clean(doc.status) === 'superseded');
+    const latestContract = activeContracts.length ? activeContracts[activeContracts.length - 1] : contracts[contracts.length - 1];
     const info = workflowInfo();
     let html = step3SignedBannerHtml(info, invoices, contracts);
     if (invoices.length) html += `<div class="portal-doc-group">${docCardHtml(invoices[invoices.length - 1], 'ใบแจ้งหนี้ / ใบเสร็จรับเงิน')}</div>`;
-    if (contracts.length) html += `<div class="portal-doc-group">${docCardHtml(contracts[contracts.length - 1], 'สัญญาเช่ารถ Safeway Car Rentals')}</div>`;
+    if (latestContract) html += `<div class="portal-doc-group">${docCardHtml(latestContract, 'สัญญาเช่ารถ Safeway Car Rentals')}</div>`;
+    if (archivedContracts.length) {
+      html += `<div class="portal-doc-group" data-contract-history>${archivedContracts.map((doc) => docCardHtml(doc, 'ประวัติสัญญาฉบับเดิม')).join('')}</div>`;
+    }
     if (!invoices.length || !contracts.length) html += preliminarySummaryHtml();
     if ((invoices.length || contracts.length) && (!invoices.length || !contracts.length)) {
       const note = info.signDone && !invoices.length

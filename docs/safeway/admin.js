@@ -207,6 +207,7 @@
   function closeDialog(dialog) {
     if (!dialog) return;
     if (dialog === el.imageDialog) clearImagePreview();
+    if (dialog === el.bookingDialog) teardownLessorPad();
     if (typeof dialog.close === 'function') {
       if (dialog.open) dialog.close();
     } else {
@@ -1553,6 +1554,12 @@
     const signedAt = String((b && b.contractSignedAt) || '').trim();
     const signer = String((b && b.contractSignerName) || '').trim();
     const phone = String((b && b.contractSignerPhone) || '').trim();
+    const lessorImg = adminSafeSignatureImage(b && b.lessorSignatureImage);
+    const lessorSignedAt = String((b && b.lessorSignedAt) || '').trim();
+    const lessorSigner = String((b && b.lessorSignerName) || '').trim();
+    const lessorTitle = String((b && b.lessorSignerTitle) || '').trim();
+    const contracts = Array.isArray(b && b.documents) ? b.documents.filter((d) => d && d.docType === 'contract') : [];
+
     if (!img && !signedAt) {
       return '<div class="detail-note" data-booking-signature-empty><strong>ยังไม่ได้ลงนามสัญญาออนไลน์:</strong> เมื่อลูกค้าเซ็นลายมือชื่อจริงบนหน้าจอ ภาพลายเซ็นจะแสดงที่นี่เพื่อเทียบกับบัตรประชาชน/ใบขับขี่</div>';
     }
@@ -1565,13 +1572,593 @@
       <div><span>วิธีลงนาม</span><strong>${esc(methodLabel)}</strong></div>
       <div><span>เบอร์ติดต่อผู้ลงนาม</span><strong data-booking-signature-phone>${esc(phone || '—')}</strong></div>
     </div>`;
-    if (!img) {
-      return `<div class="detail-note" data-booking-signature-legacy>เอกสารนี้ลงนามด้วยวิธียืนยันออนไลน์เดิมก่อนเปิดใช้กระดานเซ็นลายมือ (ไม่มีภาพลายเซ็นบันทึกไว้)</div>${meta}`;
+    const customerHtml = !img
+      ? `<div class="detail-note" data-booking-signature-legacy>เอกสารนี้ลงนามด้วยวิธียืนยันออนไลน์เดิมก่อนเปิดใช้กระดานเซ็นลายมือ (ไม่มีภาพลายเซ็นบันทึกไว้)</div>${meta}`
+      : `<figure class="admin-signature-figure">
+          <img src="${esc(img)}" alt="ลายมือชื่อจริงของลูกค้า ${esc(signer || '')}" data-booking-signature-img>
+          <figcaption>ภาพลายเซ็นจริงที่ลูกค้าเซ็นบนอุปกรณ์ (บันทึกอยู่ในสัญญา A4) — ใช้เทียบลายมือชื่อกับเอกสารยืนยันตัวตน</figcaption>
+        </figure>${meta}`;
+
+    let lessorHtml = '';
+    if (lessorSignedAt && lessorImg) {
+      lessorHtml = `<div class="detail-note" data-booking-lessor-signed><strong>สถานะสัญญา: ลงนามครบทั้งสองฝ่ายแล้ว</strong></div>
+        <figure class="admin-signature-figure" data-booking-lessor-signature-figure>
+          <img src="${esc(lessorImg)}" alt="ลายมือชื่อจริงของผู้ให้เช่า ${esc(lessorSigner || '')}" data-booking-lessor-signature-img>
+          <figcaption>ลายเซ็นผู้มีอำนาจฝั่งผู้ให้เช่า: <strong>${esc(lessorSigner || '—')}</strong>${lessorTitle ? ` (${esc(lessorTitle)})` : ''} · เมื่อ ${esc(thaiDateTime(lessorSignedAt))} น.</figcaption>
+        </figure>`;
+    } else if (signedAt) {
+      lessorHtml = `<div class="detail-note" data-booking-lessor-pending>
+        <strong>สถานะสัญญา: รอผู้ให้เช่าลงนาม</strong> · ส่งคำขอลงนามฝั่งร้านผ่านช่องทางแอดมินที่ยืนยันตัวตนแล้ว (<code>POST /api/admin/bookings/${esc(b.ref || b.id)}/contract/lessor-sign</code>)
+      </div>`;
     }
-    return `<figure class="admin-signature-figure">
-      <img src="${esc(img)}" alt="ลายมือชื่อจริงของลูกค้า ${esc(signer || '')}" data-booking-signature-img>
-      <figcaption>ภาพลายเซ็นจริงที่ลูกค้าเซ็นบนอุปกรณ์ (บันทึกอยู่ในสัญญา A4) — ใช้เทียบลายมือชื่อกับเอกสารยืนยันตัวตน</figcaption>
-    </figure>${meta}`;
+
+    const versionHtml = contracts.length
+      ? `<div class="admin-contract-versions" data-booking-contract-versions>
+          <strong>เวอร์ชันสัญญา (${contracts.length}):</strong>
+          <ul>${contracts.map((doc) => {
+            const viewUrl = /^https?:\/\//i.test(String(doc.viewUrl || '').trim()) ? String(doc.viewUrl).trim() : '';
+            return `<li data-contract-version="${esc(String(Math.max(1, Number(doc.version) || 1)))}" data-contract-status="${esc(doc.status || '')}"><code>${esc(doc.docNo || '')}</code> · v${Math.max(1, Number(doc.version) || 1)} · ${doc.status === 'superseded' ? 'ฉบับเดิม (เก็บเป็นประวัติ)' : (doc.lessorSignedAt ? 'ฉบับสมบูรณ์สองฝ่าย' : 'รอผู้ให้เช่าลงนาม')}${viewUrl ? ` · <a class="btn btn-outline-navy btn-sm" href="${esc(viewUrl)}" target="_blank" rel="noopener noreferrer" data-open-contract-version="${esc(doc.docNo || '')}">เปิดอ่านสัญญาฉบับนี้ ↗</a>` : ''}</li>`;
+          }).join('')}</ul>
+        </div>`
+      : '';
+
+    return customerHtml + lessorHtml + versionHtml;
+  }
+
+  function lessorSignPanelHtml(b) {
+    if (!b || !b.serverSynced) return '';
+    const signedAt = String(b.contractSignedAt || '').trim();
+    const lessorSignedAt = String(b.lessorSignedAt || '').trim();
+    const pendingLessor = Boolean(signedAt && !lessorSignedAt && (b.signingStatus === 'pending_lessor' || b.awaitingLessor));
+    if (!pendingLessor) return '';
+    const authed = Boolean(LineBridge && LineBridge.enabled && LineBridge.hasAdminKey());
+    if (!authed) {
+      return `<section class="detail-box detail-box--lessor-sign" data-booking-lessor-sign-section>
+        <h3>ลงนามผู้ให้เช่า (ปิดสัญญาสองฝ่าย)</h3>
+        <div class="detail-note" data-lessor-sign-locked><strong>ยังไม่ได้ยืนยันตัวตนแอดมิน:</strong> กรุณาเชื่อมต่อเซิร์ฟเวอร์และบันทึก Admin API Key ก่อนเปิดกระดานเซ็นผู้ให้เช่า</div>
+      </section>`;
+    }
+    const contracts = Array.isArray(b.documents) ? b.documents.filter((d) => d && d.docType === 'contract') : [];
+    const latest = contracts.slice().sort((a, c) => (Number(c.version) || 0) - (Number(a.version) || 0))[0] || null;
+    const latestUrl = latest && /^https?:\/\//i.test(String(latest.viewUrl || '').trim()) ? String(latest.viewUrl).trim() : '';
+    const docNo = (latest && latest.docNo) || b.contractNo || '';
+    const ref = b.serverRef || b.ref || b.id || '';
+    return `<section class="detail-box detail-box--lessor-sign" data-booking-lessor-sign-section>
+      <h3>ลงนามผู้ให้เช่า (ปิดสัญญาสองฝ่าย)</h3>
+      <div class="admin-lessor-sign" id="lessor-sign-panel" data-lessor-sign-panel data-lessor-sign-ref="${esc(ref)}">
+      <p class="admin-muted" data-lessor-sign-status>สัญญา${docNo ? 'เลขที่ ' + esc(docNo) : ''} ลงนามโดยผู้เช่าแล้ว · รอผู้มีอำนาจฝั่งผู้ให้เช่าลงนาม${latestUrl ? ` · <a class="btn btn-outline-navy btn-sm" href="${esc(latestUrl)}" target="_blank" rel="noopener noreferrer" data-open-contract-current>เปิดอ่านสัญญาฉบับปัจจุบัน ↗</a>` : ''}</p>
+      <form id="lessor-sign-form" class="admin-form" data-lessor-sign-form novalidate>
+        <label class="admin-field">ชื่อ-นามสกุลผู้มีอำนาจลงนามฝั่งผู้ให้เช่า <b>(จำเป็น)</b>
+          <input id="lessor-signer-name" name="lessorSignerName" type="text" maxlength="120" autocomplete="name" placeholder="เช่น นายสมชาย ใจดี (ผู้มีอำนาจลงนาม)" required>
+        </label>
+        <label class="admin-field">ตำแหน่งผู้ลงนาม
+          <input id="lessor-signer-title" name="lessorSignerTitle" type="text" maxlength="120" value="ผู้มีอำนาจลงนาม" placeholder="เช่น เจ้าของร้าน / ผู้จัดการ">
+        </label>
+        <div class="portal-sign-pad-field">
+          <span class="admin-field">ลายเซ็นจริงของผู้ให้เช่า <b>(จำเป็น · ใช้นิ้วหรือเมาส์เซ็นในกรอบ)</b></span>
+          <div class="sign-pad" id="lessor-sign-pad" data-has-ink="false" data-signature-ready="false">
+            <div class="sign-pad-stage">
+              <canvas id="lessor-sign-pad-canvas" class="sign-pad-canvas" width="640" height="220" tabindex="0" aria-label="กระดานเซ็นลายเซ็นจริงของผู้ให้เช่า ใช้นิ้วหรือเมาส์เซ็นชื่อในกรอบ"></canvas>
+              <span class="sign-pad-placeholder" id="lessor-sign-pad-placeholder" aria-hidden="true">ใช้นิ้วหรือเมาส์เซ็นชื่อผู้ให้เช่าในกรอบนี้</span>
+            </div>
+            <div class="sign-pad-bar">
+              <span class="sign-pad-hint">ลายเซ็นผู้ให้เช่าจะถูกบันทึกเป็นภาพ PNG และแนบไว้ในสัญญาฉบับสมบูรณ์ A4</span>
+              <button type="button" class="btn btn-outline-navy btn-sm" id="lessor-sign-clear" disabled>ล้างลายเซ็น</button>
+            </div>
+          </div>
+          <input type="hidden" id="lessor-sign-signature-image" name="lessorSignatureImage" value="">
+        </div>
+        <p id="lessor-sign-msg" class="booking-action-msg" role="status" hidden></p>
+        <div class="booking-actions">
+          <button type="submit" class="btn btn-gold btn-sm" id="lessor-sign-submit">ยืนยันลงนามผู้ให้เช่า</button>
+        </div>
+        <p class="admin-muted">หลังยืนยัน ระบบจะออกสัญญาฉบับสมบูรณ์ฉบับใหม่ เก็บฉบับเดิมเป็นประวัติ และรีเฟรชข้อมูลจากเซิร์ฟเวอร์ให้อัตโนมัติ</p>
+      </form>
+      </div>
+    </section>`;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Lessor handwritten signature pad (pointer/touch + mouse, DPR-aware)      */
+  /* ------------------------------------------------------------------------ */
+
+  const LESSOR_PAD_BG = '#fffdf7';
+  const LESSOR_INK_COLOR = '#0c2340';
+  const LESSOR_LINE_WIDTH = 2.6;
+  const LESSOR_MIN_INK = 150;
+  const LESSOR_MIN_WIDTH = 45;
+  const LESSOR_MIN_HEIGHT = 12;
+  const LESSOR_MIN_POINTS = 6;
+  const LESSOR_MAX_EXPORT_WIDTH = 900;
+  const LESSOR_EXPORT_MAX_BYTES = 330 * 1024;
+  let lessorPad = null;
+
+  function lessorPadRoot() {
+    return (el.bookingBody && $('#lessor-sign-panel', el.bookingBody)) || $('#lessor-sign-panel');
+  }
+
+  function teardownLessorPad() {
+    if (!lessorPad) return;
+    try { if (lessorPad.abort) lessorPad.abort.abort(); } catch (error) { /* ignore */ }
+    try { if (lessorPad.resizeObserver) lessorPad.resizeObserver.disconnect(); } catch (error) { /* ignore */ }
+    lessorPad = null;
+    const root = $('#lessor-sign-pad');
+    if (root) root.classList.remove('is-error');
+  }
+
+  function clearLessorCanvasOnly() {
+    if (!lessorPad) return;
+    const ctx = lessorPad.ctx;
+    const canvas = lessorPad.canvas;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = LESSOR_PAD_BG;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  function redrawLessorStrokes() {
+    if (!lessorPad) return;
+    const ctx = lessorPad.ctx;
+    ctx.strokeStyle = LESSOR_INK_COLOR;
+    ctx.fillStyle = LESSOR_INK_COLOR;
+    ctx.lineWidth = LESSOR_LINE_WIDTH;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    lessorPad.strokes.forEach((stroke) => {
+      const pts = stroke.points || [];
+      if (!pts.length) return;
+      if (pts.length === 1) {
+        ctx.beginPath();
+        ctx.arc(pts[0].x, pts[0].y, LESSOR_LINE_WIDTH * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.stroke();
+    });
+  }
+
+  function lessorSignatureMetrics(strokes) {
+    let length = 0;
+    let points = 0;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    (strokes || []).forEach((stroke) => {
+      const pts = stroke.points || [];
+      points += pts.length;
+      pts.forEach((p, index) => {
+        if (index > 0) {
+          const prev = pts[index - 1];
+          length += Math.hypot(p.x - prev.x, p.y - prev.y);
+        }
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      });
+    });
+    if (!points) return { length: 0, points: 0, width: 0, height: 0 };
+    return { length, points, width: Math.max(0, maxX - minX), height: Math.max(0, maxY - minY) };
+  }
+
+  function lessorSignatureAcceptable(metrics) {
+    return Boolean(metrics && metrics.points >= LESSOR_MIN_POINTS
+      && metrics.length >= LESSOR_MIN_INK
+      && metrics.width >= LESSOR_MIN_WIDTH
+      && metrics.height >= LESSOR_MIN_HEIGHT);
+  }
+
+  function resizeLessorPad() {
+    if (!lessorPad || !lessorPad.canvas) return;
+    const canvas = lessorPad.canvas;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const dpr = Math.min(3, Math.max(1, Number(window.devicePixelRatio) || 1));
+    const newWidth = Math.round(rect.width);
+    const newHeight = Math.round(rect.height);
+    const previousWidth = lessorPad.cssWidth;
+    const previousHeight = lessorPad.cssHeight;
+    if (previousWidth > 0 && previousHeight > 0 && lessorPad.strokes.length && (newWidth !== previousWidth || newHeight !== previousHeight)) {
+      const scaleX = newWidth / previousWidth;
+      const scaleY = newHeight / previousHeight;
+      lessorPad.strokes.forEach((stroke) => stroke.points.forEach((p) => { p.x *= scaleX; p.y *= scaleY; }));
+    }
+    lessorPad.cssWidth = newWidth;
+    lessorPad.cssHeight = newHeight;
+    lessorPad.dpr = dpr;
+    canvas.width = Math.max(1, Math.round(newWidth * dpr));
+    canvas.height = Math.max(1, Math.round(newHeight * dpr));
+    lessorPad.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    clearLessorCanvasOnly();
+    redrawLessorStrokes();
+  }
+
+  function exportLessorSignaturePng() {
+    if (!lessorPad || !lessorPad.canvas || !lessorPad.strokes.length) return '';
+    const source = lessorPad.canvas;
+    const ratio = (source.height || 1) / (source.width || 1);
+    let targetWidth = Math.min(LESSOR_MAX_EXPORT_WIDTH, source.width || LESSOR_MAX_EXPORT_WIDTH);
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const width = Math.max(280, Math.round(targetWidth));
+      const height = Math.max(48, Math.round(width * ratio));
+      const out = document.createElement('canvas');
+      out.width = width;
+      out.height = height;
+      const ctx = out.getContext('2d');
+      if (!ctx) return '';
+      ctx.fillStyle = LESSOR_PAD_BG;
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(source, 0, 0, width, height);
+      let dataUrl = '';
+      try { dataUrl = out.toDataURL('image/png'); } catch (error) { return ''; }
+      if (dataUrl.startsWith('data:image/png;base64,')) {
+        const b64 = dataUrl.slice('data:image/png;base64,'.length);
+        const padding = b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0);
+        const bytes = (b64.length * 3) / 4 - padding;
+        if (bytes <= LESSOR_EXPORT_MAX_BYTES) return dataUrl;
+      }
+      targetWidth *= 0.78;
+    }
+    return '';
+  }
+
+  function updateLessorPadUi() {
+    const panel = lessorPad && lessorPad.panel;
+    if (!panel) return;
+    const root = $('#lessor-sign-pad', panel);
+    const placeholder = $('#lessor-sign-pad-placeholder', panel);
+    const hidden = $('#lessor-sign-signature-image', panel);
+    const clearBtn = $('#lessor-sign-clear', panel);
+    const hasInk = Boolean(lessorPad && lessorPad.strokes.some((stroke) => stroke.points && stroke.points.length));
+    const metrics = lessorPad ? lessorSignatureMetrics(lessorPad.strokes) : null;
+    const ready = hasInk && lessorSignatureAcceptable(metrics);
+    if (root) {
+      root.dataset.hasInk = hasInk ? 'true' : 'false';
+      root.dataset.signatureReady = ready ? 'true' : 'false';
+    }
+    if (placeholder) placeholder.hidden = hasInk;
+    if (clearBtn) clearBtn.disabled = !hasInk;
+    if (hidden) hidden.value = ready ? (exportLessorSignaturePng() || '') : '';
+  }
+
+  function lessorPointFromClient(clientX, clientY) {
+    if (!lessorPad) return { x: 0, y: 0 };
+    const rect = lessorPad.canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(lessorPad.cssWidth, clientX - rect.left)),
+      y: Math.max(0, Math.min(lessorPad.cssHeight, clientY - rect.top)),
+    };
+  }
+
+  function beginLessorStroke(clientX, clientY, pointerId = null) {
+    if (!lessorPad) return;
+    const point = lessorPointFromClient(clientX, clientY);
+    const stroke = { points: [point] };
+    lessorPad.strokes.push(stroke);
+    lessorPad.activeStroke = stroke;
+    lessorPad.activePointerId = pointerId;
+    lessorPad.drawing = true;
+    const panel = lessorPad.panel;
+    const root = $('#lessor-sign-pad', panel);
+    if (root) { root.dataset.hasInk = 'true'; root.dataset.signatureReady = 'false'; root.classList.remove('is-error'); }
+    const placeholder = $('#lessor-sign-pad-placeholder', panel);
+    if (placeholder) placeholder.hidden = true;
+    const hidden = $('#lessor-sign-signature-image', panel);
+    if (hidden) hidden.value = '';
+    const ctx = lessorPad.ctx;
+    ctx.fillStyle = LESSOR_INK_COLOR;
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, LESSOR_LINE_WIDTH * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function extendLessorStroke(clientX, clientY) {
+    if (!lessorPad || !lessorPad.drawing || !lessorPad.activeStroke) return;
+    const stroke = lessorPad.activeStroke;
+    const prev = stroke.points[stroke.points.length - 1];
+    const point = lessorPointFromClient(clientX, clientY);
+    if (Math.hypot(point.x - prev.x, point.y - prev.y) < 0.8) return;
+    stroke.points.push(point);
+    const ctx = lessorPad.ctx;
+    ctx.strokeStyle = LESSOR_INK_COLOR;
+    ctx.fillStyle = LESSOR_INK_COLOR;
+    ctx.lineWidth = LESSOR_LINE_WIDTH;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+  }
+
+  function endLessorStroke(pointerId = null) {
+    if (!lessorPad || !lessorPad.drawing) return;
+    if (pointerId !== null && lessorPad.activePointerId !== null && pointerId !== lessorPad.activePointerId) return;
+    lessorPad.drawing = false;
+    lessorPad.activeStroke = null;
+    lessorPad.activePointerId = null;
+    updateLessorPadUi();
+  }
+
+  function clearLessorPad() {
+    if (!lessorPad) return;
+    const panel = lessorPad.panel;
+    lessorPad.strokes = [];
+    lessorPad.activeStroke = null;
+    lessorPad.activePointerId = null;
+    lessorPad.drawing = false;
+    clearLessorCanvasOnly();
+    const root = $('#lessor-sign-pad', panel);
+    if (root) { root.dataset.hasInk = 'false'; root.dataset.signatureReady = 'false'; root.classList.remove('is-error'); }
+    const placeholder = $('#lessor-sign-pad-placeholder', panel);
+    if (placeholder) placeholder.hidden = false;
+    const hidden = $('#lessor-sign-signature-image', panel);
+    if (hidden) hidden.value = '';
+    const clearBtn = $('#lessor-sign-clear', panel);
+    if (clearBtn) clearBtn.disabled = true;
+    const msg = $('#lessor-sign-msg', panel);
+    if (msg) { msg.hidden = true; msg.textContent = ''; msg.className = 'booking-action-msg'; }
+  }
+
+  function validateLessorPad() {
+    if (!lessorPad) return { ok: false, error: 'ไม่พบกระดานเซ็นลายเซ็น กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง' };
+    const metrics = lessorSignatureMetrics(lessorPad.strokes);
+    if (!metrics.points) {
+      return { ok: false, error: 'กรุณาเซ็นลายเซ็นจริงในกรอบด้วยนิ้วหรือเมาส์ก่อนกดยืนยัน (ใช้ชื่อพิมพ์หรือชื่อ LINE แทนลายเซ็นไม่ได้)' };
+    }
+    if (!lessorSignatureAcceptable(metrics)) {
+      return { ok: false, error: 'ลายเซ็นสั้นเกินไปหรือเป็นการแตะจุดเดียว กรุณาเซ็นชื่อให้ชัดเจนในกรอบแล้วกดยืนยันอีกครั้ง' };
+    }
+    const dataUrl = exportLessorSignaturePng();
+    if (!dataUrl) return { ok: false, error: 'บันทึกลายเซ็นไม่สำเร็จ กรุณาล้างลายเซ็นแล้วเซ็นใหม่อีกครั้ง' };
+    return { ok: true, dataUrl, metrics };
+  }
+
+  function setupLessorPad() {
+    teardownLessorPad();
+    const panel = lessorPadRoot();
+    if (!panel) return;
+    const canvas = $('#lessor-sign-pad-canvas', panel);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      const root = $('#lessor-sign-pad', panel);
+      if (root) root.classList.add('is-unsupported');
+      return;
+    }
+    const pad = {
+      panel,
+      canvas,
+      ctx,
+      strokes: [],
+      activeStroke: null,
+      activePointerId: null,
+      drawing: false,
+      cssWidth: 0,
+      cssHeight: 0,
+      dpr: 1,
+      abort: new AbortController(),
+      resizeObserver: null,
+    };
+    lessorPad = pad;
+    const signal = pad.abort.signal;
+    const clearBtn = $('#lessor-sign-clear', panel);
+    if (clearBtn) {
+      clearBtn.disabled = true;
+      clearBtn.addEventListener('click', (event) => { event.preventDefault(); clearLessorPad(); }, { signal });
+    }
+    resizeLessorPad();
+    clearLessorCanvasOnly();
+    updateLessorPadUi();
+
+    if (typeof window.PointerEvent === 'function') {
+      canvas.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        event.preventDefault();
+        try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* ignore */ }
+        beginLessorStroke(event.clientX, event.clientY, event.pointerId);
+      }, { signal });
+      canvas.addEventListener('pointermove', (event) => {
+        if (!lessorPad || !lessorPad.drawing || event.pointerId !== lessorPad.activePointerId) return;
+        event.preventDefault();
+        extendLessorStroke(event.clientX, event.clientY);
+      }, { signal });
+      const finish = (event) => {
+        if (!lessorPad || !lessorPad.drawing) return;
+        endLessorStroke(event && event.pointerId != null ? event.pointerId : null);
+      };
+      canvas.addEventListener('pointerup', finish, { signal });
+      canvas.addEventListener('pointercancel', finish, { signal });
+      canvas.addEventListener('lostpointercapture', finish, { signal });
+    } else {
+      canvas.addEventListener('mousedown', (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        beginLessorStroke(event.clientX, event.clientY, 'mouse');
+      }, { signal });
+      window.addEventListener('mousemove', (event) => {
+        if (!lessorPad || !lessorPad.drawing || lessorPad.activePointerId !== 'mouse') return;
+        extendLessorStroke(event.clientX, event.clientY);
+      }, { signal });
+      window.addEventListener('mouseup', () => {
+        if (!lessorPad || lessorPad.activePointerId !== 'mouse') return;
+        endLessorStroke('mouse');
+      }, { signal });
+      canvas.addEventListener('touchstart', (event) => {
+        event.preventDefault();
+        const touch = event.changedTouches && event.changedTouches[0];
+        if (!touch) return;
+        beginLessorStroke(touch.clientX, touch.clientY, touch.identifier);
+      }, { passive: false, signal });
+      canvas.addEventListener('touchmove', (event) => {
+        if (!lessorPad || !lessorPad.drawing) return;
+        event.preventDefault();
+        const touch = Array.from(event.changedTouches || []).find((item) => item.identifier === lessorPad.activePointerId) || (event.changedTouches && event.changedTouches[0]);
+        if (touch) extendLessorStroke(touch.clientX, touch.clientY);
+      }, { passive: false, signal });
+      const touchEnd = (event) => {
+        if (!lessorPad || !lessorPad.drawing) return;
+        const touch = Array.from(event.changedTouches || []).find((item) => item.identifier === lessorPad.activePointerId);
+        if (touch) endLessorStroke(touch.identifier);
+      };
+      canvas.addEventListener('touchend', touchEnd, { signal });
+      canvas.addEventListener('touchcancel', touchEnd, { signal });
+    }
+    if (typeof window.ResizeObserver === 'function') {
+      try {
+        const observer = new window.ResizeObserver(() => {
+          if (lessorPad === pad) resizeLessorPad();
+        });
+        observer.observe(canvas);
+        pad.resizeObserver = observer;
+      } catch (error) { /* ignore */ }
+    } else {
+      window.addEventListener('resize', () => {
+        if (lessorPad === pad) resizeLessorPad();
+      }, { signal });
+    }
+  }
+
+  function mergeLessorSignDocuments(baseDocs, result) {
+    const prev = result && result.previousContract && typeof result.previousContract === 'object' ? result.previousContract : null;
+    const contract = result && result.contract && typeof result.contract === 'object' ? result.contract : null;
+    const invoice = result && result.invoice && typeof result.invoice === 'object' ? result.invoice : null;
+    const list = (Array.isArray(baseDocs) ? baseDocs : []).map((d) => (d && typeof d === 'object' ? { ...d } : null)).filter(Boolean);
+    const typeOf = (d) => String((d && (d.docType || d.type)) || '').toLowerCase();
+    const upsert = (doc) => {
+      if (!doc) return;
+      const next = { ...doc };
+      const incomingId = String(next.id || '');
+      const incomingNo = String(next.docNo || '');
+      const incomingVersion = Number(next.version) || 0;
+      let idx = list.findIndex((d) => (incomingId && String(d.id || '') === incomingId) || (incomingNo && String(d.docNo || '') === incomingNo));
+      if (idx < 0 && incomingVersion > 0) {
+        idx = list.findIndex((d) => typeOf(d) === typeOf(next) && Math.max(1, Number(d.version) || 1) === incomingVersion);
+      }
+      if (idx >= 0) list[idx] = { ...list[idx], ...next };
+      else list.push(next);
+    };
+    const latestVersion = contract ? Math.max(1, Number(contract.version) || 1) : 0;
+    if (contract && latestVersion > 1) {
+      list.forEach((d, idx) => {
+        if (typeOf(d) === 'contract' && Math.max(1, Number(d.version) || 1) < latestVersion) {
+          list[idx] = { ...d, status: 'superseded', signingStatus: 'superseded', awaitingLessor: false };
+        }
+      });
+    }
+    if (prev) upsert({ ...prev, status: 'superseded', signingStatus: 'superseded', awaitingLessor: false });
+    if (contract) upsert({ ...contract, status: contract.status === 'superseded' ? 'superseded' : 'signed', signingStatus: contract.status === 'superseded' ? 'superseded' : 'completed', awaitingLessor: false });
+    if (invoice) upsert(invoice);
+    return list;
+  }
+
+  async function submitLessorSignature(form) {
+    const booking = bookingById(state.openBookingId);
+    if (!booking || !form) return;
+    const msg = $('#lessor-sign-msg', form);
+    const submit = $('#lessor-sign-submit', form);
+    const nameInput = $('#lessor-signer-name', form);
+    const titleInput = $('#lessor-signer-title', form);
+    const showErr = (text) => {
+      if (msg) {
+        msg.className = 'booking-action-msg is-error';
+        msg.textContent = text;
+        msg.hidden = false;
+      }
+      const padRoot = $('#lessor-sign-pad', form);
+      if (padRoot) padRoot.classList.add('is-error');
+      toast(text);
+    };
+    if (!booking.serverSynced) {
+      showErr('รายการนี้ยังไม่ได้ซิงก์กับเซิร์ฟเวอร์กลาง จึงยังลงนามผู้ให้เช่าไม่ได้');
+      return;
+    }
+    if (!LineBridge || !LineBridge.enabled || !LineBridge.hasAdminKey()) {
+      showErr('กรุณาเชื่อมต่อเซิร์ฟเวอร์และยืนยันตัวตนแอดมินก่อนลงนามผู้ให้เช่า');
+      return;
+    }
+    const signerName = String(nameInput && nameInput.value || '').trim().slice(0, 120);
+    if (signerName.length < 2) {
+      showErr('กรุณาระบุชื่อ-นามสกุลผู้มีอำนาจลงนามฝั่งผู้ให้เช่า (อย่างน้อย 2 ตัวอักษร)');
+      if (nameInput) { try { nameInput.focus(); } catch (error) { /* ignore */ } }
+      return;
+    }
+    const signerTitle = String(titleInput && titleInput.value || '').trim().slice(0, 120) || 'ผู้มีอำนาจลงนาม';
+    const checked = validateLessorPad();
+    if (!checked.ok) {
+      showErr(checked.error);
+      return;
+    }
+    const ref = booking.serverRef || booking.ref || booking.id || '';
+    if (submit) {
+      submit.disabled = true;
+      submit.dataset.busy = 'true';
+    }
+    if (msg) {
+      msg.className = 'booking-action-msg is-info';
+      msg.textContent = 'กำลังบันทึกลายเซ็นผู้ให้เช่าและออกสัญญาฉบับสมบูรณ์…';
+      msg.hidden = false;
+    }
+    let result;
+    try {
+      result = await LineBridge.request('/api/admin/bookings/' + encodeURIComponent(ref) + '/contract/lessor-sign', {
+        method: 'POST',
+        json: { lessorSignerName: signerName, lessorSignerTitle: signerTitle, lessorSignatureImage: checked.dataUrl },
+        admin: true,
+      });
+    } catch (error) {
+      result = { ok: false, error: 'เชื่อมต่อระบบกลางไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' };
+    }
+    if (!result || !result.ok) {
+      if (submit) {
+        submit.disabled = false;
+        delete submit.dataset.busy;
+      }
+      showErr((result && result.error) || 'บันทึกลงนามผู้ให้เช่าไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+      return;
+    }
+
+    const now = Store.nowIso();
+    const mergedDocs = mergeLessorSignDocuments(booking.documents, result);
+    const rawForMerge = {
+      ...(result.booking && typeof result.booking === 'object' ? result.booking : {}),
+      documents: mergedDocs,
+    };
+    let updated = mergeWorkerBooking(rawForMerge, booking) || booking;
+    const docNo = (result.contract && result.contract.docNo) || '';
+    if (!updated.lessorSignedAt) updated.lessorSignedAt = (result.contract && result.contract.lessorSignedAt) || now;
+    if (!updated.lessorSignerName) updated.lessorSignerName = (result.contract && result.contract.lessorSignerName) || signerName;
+    if (!updated.lessorSignerTitle) updated.lessorSignerTitle = (result.contract && result.contract.lessorSignerTitle) || signerTitle;
+    if (!updated.lessorSignatureImage) updated.lessorSignatureImage = checked.dataUrl;
+    updated.signingStatus = 'completed';
+    updated.awaitingLessor = false;
+    updated.updatedAt = updated.updatedAt || now;
+    if (!result.alreadySigned && !result.idempotent) {
+      updated.history = Array.isArray(updated.history) ? updated.history : [];
+      updated.history.push({
+        at: now,
+        type: 'contract',
+        label: `ผู้ให้เช่าลงนามสัญญาฉบับสมบูรณ์ ${docNo ? docNo + ' ' : ''}โดย ${signerName}${signerTitle ? ' (' + signerTitle + ')' : ''}`,
+      });
+    }
+    updateBootstrapBooking(rawForMerge);
+    try { Store.save(state.db); } catch (error) { /* keep the server-confirmed view in memory */ }
+    renderAll();
+    if (state.openBookingId === booking.id && el.bookingDialog.open) {
+      renderBookingDetail(booking.id);
+      showBookingActionMsg(
+        result.alreadySigned || result.idempotent
+          ? `สัญญาลงนามผู้ให้เช่าไว้แล้ว${docNo ? ' · ' + docNo : ''}`
+          : `ลงนามผู้ให้เช่า ${signerName} เรียบร้อย · สัญญาฉบับสมบูรณ์${docNo ? ' ' + docNo : ''} พร้อมเก็บฉบับเดิมเป็นประวัติแล้ว`,
+        'success',
+      );
+    }
+    toast('ลงนามผู้ให้เช่าเรียบร้อย · ออกสัญญาฉบับสมบูรณ์แล้ว');
   }
 
   function conflictAlertFor(b) {
@@ -1725,6 +2312,7 @@
     const destZoneLabel = (destInfo ? destInfo.zoneLabel : '') || b.destinationZoneLabel || '';
     const destMultiplier = Number(b.provinceMultiplier) > 0 ? Number(b.provinceMultiplier) : 1;
 
+    teardownLessorPad();
     el.bookingBody.innerHTML = `
       <div class="admin-dialog-head">
         <div>
@@ -1840,6 +2428,8 @@
           <p class="admin-muted">ภาพลายเซ็นนี้บันทึกจากกระดานเซ็นของผู้เช่าโดยตรงและแสดงในสัญญา A4 — เก็บเป็นข้อมูลส่วนบุคคลเช่นเดียวกับเอกสารยืนยันตัวตน</p>
         </section>
 
+        ${lessorSignPanelHtml(b)}
+
         <section class="detail-box">
           <h3>โน้ตภายในร้าน</h3>
           <form id="booking-note-form" class="note-form">
@@ -1857,6 +2447,7 @@
         </ol>
       </section>
     `;
+    if ($('#lessor-sign-panel', el.bookingBody)) setupLessorPad();
   }
 
   function showBookingActionMsg(text, tone) {
@@ -3263,11 +3854,19 @@
       ? base.history.map((h) => ({ ...h }))
       : [{ at: createdAt, type: 'server-sync', label: 'ซิงก์รายการจองออนไลน์จากเซิร์ฟเวอร์ LINE OA' }];
     const preferredModel = String(lineText(src.preferredModel, '') || lineText(src.vehicleName, '') || (src.vehicle && src.vehicle.name) || base.preferredModel || '');
-    const rawContractSignatureImage = String(linePick(src.contractSignatureImage, src.contract_signature_image, base.contractSignatureImage, '') || '');
+    const rawContractSignatureImage = String(src.contractSignatureImage !== undefined || src.contract_signature_image !== undefined ? linePick(src.contractSignatureImage, src.contract_signature_image, '') : linePick(base.contractSignatureImage, '') || '');
     const contractSignatureImage = adminSafeSignatureImage(rawContractSignatureImage);
-    const contractSignedAt = String(linePick(src.contractSignedAt, src.contract_signed_at, base.contractSignedAt, '') || '');
-    const contractSignerName = String(lineText(linePick(src.contractSignerName, src.contract_signer_name, base.contractSignerName), '') || '');
-    const contractSignerPhone = String(lineText(linePick(src.contractSignerPhone, src.contract_signer_phone, base.contractSignerPhone), '') || '');
+    const contractSignedAt = String(src.contractSignedAt !== undefined || src.contract_signed_at !== undefined ? linePick(src.contractSignedAt, src.contract_signed_at, '') : linePick(base.contractSignedAt, '') || '');
+    const contractSignerName = String(lineText(src.contractSignerName !== undefined || src.contract_signer_name !== undefined ? linePick(src.contractSignerName, src.contract_signer_name, '') : linePick(base.contractSignerName, ''), '') || '');
+    const contractSignerPhone = String(lineText(src.contractSignerPhone !== undefined || src.contract_signer_phone !== undefined ? linePick(src.contractSignerPhone, src.contract_signer_phone, '') : linePick(base.contractSignerPhone, ''), '') || '');
+    const rawLessorSignatureImage = String(src.lessorSignatureImage !== undefined || src.lessor_signature_image !== undefined ? linePick(src.lessorSignatureImage, src.lessor_signature_image, '') : linePick(base.lessorSignatureImage, '') || '');
+    const lessorSignatureImage = adminSafeSignatureImage(rawLessorSignatureImage);
+    const lessorSignedAt = String(src.lessorSignedAt !== undefined || src.lessor_signed_at !== undefined ? linePick(src.lessorSignedAt, src.lessor_signed_at, '') : linePick(base.lessorSignedAt, '') || '');
+    const lessorSignerName = String(lineText(src.lessorSignerName !== undefined || src.lessor_signer_name !== undefined ? linePick(src.lessorSignerName, src.lessor_signer_name, '') : linePick(base.lessorSignerName, ''), '') || '');
+    const lessorSignerTitle = String(lineText(src.lessorSignerTitle !== undefined || src.lessor_signer_title !== undefined ? linePick(src.lessorSignerTitle, src.lessor_signer_title, '') : linePick(base.lessorSignerTitle, ''), '') || '');
+    const signingStatus = String(linePick(src.signingStatus, src.signing_status, base.signingStatus, '') || '')
+      || (contractSignedAt ? (lessorSignedAt ? 'completed' : 'pending_lessor') : 'pending_customer');
+    const awaitingLessor = Boolean(contractSignedAt && !lessorSignedAt);
     const workflowStep = String(linePick(src.workflowStep, src.workflow_step, src.currentStep, base.workflowStep, '') || '');
     const currentStep = String(linePick(src.currentStep, src.current_step, src.workflowStep, base.currentStep, '') || '');
     const stepNumber = Math.max(0, Math.round(lineNum(linePick(src.stepNumber, src.step_number, base.stepNumber), 0)));
@@ -3312,6 +3911,12 @@
       contractSignerName,
       contractSignerPhone,
       contractSignatureImage,
+      lessorSignedAt: lessorSignedAt || null,
+      lessorSignerName,
+      lessorSignerTitle,
+      lessorSignatureImage,
+      signingStatus,
+      awaitingLessor,
       workflowStep,
       currentStep,
       stepNumber,
@@ -4782,6 +5387,11 @@
       void submitBookingOperation(event.target);
       return;
     }
+    if (event.target.id === 'lessor-sign-form') {
+      event.preventDefault();
+      void submitLessorSignature(event.target);
+      return;
+    }
     if (event.target.id === 'booking-pay-form') {
       event.preventDefault();
       const b = bookingById(state.openBookingId);
@@ -4920,6 +5530,9 @@
     if (!dialog) return;
     dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(dialog); });
   });
+  if (el.bookingDialog) {
+    el.bookingDialog.addEventListener('close', () => teardownLessorPad());
+  }
   if (el.imageDialog) {
     el.imageDialog.addEventListener('close', () => {
       if (!el.imageDialog.open) clearImagePreview();
