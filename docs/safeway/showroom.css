@@ -585,13 +585,14 @@ body.showroom {
 
 /* Safeway cars shown in the shop's public posts */
 .show-fleet > p, .show-fleet-copy > p:not(.show-fleet-type) { color: var(--show-muted); }
-.show-fleet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.4rem; }
+.show-fleet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.4rem; }
 .show-fleet-card { display: flex; flex-direction: column; overflow: hidden; background: var(--show-card); border: 1px solid var(--show-line); border-radius: 1rem; }
 .show-fleet-image { aspect-ratio: 2; overflow: hidden; background: var(--show-navy); }
 .show-fleet-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .show-fleet-image--corolla-cross img { object-position: center top; }
 .show-fleet-image--v23 img { object-position: center 59%; }
 .show-fleet-image--jaecoo img { object-position: center 41%; }
+.show-fleet-image--aion img { object-position: center 87%; }
 .show-fleet-copy { display: flex; flex: 1; flex-direction: column; align-items: start; padding: 1.15rem; }
 .show-fleet-copy h3 { margin: .15rem 0 0; }
 .show-fleet-copy p { margin: .25rem 0 .9rem; }
