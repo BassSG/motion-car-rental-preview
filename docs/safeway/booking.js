@@ -88,6 +88,7 @@
   if (!form) return;
 
   const requestedModel = (params.get('model') || '').trim().slice(0, 120);
+  const exactCalendarCar = params.get('calendar') === '1';
   const pickup = form.querySelector('input[name="pickup"]');
   const returnDate = form.querySelector('input[name="return"]');
   const pickupTime = form.querySelector('#pickup-time');
@@ -244,13 +245,14 @@
   function readyVehiclesFromStore() {
     try {
       const db = window.SafewayStore ? window.SafewayStore.load() : null;
-      return (db && Array.isArray(db.vehicles) ? db.vehicles : []).filter((v) => v && v.status === 'ready').map(normalizeVehicle).filter((v) => v.id);
+      return (db && Array.isArray(db.vehicles) ? db.vehicles : []).filter((v) => v && v.status === 'ready').map(normalizeVehicle).filter((v) => v.id && (!exactCalendarCar || !v.demo));
     } catch (error) { return []; }
   }
 
   function readyVehiclesList() {
     const fromConfig = readyVehiclesFromConfig();
-    return fromConfig || readyVehiclesFromStore();
+    const vehicles = fromConfig || readyVehiclesFromStore();
+    return exactCalendarCar ? vehicles.filter((v) => !v.demo) : vehicles;
   }
 
   function findVehicleById(id) {
@@ -269,8 +271,10 @@
   }
 
   function matchVehicleQuery(query, list) {
-    const wanted = String(query || '').trim().toLowerCase();
+    const value = String(query || '').trim();
     const vehicles = Array.isArray(list) ? list : [];
+    if (exactCalendarCar) return vehicles.find((v) => v.id === value && !v.demo) || null;
+    const wanted = value.toLowerCase();
     if (!wanted || !vehicles.length) return null;
     const exact = vehicles.find((v) => v.id.toLowerCase() === wanted || v.name.toLowerCase() === wanted || v.shortName.toLowerCase() === wanted);
     if (exact) return exact;
@@ -558,7 +562,7 @@
           return;
         }
         availabilityState = 'ready';
-        availabilityList = res.vehicles.map(normalizeVehicle).filter((v) => v.id);
+        availabilityList = res.vehicles.map(normalizeVehicle).filter((v) => v.id && (!exactCalendarCar || !v.demo));
         applyAvailabilitySelection();
         updateSummary();
       })();
@@ -1397,7 +1401,9 @@
     }
   }
 
-  const requestedVehicleQueries = [params.get('vehicle'), params.get('vehicleId'), requestedModel]
+  const requestedVehicleQueries = (exactCalendarCar
+    ? [params.get('vehicle')]
+    : [params.get('vehicle'), params.get('vehicleId'), requestedModel])
     .map((value) => String(value || '').trim())
     .filter(Boolean);
   if (requestedVehicleQueries.length) {

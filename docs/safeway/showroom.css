@@ -108,6 +108,7 @@
 }
 .showroom .show-button:hover { filter: brightness(1.12); }
 .showroom .show-text-link { color: var(--show-accent); font-weight: 700; text-underline-offset: .27em; }
+.show-date-option { display: inline-block; margin: .5rem .35rem .5rem .85rem; }
 .show-hero-car, .show-vehicle-photo {
   margin: 0;
   min-width: 0;
@@ -208,6 +209,45 @@
 .show-vehicle-more summary { color: var(--show-accent); font-weight: 700; }
 .show-vehicle-more p { color: var(--show-muted); }
 
+.show-calendar {
+  margin-block: 1.5rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--show-line);
+  border-radius: .65rem;
+  background: var(--show-card);
+}
+.show-calendar-heading { margin-bottom: 1rem; }
+.show-calendar-heading [data-calendar-car], .show-calendar-step { font-weight: 750; }
+.show-calendar-note, .show-calendar-status { color: var(--show-muted); }
+.show-calendar-note { font-size: .9rem; }
+.show-calendar-nav, .show-calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+}
+.show-calendar-nav { justify-content: space-between; margin-block: .6rem; }
+.show-calendar-nav p { font-weight: 700; }
+.show-calendar-nav button, .show-calendar-change, .show-calendar-day {
+  background: var(--show-bg);
+  color: var(--show-ink);
+  border: 1px solid var(--show-line);
+  border-radius: .45rem;
+  padding: .45rem .7rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.show-calendar-days { display: grid; gap: .45rem; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.show-calendar-day { display: grid; align-content: center; min-height: 70px; padding: .25rem; line-height: 1.35; }
+.show-calendar-day small { font-size: .8rem; }
+.show-calendar-day[data-state="free"] { border-color: var(--show-accent); }
+.show-calendar-day[aria-pressed="true"] { background: var(--show-navy); color: var(--show-navy-text); }
+.show-calendar button:disabled { color: var(--show-muted); border-style: dashed; cursor: default; }
+.show-calendar-change { margin-block: .65rem .3rem; }
+.show-calendar-status:not(:empty), .show-calendar-selection { margin-block: .7rem; }
+.show-calendar-selection { font-weight: 750; }
+.show-calendar-actions { margin-top: .45rem; }
+
 .show-footer { background: var(--show-navy); color: var(--show-navy-text); padding: 2.4rem 0 1.2rem; }
 .show-footer-row { display: grid; grid-template-columns: 1.2fr 1fr auto; gap: 1rem 2rem; align-items: start; }
 .show-footer-name { font-size: 1.2rem; font-weight: 750; text-decoration: none; }
@@ -260,6 +300,7 @@
   .show-hero { grid-template-columns: minmax(0, 1fr); padding-block: 1.5rem 1.3rem; gap: 1.08rem; }
   .showroom .show-hero h1 { font-size: clamp(2.05rem, 8.1vw, 2.8rem); }
   .show-hero-copy p { margin: .43rem 0 .8rem; }
+  .show-date-option { margin-left: .65rem; }
   .show-hero-car { padding: .55rem; }
   .show-hero-car figcaption { padding-top: .5rem; font-size: .81rem; }
   .show-date-band { padding: 1rem; }
@@ -270,6 +311,10 @@
   .show-steps { gap: .75rem; }
   .show-page-intro { padding-block: 1.4rem 1rem; }
   .show-vehicle { gap: .9rem; }
+  .show-calendar-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .show-calendar-nav { gap: .35rem; font-size: .82rem; }
+  .show-calendar-nav button { padding-inline: .4rem; }
+  .showroom .show-calendar-days small { font-size: .72rem; }
   .showroom[data-page="booking"] .booking-wrap { padding-bottom: 2rem; }
   .showroom[data-page="booking"] .form-card { padding: 1rem; }
   .showroom[data-page="booking"] .form-grid { gap: .75rem; }

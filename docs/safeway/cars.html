@@ -60,15 +60,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Safeway">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="ดูรายละเอียด Toyota Yaris Ativ Premium และเลือกวันเพื่อให้ร้านยืนยันคิวและราคา">
+  <meta name="description" content="เลือกรถที่อยากขับ ดูวันรับและวันคืนที่ว่าง แล้วส่งช่วงที่สะดวกให้ Safeway ยืนยันคิว">
   <title>ดูรถเช่า | Safeway Car Rentals</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
-  <link rel="stylesheet" href="showroom.css?v=1">
+  <link rel="stylesheet" href="showroom.css?v=2">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
+  <script src="line-sync.js?v=calendar-1" defer data-public-only></script>
+  <script src="car-calendar.js?v=1" defer></script>
 </head>
 <body class="showroom" data-page="cars">
   <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
@@ -90,7 +92,7 @@
   <main id="main" class="show-shell">
     <section class="show-page-intro" aria-labelledby="cars-title">
       <h1 id="cars-title">ดูรถเช่า</h1>
-      <p>เลือกรุ่นที่สนใจ แล้วให้ร้านยืนยันคิวและราคาตามวันเดินทางของคุณ</p>
+      <p>เลือกรถที่อยากขับ แล้วดูว่าวันไหนรับและคืนรถคันนั้นได้</p>
     </section>
     <article class="show-vehicle" id="yaris-ativ" aria-labelledby="yaris-title">
       <div class="show-vehicle-photo"><div class="show-car-picture">
@@ -103,7 +105,7 @@
           <div><dt>แบบเช่า</dt><dd>สอบถามรายวันหรือรายเดือน</dd></div>
           <div><dt>ราคาและคิว</dt><dd>ให้ร้านยืนยันตามวันที่เลือก</dd></div>
         </dl>
-        <a class="show-button" href="booking.html?model=Toyota%20Yaris%20Ativ%20Premium">สอบถามคิวรุ่นนี้</a>
+        <a class="show-button" data-calendar-vehicle="v-yaris" href="booking.html?model=Toyota%20Yaris%20Ativ%20Premium">ดูวันว่างของคันนี้</a>
         <details class="show-vehicle-more">
           <summary>ดูภายในและข้อมูลก่อนเช่า</summary>
           <div class="show-car-picture show-car-picture--interior">
@@ -113,6 +115,34 @@
         </details>
       </div>
     </article>
+    <section class="show-section" id="other-cars" aria-labelledby="other-cars-title" hidden>
+      <h2 id="other-cars-title">รถคันอื่นที่เลือกได้</h2>
+      <div class="show-two" data-other-cars></div>
+    </section>
+    <section class="show-calendar" id="car-calendar" aria-labelledby="calendar-heading" hidden>
+      <header class="show-calendar-heading">
+        <h2 id="calendar-heading" tabindex="-1">วันว่างของรถ</h2>
+        <p data-calendar-car></p>
+        <p class="show-calendar-note">เช็กคิวรับ–คืนเวลา 09:00 น. ตามเวลาไทย คิวอาจเปลี่ยนได้จนกว่าร้านจะยืนยัน</p>
+      </header>
+      <div data-calendar-dates hidden>
+        <p class="show-calendar-step" data-calendar-step></p>
+        <div class="show-calendar-nav">
+          <button type="button" aria-label="สัปดาห์ก่อน" data-calendar-prev>ก่อนหน้า</button>
+          <p data-calendar-period></p>
+          <button type="button" aria-label="สัปดาห์ถัดไป" data-calendar-next>ถัดไป</button>
+        </div>
+        <div class="show-calendar-days" role="group" aria-label="วันที่เลือกได้" aria-busy="false" data-calendar-days></div>
+        <button type="button" class="show-calendar-change" data-calendar-reset hidden>เปลี่ยนวันรับรถ</button>
+      </div>
+      <p class="show-calendar-status" role="status" data-calendar-status></p>
+      <p class="show-calendar-selection" role="status" data-calendar-selection hidden></p>
+      <div class="show-calendar-actions">
+        <a class="show-button" data-calendar-continue hidden>ไปต่อเพื่อสอบถามคิว</a>
+        <button type="button" class="show-calendar-change" data-calendar-retry hidden>ลองโหลดวันว่างอีกครั้ง</button>
+        <a class="show-text-link" data-calendar-fallback hidden>สอบถามคิวรถคันนี้กับร้าน</a>
+      </div>
+    </section>
     <section class="show-section show-car-help" aria-labelledby="car-help-title">
       <h2 id="car-help-title">หารุ่นอื่นหรือเช่าระยะยาว</h2>
       <p>แจ้งวันเดินทาง จำนวนผู้เดินทาง และสัมภาระ ให้ร้านแนะนำรถที่เหมาะกับทริป</p>

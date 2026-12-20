@@ -17,6 +17,7 @@
   const LIFF_SDK_URL = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
   const VERSION = '8.0.0';
   const DEFAULT_TIMEOUT_MS = 12000;
+  const publicOnly = document.currentScript?.hasAttribute('data-public-only');
 
   const KEYS = Object.freeze({
     apiBase: 'safeway-line-api',
@@ -61,8 +62,8 @@
   const initialQuery = parseQuery();
   const queryApiBase = normalizeBase(initialQuery.get('api'));
   const storedApiBase = normalizeBase(storage.get(window.localStorage, KEYS.apiBase));
-  const initialLinkToken = cleanText(initialQuery.get('lt'));
-  const initialAdminToken = cleanText(initialQuery.get('ak'));
+  const initialLinkToken = publicOnly ? '' : cleanText(initialQuery.get('lt'));
+  const initialAdminToken = publicOnly ? '' : cleanText(initialQuery.get('ak'));
 
   let apiBase = queryApiBase || storedApiBase || DEFAULT_API;
   // Only explicit user intent or a real HTTPS deployment may talk to the remote Worker on load.
@@ -440,6 +441,8 @@
   /* ------------------------------------------------------------------------ */
 
   async function boot() {
+    if (publicOnly) return enabled ? loadConfig() : null;
+
     // Re-announce a session restored from sessionStorage once listeners have attached.
     const existing = getSession();
     if (existing) {
