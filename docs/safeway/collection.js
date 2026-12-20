@@ -16,6 +16,7 @@
   function update() {
     const canScroll = rail.scrollWidth - rail.clientWidth >= 2;
     for (const arrow of arrows) arrow.disabled = !canScroll;
+    toggle.disabled = !canScroll;
     const width = rail.scrollWidth || 1;
     progress.style.width = (100 * rail.clientWidth / width) + '%';
     progress.style.left = (100 * rail.scrollLeft / width) + '%';
@@ -46,6 +47,7 @@
 
   function setAutoplay(enabled) {
     autoplay = enabled;
+    toggle.dataset.playing = String(enabled);
     toggle.textContent = enabled ? 'หยุดเลื่อน' : 'เลื่อนอัตโนมัติ';
     schedule();
   }
@@ -62,7 +64,16 @@
       for (const item of filters) item.setAttribute('aria-pressed', String(item === filter));
       for (const card of cards) {
         card.hidden = filter.dataset.filter !== 'all' && filter.dataset.filter !== card.dataset.fuel;
+        const detail = document.getElementById(card.hash.slice(1));
+        if (!detail) continue;
+        detail.hidden = card.hidden;
+        const calendar = detail.nextElementSibling;
+        if (card.hidden && calendar?.id === 'car-calendar') calendar.hidden = true;
       }
+      const count = cards.filter(card => !card.hidden).length;
+      const grid = document.querySelector('.show-fleet-grid');
+      rail.dataset.count = count;
+      if (grid) grid.dataset.count = count;
       rail.scrollLeft = 0;
       update();
       schedule();

@@ -67,8 +67,8 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css?v=showroom-1">
-  <link rel="stylesheet" href="showroom.css?v=6">
-  <link rel="stylesheet" href="edition.css?v=2">
+  <link rel="stylesheet" href="showroom.css?v=7">
+  <link rel="stylesheet" href="edition.css?v=4">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=line-booking-1" defer></script>
@@ -136,7 +136,8 @@
               </div>
 
               <p class="show-preferred-model" id="preferred-model-note" hidden>
-                รุ่นที่สนใจ <strong id="preferred-model-name"></strong> ถ้าไม่พบในรายการ ให้
+                <strong>รุ่นที่สนใจ <span id="preferred-model-name"></span></strong>
+                หากรุ่นนี้ไม่อยู่ในรายการด้านล่าง ให้ร้านตรวจคิวตามวันที่ต้องการ
                 <a class="show-text-link" id="preferred-model-line" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">สอบถามคิวรุ่นนี้ทาง LINE</a>
               </p>
               <noscript><p>เปิดใช้ JavaScript เพื่อเตรียมข้อความ หรือ <a href="https://line.me/R/oaMessage/%40safeway789">ติดต่อร้านทาง LINE</a></p></noscript>
@@ -268,7 +269,7 @@
                   </div>
                   <fieldset class="field field--full vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-picker-hint vehicle-availability-status">
                     <legend class="field-label">เลือกรถที่ต้องการ <span>(จำเป็น)</span></legend>
-                    <p class="field-hint" id="vehicle-picker-hint">ระบบแสดงเฉพาะรถที่ว่างตามวันรับ–คืนที่เลือก ร้านจะยืนยันคิวและราคาสุดท้าย</p>
+                    <p class="field-hint" id="vehicle-picker-hint">จำนวนรถว่างด้านล่างนับเฉพาะรุ่นที่เชื่อมปฏิทินกับเว็บ รุ่นอื่นต้องให้ร้านตรวจคิวก่อน</p>
                     <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">เลือกวันรับ–คืนเพื่อคัดเฉพาะรถที่ว่างจริง</p>
                     <div class="vehicle-picker-grid" id="vehicle-grid" role="radiogroup" aria-label="เลือกรถที่ต้องการ" aria-required="true"></div>
                     <p class="vehicle-picker-msg" id="vehicle-picker-msg" role="alert" hidden></p>
