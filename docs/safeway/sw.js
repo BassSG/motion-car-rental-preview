@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v10-car-calendar';
+const CACHE = CACHE_PREFIX + 'v11-sales-layout';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -14,6 +14,7 @@ const PRECACHE = [
   'site.css?v=showroom-1',
   'showroom.css?v=1',
   'showroom.css?v=2',
+  'showroom.css?v=3',
   'showroom.js?v=1',
   'car-calendar.js?v=1',
   'site.js',

@@ -60,13 +60,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Safeway">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="เลือกรถและวันเดินทาง แล้วส่งรายละเอียดให้ Safeway Car Rentals ตรวจคิวทาง LINE">
+  <meta name="description" content="เช่ารถขับเองในกรุงเทพฯ กับ Safeway Car Rentals เลือกเช่ารายวันหรือรายเดือน ดูรถและเช็กวันว่างรายคัน แล้วสอบถามคิวและค่าเช่าทาง LINE">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="th_TH">
+  <meta property="og:site_name" content="Safeway Car Rentals">
+  <meta property="og:title" content="รถเช่ากรุงเทพฯ รายวันและรายเดือน | Safeway Car Rentals">
+  <meta property="og:description" content="ดูรถเช่าขับเองและวันว่างรายคัน เลือกเช่ารายวันหรือรายเดือน แล้วสอบถามค่าเช่ากับร้าน">
   <title>รถเช่ากรุงเทพฯ รายวันและรายเดือน | Safeway Car Rentals</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
-  <link rel="stylesheet" href="showroom.css?v=2">
+  <link rel="stylesheet" href="showroom.css?v=3">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
 </head>
@@ -88,19 +93,23 @@
   </header>
 
   <main id="main">
-    <section class="show-hero show-shell" aria-labelledby="hero-title">
-      <div class="show-hero-copy">
-        <h1 id="hero-title">เลือกรถที่อยากขับ<br><span>แล้วดูว่าคันนี้ว่างวันไหน</span></h1>
-        <p>ดูวันรับและวันคืนของรถที่เลือกได้เลย แล้วส่งช่วงที่สะดวกให้ร้านยืนยันคิว</p>
-        <a class="show-button" href="cars.html">เลือกรถและดูวันว่าง</a>
-        <a class="show-text-link show-date-option" href="#choose-dates">มีวันเดินทางแล้ว</a>
+    <section class="show-home-mast" aria-labelledby="hero-title">
+      <div class="show-hero show-shell">
+        <div class="show-hero-copy">
+          <h1 id="hero-title">รถเช่ากรุงเทพฯ<br><span>พร้อมไปกับทุกทริป</span></h1>
+          <p>เช่ารถขับเองรายวันหรือรายเดือน เลือกคันที่อยากขับแล้วดูวันว่าง หรือเริ่มหารถจากวันเดินทางของคุณ</p>
+          <div class="show-hero-actions">
+            <a class="show-button show-button--gold" href="cars.html">ดูรถและวันว่าง</a>
+            <a class="show-button show-button--outline" href="#choose-dates">มีวันเดินทางแล้ว</a>
+          </div>
+        </div>
+        <figure class="show-hero-car">
+          <div class="show-car-picture">
+            <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="Toyota Yaris Ativ Premium สีเงิน มุมด้านหน้า" fetchpriority="high" decoding="async">
+          </div>
+          <figcaption><strong>Toyota Yaris Ativ Premium</strong><a class="show-text-link" href="cars.html?vehicle=v-yaris#car-calendar">ดูวันว่างของคันนี้</a></figcaption>
+        </figure>
       </div>
-      <figure class="show-hero-car">
-        <div class="show-car-picture">
-  <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="Toyota Yaris Ativ Premium สีเงิน มุมด้านหน้า" fetchpriority="high" decoding="async">
-</div>
-        <figcaption><strong>Toyota Yaris Ativ Premium</strong><a class="show-text-link" href="cars.html?vehicle=v-yaris#car-calendar">ดูวันว่างของคันนี้</a></figcaption>
-      </figure>
     </section>
     <section id="choose-dates" class="show-shell show-date-band" aria-labelledby="choose-title">
       <div>
@@ -114,18 +123,28 @@
       </form>
     </section>
     <section class="show-shell show-section" id="services" aria-labelledby="services-title">
-      <h2 id="services-title">เลือกแบบเช่าให้เหมาะกับทริป</h2>
+      <h2 id="services-title">เช่ารถรายวันหรือรายเดือน</h2>
       <div class="show-two">
         <article class="show-card">
           <h3>เช่ารายวัน</h3>
-          <p>สำหรับทริปสั้น นัดหมาย หรือเดินทางออกต่างจังหวัด</p>
+          <p>เหมาะกับทริปสั้น นัดหมาย หรือขับออกต่างจังหวัด เลือกวันรับ–คืนและระบุปลายทางเพื่อให้ร้านเช็กคิวและประเมินค่าเช่า</p>
           <a class="show-text-link" href="booking.html?rental-type=daily">สอบถามค่าเช่ารายวัน</a>
         </article>
         <article class="show-card">
           <h3>เช่ารายเดือน</h3>
-          <p>สำหรับการเดินทางระยะยาวหรือใช้รถต่อเนื่องระหว่างทำงาน</p>
+          <p>เหมาะกับคนที่ใช้รถต่อเนื่องระหว่างทำงานหรือพักในกรุงเทพฯ แจ้งระยะเวลาที่ต้องการเพื่อสอบถามค่าเช่ารายเดือนและเงื่อนไขกับร้าน</p>
           <a class="show-text-link" href="booking.html?rental-type=monthly">สอบถามค่าเช่ารายเดือน</a>
         </article>
+      </div>
+    </section>
+    <section class="show-shell show-section show-home-feature" aria-labelledby="featured-title">
+      <div class="show-car-picture show-car-picture--interior">
+        <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="เบาะสีแดงและห้องโดยสาร Toyota Yaris Ativ Premium" loading="lazy" decoding="async">
+      </div>
+      <div>
+        <h2 id="featured-title">เช่า Toyota Yaris Ativ Premium</h2>
+        <p>ซีดานสีเงิน เบาะหนังสีแดง พร้อมเครื่องเสียง Pioneer ดูรายละเอียดรถและเลือกช่วงวันรับ–คืนจากปฏิทินของคันนี้</p>
+        <a class="show-text-link" href="cars.html#yaris-ativ">ดูรายละเอียด Toyota Yaris Ativ Premium</a>
       </div>
     </section>
     <section class="show-how" aria-labelledby="steps-title" id="how">
@@ -158,6 +177,14 @@
             <p>ติดต่อร้านทาง LINE หรือโทรพร้อมเลขจอง ร้านจะแจ้งเงื่อนไขตามที่ตกลงไว้ในใบจอง</p>
           </details>
         </div>
+    </section>
+    <section class="show-shell show-section show-home-contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">สอบถามค่าเช่ากับ Safeway</h2>
+      <p>คุยกับร้านเรื่องวันรับ–คืน ค่าเช่า เงินประกัน หรือจุดนัดรับรถก่อนจอง</p>
+      <div class="show-hero-actions">
+        <a class="show-button show-button--gold" href="booking.html">เตรียมคำขอสอบถามคิว</a>
+        <a class="show-text-link" href="tel:+66816199245">โทร 081 619 9245</a>
+      </div>
     </section>
   </main>
 

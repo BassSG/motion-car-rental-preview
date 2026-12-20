@@ -1,4 +1,9 @@
 /* Public Safeway pages. Booking controls retain their shared component styles. */
+body.showroom {
+  /* site.css also uses .showroom for its legacy two-column component. */
+  display: block;
+}
+
 .showroom {
   --show-bg: #f8f5ed;
   --show-card: #fffdf7;
@@ -6,6 +11,7 @@
   --show-muted: #4b5a6e;
   --show-line: #d9d5c9;
   --show-navy: #10243a;
+  --show-navy-lift: #23466a;
   --show-navy-text: #fff9ef;
   --show-gold: #e4bc75;
   --show-accent: #80541a;
@@ -109,6 +115,36 @@
 .showroom .show-button:hover { filter: brightness(1.12); }
 .showroom .show-text-link { color: var(--show-accent); font-weight: 700; text-underline-offset: .27em; }
 .show-date-option { display: inline-block; margin: .5rem .35rem .5rem .85rem; }
+.show-home-mast {
+  background: radial-gradient(ellipse at bottom left, var(--show-navy-lift), var(--show-navy) 68%);
+  color: var(--show-navy-text);
+  border-bottom: 4px solid var(--show-gold);
+}
+.show-home-mast .show-hero { padding-block: clamp(1.6rem, 4.5vw, 4.5rem); }
+.show-home-mast .show-hero h1 span { color: var(--show-gold); }
+.show-home-mast .show-hero-copy p { color: inherit; max-width: 40ch; }
+.show-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.showroom .show-home-mast .show-hero-actions .show-button--outline {
+  border-color: currentColor;
+  color: var(--show-navy-text);
+  background: transparent;
+}
+.show-home-mast .show-hero-car { color: var(--show-ink); }
+.show-home-mast + .show-date-band { margin-top: 1.5rem; }
+.show-home-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3rem);
+  border-top: 1px solid var(--show-line);
+}
+.show-home-feature .show-car-picture { margin: 0; }
+.show-home-feature p, .show-home-contact p { margin-block: .65rem 1rem; color: var(--show-muted); }
+.show-home-contact { border-top: 1px solid var(--show-line); }
+@media (max-width: 540px) {
+  .show-home-feature { grid-template-columns: minmax(0, 1fr); }
+  .show-home-feature .show-car-picture { width: min(100%, 10rem); }
+}
 .show-hero-car, .show-vehicle-photo {
   margin: 0;
   min-width: 0;
@@ -267,7 +303,7 @@
 .show-theme button[aria-pressed="true"] { color: var(--show-navy); background: var(--show-gold); border-color: var(--show-gold); }
 
 .showroom[data-page="booking"] .booking-wrap { margin-top: 0; padding: 0 0 3.2rem; background: var(--show-bg); }
-.showroom[data-page="booking"] .booking-wrap > .shell { width: min(1200px, calc(100% - 4rem)); }
+.showroom[data-page="booking"] .booking-wrap > .shell { width: min(1200px, calc(100% - 4rem)); margin-inline: auto; }
 .showroom[data-page="booking"] .booking-layout { align-items: start; }
 .showroom .form-head h2 { font-size: 1.3rem; }
 .showroom .form-card :is(input, select, textarea) { min-width: 0; }
