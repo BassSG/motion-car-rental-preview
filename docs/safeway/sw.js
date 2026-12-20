@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v8-booking-operations-lessor-sign';
+const CACHE = CACHE_PREFIX + 'v9-showroom';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -11,11 +11,15 @@ const PRECACHE = [
   'status.html',
   'admin.html',
   'site.css',
+  'site.css?v=showroom-1',
+  'showroom.css?v=1',
+  'showroom.js?v=1',
   'site.js',
   'line-sync.js',
   'line-flex-fallback.js',
   'xlsx-lite.js',
   'booking.js',
+  'booking.js?v=showroom-1',
   'status.js',
   'admin.js',
   'manifest.json',
@@ -27,10 +31,27 @@ const PRECACHE = [
   'assets/safeway-yaris-ativ.jpg',
 ].map((file) => new URL(file, BASE).href);
 
+function isStylesheet(url) {
+  return new URL(url).pathname.endsWith('.css');
+}
+
+async function validStylesheet(response) {
+  return response.ok
+    && /^text\/css\b/i.test(response.headers.get('Content-Type') || '')
+    && Boolean((await response.clone().text()).trim());
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })));
+    const stylesheetUrls = PRECACHE.filter(isStylesheet);
+    const stylesheets = await Promise.all(stylesheetUrls.map(async (url) => {
+      const response = await fetch(url, { cache: 'reload' });
+      if (!await validStylesheet(response)) throw new Error('Stylesheet unavailable: ' + url);
+      return response;
+    }));
+    await cache.addAll(PRECACHE.filter((url) => !isStylesheet(url)).map((url) => new Request(url, { cache: 'reload' })));
+    await Promise.all(stylesheetUrls.map((url, index) => cache.put(url, stylesheets[index])));
     await self.skipWaiting();
   })());
 });
@@ -82,11 +103,14 @@ self.addEventListener('fetch', (event) => {
   // Local CSS, JS, icons and images: cached copy first, then network.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(request, { ignoreSearch: true });
+    const cached = await cache.match(request);
     if (cached) return cached;
     try {
       const fresh = await fetch(request);
-      if (fresh && fresh.ok && !url.search) cache.put(request, fresh.clone());
+      if (request.destination === 'style' && !await validStylesheet(fresh)) {
+        return new Response('', { status: 502, statusText: 'Stylesheet unavailable' });
+      }
+      if (fresh.ok && !url.search) await cache.put(request, fresh.clone());
       return fresh;
     } catch (error) {
       return new Response('', { status: 504, statusText: 'Offline' });

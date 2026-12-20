@@ -84,8 +84,10 @@
 
   // Booking page
   const form = document.querySelector('#inquiry');
+  const params = new URLSearchParams(location.search);
   if (!form) return;
 
+  const requestedModel = (params.get('model') || '').trim().slice(0, 120);
   const pickup = form.querySelector('input[name="pickup"]');
   const returnDate = form.querySelector('input[name="return"]');
   const pickupTime = form.querySelector('#pickup-time');
@@ -123,7 +125,12 @@
   const customerEmail = document.querySelector('#customer-email');
   const customerLine = document.querySelector('#customer-line');
   const adminSaveNote = document.querySelector('#admin-save-note');
-  const submitDemoButton = document.querySelector('#submit-demo-request');
+  const demoMode = params.get('demo') === '1';
+  const submitDemoButton = demoMode ? document.querySelector('#submit-demo-request') : null;
+  const demoNotice = document.querySelector('#demo-request-notice');
+  if (submitDemoButton) submitDemoButton.hidden = false;
+  if (demoNotice && demoMode) demoNotice.hidden = false;
+  const preferredModelNote = document.querySelector('#preferred-model-note');
   const lineBanner = document.querySelector('#line-connected-banner');
   const lineBannerName = document.querySelector('#line-connected-name');
   const lineBannerAvatar = document.querySelector('#line-connected-avatar');
@@ -243,8 +250,7 @@
 
   function readyVehiclesList() {
     const fromConfig = readyVehiclesFromConfig();
-    if (fromConfig && fromConfig.length) return fromConfig;
-    return readyVehiclesFromStore();
+    return fromConfig || readyVehiclesFromStore();
   }
 
   function findVehicleById(id) {
@@ -507,7 +513,8 @@
       selectedVehicleId = '';
       setVehicleNotice('รถที่คุณเลือกไว้ (' + previousName + ') ไม่ว่างในช่วงวันที่เลือก กรุณาเลือกคันที่ว่างแทน', 'warn');
       if (!preview.hidden) hidePreview();
-    } else if (!selectedVehicleId && initialVehicleQueryPending) {
+    }
+    if (!selectedVehicleId && initialVehicleQueryPending) {
       const linked = matchVehicleQuery(initialVehicleQueryPending, availabilityList);
       if (linked && availableIds.has(linked.id)) {
         selectedVehicleId = linked.id;
@@ -528,7 +535,6 @@
     if (!range.valid) {
       availabilityState = 'dates_missing';
       availabilityList = [];
-      initialVehicleQueryPending = '';
       availabilityPromise = Promise.resolve();
       updateSummary();
       return;
@@ -676,6 +682,7 @@
     const vehicle = selectedVehicle();
     setSummaryValue(summary.model, vehicle ? vehicle.name : 'ยังไม่เลือกรถ', !vehicle);
     if (selectedVehicleInput) selectedVehicleInput.value = selectedVehicleId;
+    if (preferredModelNote) preferredModelNote.hidden = Boolean(vehicle) || !requestedModel;
     renderVehiclePicker();
     renderPriceEstimate();
   }
@@ -1297,7 +1304,16 @@
   document.addEventListener('safeway:api-status', (event) => {
     const config = event && event.detail && event.detail.config;
     if (!config) return;
-    if (!currentRange().valid) updateSummary();
+    if (currentRange().valid) return;
+    if (initialVehicleQueryPending) {
+      const linked = matchVehicleQuery(initialVehicleQueryPending, readyVehiclesFromConfig());
+      selectedVehicleId = linked ? linked.id : '';
+      if (linked) {
+        initialVehicleQueryPending = '';
+        if (prefillNote) prefillNote.hidden = false;
+      }
+    }
+    updateSummary();
   });
 
   if (submitDemoButton) {
@@ -1336,7 +1352,11 @@
   }
 
   // Prefill when arriving from the home featured car or the cars page
-  const params = new URLSearchParams(location.search);
+  if (preferredModelNote && requestedModel) {
+    document.querySelector('#preferred-model-name').textContent = requestedModel;
+    const question = 'สวัสดีครับ สนใจสอบถามคิวรถ ' + requestedModel;
+    document.querySelector('#preferred-model-line').href = shopLine + '/?' + encodeURIComponent(question);
+  }
   let prefilled = false;
 
   const rawType = params.get('rental-type');
@@ -1377,7 +1397,7 @@
     }
   }
 
-  const requestedVehicleQueries = [params.get('vehicle'), params.get('vehicleId'), params.get('model')]
+  const requestedVehicleQueries = [params.get('vehicle'), params.get('vehicleId'), requestedModel]
     .map((value) => String(value || '').trim())
     .filter(Boolean);
   if (requestedVehicleQueries.length) {
@@ -1389,7 +1409,8 @@
     if (matched) {
       selectedVehicleId = matched.id;
       prefilled = true;
-    } else {
+    }
+    if (!matched || (LineBridge && LineBridge.enabled && !readyVehiclesFromConfig())) {
       initialVehicleQueryPending = requestedVehicleQueries[0];
     }
   }

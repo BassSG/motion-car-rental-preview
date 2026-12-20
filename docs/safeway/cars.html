@@ -60,357 +60,88 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Safeway">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="ดูรถ Safeway Car Rentals ภาพและรายละเอียด Toyota Yaris Ativ Premium จากโพสต์ร้าน ตรวจคิว ราคา และเงื่อนไขกับร้านก่อนจองผ่าน LINE @safeway789">
-  <title>ดูรถ | Safeway Car Rentals รถเช่ากรุงเทพฯ</title>
+  <meta name="description" content="ดูรายละเอียด Toyota Yaris Ativ Premium และเลือกวันเพื่อให้ร้านยืนยันคิวและราคา">
+  <title>ดูรถเช่า | Safeway Car Rentals</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
-  <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="showroom.css?v=1">
   <script src="site.js" defer></script>
+  <script src="showroom.js?v=1" defer></script>
 </head>
-<body data-page="cars">
-  <a class="skip" href="#main">ข้ามไปเนื้อหา</a>
-
-  <header class="site-header">
-  <div class="role-bar">
-    <div class="shell role-bar-inner">
-      <span class="role-bar-label">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
-        <span>Safeway Car Rentals <small>· พรีวิวเว็บลูกค้า</small></span>
-      </span>
-      <div class="role-bar-right">
-        <span class="role-bar-hint">มุมมอง</span>
-        <div class="role-switch" role="group" aria-label="สลับโหมดผู้ใช้ (User) และผู้ดูแล (Admin)">
-          <button type="button" class="role-option" data-role-set="user" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/></svg>
-            <span>User</span>
-          </button>
-          <button type="button" class="role-option" data-role-set="admin" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
-            <span>Admin</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
-    <div class="shell masthead">
-      <a class="brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
-        <img class="brand-logo" src="assets/safeway-profile.jpg" width="48" height="48" alt="">
-        <span class="brand-text"><span class="brand-name">SAFEWAY</span><span class="brand-sub">CAR RENTALS</span></span>
+<body class="showroom" data-page="cars">
+  <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
+  <header class="show-header">
+    <div class="show-shell show-header-row">
+      <a class="show-brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
+        <img src="assets/safeway-profile.jpg" width="42" height="42" alt="">
+        <span><strong>Safeway</strong><small>Car Rentals</small></span>
       </a>
-      <nav class="main-nav" aria-label="เมนูหลัก">
-        <a href="index.html">หน้าแรก</a>
-        <a href="cars.html" class="is-active" aria-current="page">ดูรถ</a>
-        <a href="about.html">รู้จักร้าน</a>
-        <a href="index.html#faq">คำถาม</a>
+      <nav class="show-nav" aria-label="เมนูหลัก">
+          <a href="cars.html" aria-current="page">ดูรถ</a>
+          <a href="about.html">รู้จักร้าน</a>
+          <a href="status.html">เช็กสถานะ</a>
+          <a href="booking.html" class="show-nav-book">สอบถามคิว</a>
       </nav>
-      <div class="header-actions">
-        <button class="header-install" type="button" data-install-app aria-label="ติดตั้ง Safeway เป็นแอป">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>ติดตั้งแอป</span>
-        </button>
-        <a class="header-line" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer" aria-label="ทัก LINE @safeway789">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-          <span>LINE @safeway789</span>
-        </a>
-        <a class="header-call" href="tel:+66816199245" aria-label="โทรหา Safeway Car Rentals 081 619 9245">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          <span>081 619 9245</span>
-        </a>
-        <a class="btn btn-gold btn-sm" href="booking.html">จองรถ</a>
-      </div>
     </div>
   </header>
 
-  <div class="admin-ribbon" data-admin-ribbon>
-    <div class="shell admin-ribbon-inner">
-      <span class="admin-ribbon-label">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.6c0 4.4 3 7.7 7.5 9.4 4.5-1.7 7.5-5 7.5-9.4V6L12 3z"/><polyline points="8.8 12.2 11 14.4 15.4 9.8"/></svg>
-        <span><strong>โหมดผู้ดูแล (Admin)</strong><small>คุณกำลังดูหน้าเว็บลูกค้าในมุมมองผู้ดูแล</small></span>
-      </span>
-      <span class="admin-ribbon-links">
-        <a class="btn btn-sm admin-ribbon-open" href="admin.html">เปิดหลังบ้าน Admin</a>
-        <a class="admin-ribbon-link" href="admin.html#bookings">กล่องจอง <b data-admin-new-count hidden>0</b></a>
-        <a class="admin-ribbon-link" href="admin.html#calendar">ปฏิทินรถ</a>
-        <a class="admin-ribbon-link" href="admin.html#documents">บิล/สัญญา</a>
-      </span>
-    </div>
-  </div>
-
-  <main id="main">
-    <!-- Sub hero -->
-    <section class="subhero subhero--plain" aria-labelledby="cars-title">
-      <div class="shell">
-        <div class="subhero-top">
-          <nav class="crumbs" aria-label="เส้นทางในเว็บ">
-            <a href="index.html">หน้าแรก</a>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page">ดูรถ</span>
-          </nav>
-          <div class="theme-switch" role="group" aria-label="เลือกโทนสีหน้าจอ">
-            <button type="button" class="theme-option" data-theme-set="light" aria-pressed="false">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-              <span>สว่าง</span>
-            </button>
-            <button type="button" class="theme-option" data-theme-set="dark" aria-pressed="false">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-              <span>มืด</span>
-            </button>
-          </div>
-        </div>
-        <p class="eyebrow">ดูรถ · Showroom</p>
-        <h1 id="cars-title">ดูรถและรายละเอียดก่อนตัดสินใจ</h1>
-        <p class="subhero-lead">ดูภาพและข้อมูลรถจากโพสต์ของร้าน เมื่อเจอรุ่นที่สนใจแล้วค่อยกด “จองรุ่นนี้” เพื่อให้ร้านตรวจคิวและยืนยันราคาในหน้าจองรถ</p>
-        <div class="chip-row">
-          <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>ภาพและข้อมูลจากโพสต์ร้าน</span>
-          <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>รายวัน · รายเดือน</span>
-          <a class="chip chip--line" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>LINE @safeway789</a>
-        </div>
-      </div>
+  <main id="main" class="show-shell">
+    <section class="show-page-intro" aria-labelledby="cars-title">
+      <h1 id="cars-title">ดูรถเช่า</h1>
+      <p>เลือกรุ่นที่สนใจ แล้วให้ร้านยืนยันคิวและราคาตามวันเดินทางของคุณ</p>
     </section>
-
-    <!-- Verified car card from the shop's post -->
-    <section class="section bg-paper" id="showroom" aria-labelledby="showroom-title">
-      <div class="shell">
-        <div class="section-head reveal">
-          <p class="eyebrow eyebrow--dark">รถจากโพสต์ของร้าน</p>
-          <h2 id="showroom-title">รถที่ร้านเคยแนะนำบนเพจ</h2>
-          <p class="lead">หน้านี้แสดงเฉพาะรถที่มีภาพและข้อมูลตรงกับโพสต์ของร้าน ณ วันที่ตรวจ ยังไม่ได้ยืนยันคิวว่างหรือราคาปัจจุบัน กรุณาให้ร้านยืนยันก่อนจองทุกครั้ง</p>
-        </div>
-
-        <article class="car-card reveal" id="yaris-ativ" aria-labelledby="yaris-title">
-          <figure class="car-card-media">
-            <span class="ribbon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-              ภาพจากโพสต์ร้าน
-            </span>
-            <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="ภาพโพสต์ร้าน Toyota Yaris Ativ Premium สีเงิน ราคา 1,500 บาทต่อวัน พร้อมภาพเบาะหนังสีแดง" fetchpriority="high" decoding="async">
-            <figcaption class="media-caption">
-              <span>โพสต์ 15 พ.ย. 2569 · Toyota Yaris Ativ Premium</span>
-              <a href="https://www.facebook.com/SafewayCarRentals/posts/pfbid032snajCYTxzVXAZfwfhdQyn4mune3beY8GBWstxqrmt6VfqmFinKco7XSxzDUs8sxl" target="_blank" rel="noopener noreferrer">ดูโพสต์ต้นฉบับ</a>
-            </figcaption>
-          </figure>
-
-          <div class="car-card-body">
-            <p class="eyebrow eyebrow--dark">เคยแนะนำบนเพจ · 15 พ.ย. 2569</p>
-            <h3 id="yaris-title">Toyota Yaris Ativ Premium</h3>
-            <p class="car-price"><strong>1,500 บาท / วัน</strong><span>ราคาที่ร้านระบุในโพสต์ · ร้านยืนยันราคาและคิวก่อนจอง</span></p>
-
-            <div class="car-facts">
-              <div class="car-fact">
-                <span class="car-fact-label">รายละเอียดตามแคปชันร้าน</span>
-                <p>เครื่องเสียง Pioneer · เบาะหนังสีแดงพรีเมียม · รถสภาพดีสะอาด พร้อมใช้งาน</p>
-              </div>
-              <div class="car-fact">
-                <span class="car-fact-label">บริการที่เพจระบุ</span>
-                <p>มีบริการทั้งแบบรายวันและรายเดือน · จุดรับ–คืนและเงื่อนไขให้ร้านยืนยันก่อนจอง</p>
-              </div>
-            </div>
-
-            <p class="car-disclaimer">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-              <span>รุ่นนี้เป็นรถที่ร้านเคยแนะนำจากโพสต์วันที่ 15 พ.ย. 2569 หน้าเว็บยังไม่เชื่อมสต็อกรถและไม่ได้รับยืนยันว่ามีคิวว่างหรือราคายังคงเดิม กด “จองรุ่นนี้” เพื่อเตรียมข้อความให้ร้านตรวจคิวก่อนจอง</span>
-            </p>
-
-            <div class="btn-row">
-              <a class="btn btn-gold btn-lg" href="booking.html?model=Toyota%20Yaris%20Ativ%20Premium">จองรุ่นนี้
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-              </a>
-              <a class="btn btn-outline-navy btn-lg" href="https://www.facebook.com/SafewayCarRentals/posts/pfbid032snajCYTxzVXAZfwfhdQyn4mune3beY8GBWstxqrmt6VfqmFinKco7XSxzDUs8sxl" target="_blank" rel="noopener noreferrer">ดูโพสต์ต้นฉบับ</a>
-            </div>
-          </div>
-        </article>
-
-        <p class="micro-note">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          <span>ยังไม่พบข้อมูลรถรุ่นอื่นที่ยืนยันภาพและรายละเอียดได้ครบจากโพสต์สาธารณะในรอบตรวจนี้ จึงไม่แสดงการ์ดรุ่นเพิ่มเติม ดูภาพและโพสต์อื่นของร้านได้ที่อัลบั้มและเพจ Facebook ด้านล่าง</span>
-        </p>
-
-        <!-- Facebook: open the page for latest posts/photos; the compact embed only loads after a click -->
-        <div class="live-panel reveal" id="live">
-          <div class="live-copy">
-            <h3>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-              ดูโพสต์และภาพรถล่าสุดจากเพจร้าน
-            </h3>
-            <p>โพสต์ รูปรถ และภาพอื่นจากอัลบั้มดูได้ที่เพจ Facebook ของร้านโดยตรง หรือกดแสดงชื่อเพจกับปุ่มติดตามในหน้านี้ (เนื้อหาจาก Facebook จะโหลดเมื่อคุณกดเท่านั้น)</p>
-          </div>
-          <div class="live-actions">
-            <a class="btn btn-gold btn-sm" href="https://www.facebook.com/SafewayCarRentals/" target="_blank" rel="noopener noreferrer">เปิดเพจดูโพสต์ล่าสุด</a>
-            <button class="btn btn-navy btn-sm" type="button" data-fb-toggle data-fb-target="#live-fb-embed" data-fb-height="130" data-fb-small-header="true" data-fb-hide-cover="true" data-fb-title="เพจ Facebook ของ SafewayCarRentals" data-label-show="แสดงเพจในหน้านี้" data-label-hide="ซ่อนเพจในหน้านี้" aria-expanded="false" aria-controls="live-fb-embed">แสดงเพจในหน้านี้</button>
-            <a class="fb-toggle" href="https://www.facebook.com/SafewayCarRentals/photos/" target="_blank" rel="noopener noreferrer">ดูอัลบั้มรูปรถ</a>
-          </div>
-          <div class="fb-embed" id="live-fb-embed" hidden></div>
-        </div>
+    <article class="show-vehicle" id="yaris-ativ" aria-labelledby="yaris-title">
+      <div class="show-vehicle-photo"><div class="show-car-picture">
+  <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="Toyota Yaris Ativ Premium สีเงิน มุมด้านหน้า" fetchpriority="high" decoding="async">
+</div></div>
+      <div class="show-vehicle-copy">
+        <h2 id="yaris-title">Toyota Yaris Ativ Premium</h2>
+        <p class="show-vehicle-detail">ซีดานสีเงิน เบาะหนังสีแดง เครื่องเสียง Pioneer</p>
+        <dl class="show-facts">
+          <div><dt>แบบเช่า</dt><dd>สอบถามรายวันหรือรายเดือน</dd></div>
+          <div><dt>ราคาและคิว</dt><dd>ให้ร้านยืนยันตามวันที่เลือก</dd></div>
+        </dl>
+        <a class="show-button" href="booking.html?model=Toyota%20Yaris%20Ativ%20Premium">สอบถามคิวรุ่นนี้</a>
+        <details class="show-vehicle-more">
+          <summary>ดูภายในและข้อมูลก่อนเช่า</summary>
+          <div class="show-car-picture show-car-picture--interior">
+  <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="ห้องโดยสาร Toyota Yaris Ativ พร้อมเบาะสีแดง" loading="lazy" decoding="async">
+</div>
+          <p>สอบถามขนาดสัมภาระ เงินประกัน และความคุ้มครองของคันที่จองกับร้านก่อนชำระเงิน</p>
+        </details>
       </div>
-    </section>
-
-    <!-- Guide cards -->
-    <section class="section bg-ivory" id="guide" aria-labelledby="guide-title">
-      <div class="shell">
-        <div class="section-head reveal">
-          <p class="eyebrow eyebrow--dark">ช่วยเลือกแบบเช่า</p>
-          <h2 id="guide-title">ยังไม่แน่ใจว่าจะเลือกแบบไหน?</h2>
-          <p class="lead">เลือกแบบเช่าที่เหมาะกับทริป แล้วไปกรอกวันรับ–คืนและรายละเอียดทริปในหน้าจองรถได้เลย</p>
-        </div>
-        <div class="guide-grid">
-          <article class="guide-card reveal">
-            <span class="guide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2.1-4.1A2 2 0 0 1 7.9 6.8h8.2a2 2 0 0 1 1.8 1.1L20 12v4"/><path d="M2.5 16h19"/><circle cx="7" cy="17.3" r="1.8"/><circle cx="17" cy="17.3" r="1.8"/><path d="M6.2 12h11.6"/></svg></span>
-            <h3>เที่ยวในเมือง · ธุระรายวัน</h3>
-            <p>กดจองรถรายวัน ไปเลือกวันรับ–คืนในหน้าจองรถ แล้วให้ร้านเช็กคิวและแจ้งจุดรับ–คืนพร้อมค่าใช้จ่ายให้ทราบก่อนจอง</p>
-            <a class="btn btn-outline-navy btn-sm" href="booking.html?rental-type=daily">จองรถรายวัน
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </a>
-          </article>
-          <article class="guide-card reveal">
-            <span class="guide-icon guide-icon--navy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
-            <h3>พักยาว · ทำงานต่างจังหวัด</h3>
-            <p>กดจองรถรายเดือน ระบุช่วงวันที่พักและระยะเวลาเช่าต่อเนื่องในหน้าจองรถ ร้านจะช่วยเช็กคิวและเสนอเงื่อนไขรายเดือนให้เหมาะสม</p>
-            <a class="btn btn-outline-navy btn-sm" href="booking.html?rental-type=monthly">จองรถรายเดือน
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </a>
-          </article>
-          <article class="guide-card reveal">
-            <span class="guide-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-            <h3>ครอบครัว · กลุ่มเพื่อน</h3>
-            <p>กดจองรถ แล้วระบุจำนวนผู้เดินทางหรือสัมภาระในช่องรุ่นหรือรายละเอียดทริปของหน้าจองรถ ให้ร้านช่วยแนะนำรุ่นที่เหมาะกับคณะของคุณ</p>
-            <a class="btn btn-outline-navy btn-sm" href="booking.html">จองรถ
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </a>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Check before booking -->
-    <section class="section bg-paper" id="check" aria-labelledby="check-title">
-      <div class="shell">
-        <div class="section-head reveal">
-          <p class="eyebrow eyebrow--dark">เช็กก่อนจอง</p>
-          <h2 id="check-title">เรื่องที่ควรยืนยันกับร้านก่อนตัดสินใจ</h2>
-          <p class="lead">เพื่อให้ทุกอย่างชัดเจนตั้งแต่ก่อนจอง ร้านจะยืนยันรายละเอียดสำคัญให้ทราบผ่าน LINE</p>
-        </div>
-        <div class="check-grid">
-          <div class="check-item reveal">
-            <span class="check-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span>
-            <div><strong>รุ่นและคิวว่าง</strong><span>ร้านตรวจสอบรุ่นที่ว่างตรงกับวันและช่วงเวลาที่คุณต้องการ</span></div>
-          </div>
-          <div class="check-item reveal">
-            <span class="check-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span>
-            <div><strong>ค่าเช่าและค่าใช้จ่าย</strong><span>แจ้งค่าเช่า ค่ารับ–ส่ง และเงินประกันแยกให้ทราบก่อนชำระ</span></div>
-          </div>
-          <div class="check-item reveal">
-            <span class="check-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span>
-            <div><strong>ความคุ้มครองรายคัน</strong><span>สอบถามความคุ้มครองและเงื่อนไขของรถแต่ละคันกับร้านก่อนจอง</span></div>
-          </div>
-          <div class="check-item reveal">
-            <span class="check-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></span>
-            <div><strong>จุดรับ–คืนรถ</strong><span>ยืนยันจุดรับและคืนรถ เวลานัดหมาย และขั้นตอนการรับรถกับร้าน</span></div>
-          </div>
-        </div>
-        <p class="notice reveal">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          <span><strong>หมายเหตุ:</strong> หน้า “ดูรถ” นี้แสดงภาพและข้อมูลจากโพสต์สาธารณะของร้าน ยังไม่ได้เชื่อมสต็อกรถแบบเรียลไทม์ รุ่น ราคา และคิวว่างจะได้รับการยืนยันจากร้านผ่าน LINE ก่อนจองทุกครั้ง</span>
-        </p>
-      </div>
-    </section>
-
-    <!-- Final CTA -->
-    <section class="cta-wrap bg-paper" aria-labelledby="cta-title">
-      <div class="shell">
-        <div class="cta-band reveal">
-          <div class="cta-copy">
-            <h2 id="cta-title">สนใจรุ่นไหน? ให้ร้านช่วยเช็กคิวได้เลย</h2>
-            <p>กดจองรถ เลือกแบบเช่าและวันที่ต้องการในหน้าจองรถ แล้วให้ร้านยืนยันรถว่างและค่าใช้จ่าย</p>
-          </div>
-          <div class="cta-actions">
-            <a class="btn btn-gold btn-lg" href="booking.html">จองรถ
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </a>
-            <a class="btn btn-outline btn-lg" href="tel:+66816199245">โทร 081 619 9245</a>
-          </div>
-        </div>
-      </div>
+    </article>
+    <section class="show-section show-car-help" aria-labelledby="car-help-title">
+      <h2 id="car-help-title">หารุ่นอื่นหรือเช่าระยะยาว</h2>
+      <p>แจ้งวันเดินทาง จำนวนผู้เดินทาง และสัมภาระ ให้ร้านแนะนำรถที่เหมาะกับทริป</p>
+      <a class="show-text-link" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">ทัก LINE @safeway789</a>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="shell">
-      <div class="footer-grid">
-        <div class="footer-brand">
-          <a class="brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
-            <img class="brand-logo" src="assets/safeway-profile.jpg" width="48" height="48" alt="" loading="lazy">
-            <span class="brand-text"><span class="brand-name">SAFEWAY</span><span class="brand-sub">CAR RENTALS</span></span>
-          </a>
-          <p>รถเช่ารายวันและรายเดือนในกรุงเทพฯ สอบถามคิวและค่าใช้จ่ายกับร้านได้โดยตรงทาง LINE หรือโทร</p>
-          <span class="footer-badge">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            ฉบับตัวอย่าง · ยังไม่เปิดรับจองอัตโนมัติ
-          </span>
-          <button class="btn btn-gold btn-sm footer-install" type="button" data-install-app>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            ติดตั้งแอป Safeway
-          </button>
-        </div>
+  <footer class="show-footer">
+    <div class="show-shell">
+      <div class="show-footer-row">
         <div>
-          <h2 class="footer-title">หน้าเว็บ</h2>
-          <ul class="footer-list">
-            <li><a href="index.html">หน้าแรก</a></li>
-            <li><a href="cars.html">ดูรถ</a></li>
-            <li><a href="about.html">รู้จักร้าน</a></li>
-            <li><a href="booking.html">จองรถ</a></li>
-            <li><a href="index.html#faq">คำถามที่พบบ่อย</a></li>
-          </ul>
+          <a href="index.html" class="show-footer-name">Safeway Car Rentals</a>
+          <p>รถเช่ารายวันและรายเดือนในกรุงเทพฯ</p>
         </div>
-        <div>
-          <h2 class="footer-title">ติดต่อร้าน</h2>
-          <ul class="footer-list">
-            <li><a href="tel:+66816199245"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>081 619 9245</a></li>
-            <li><a href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>LINE @safeway789</a></li>
-            <li><a href="https://www.facebook.com/SafewayCarRentals/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>Facebook SafewayCarRentals</a></li>
-            <li><a href="https://www.facebook.com/SafewayCarRentals/photos/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>อัลบั้มรูปรถบนเพจ</a></li>
-          </ul>
+        <nav aria-label="ช่องทางติดต่อ">
+          <a href="tel:+66816199245">โทร 081 619 9245</a>
+          <a href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">LINE @safeway789</a>
+          <a href="https://www.facebook.com/SafewayCarRentals/" target="_blank" rel="noopener noreferrer">Facebook</a>
+        </nav>
+        <div class="show-footer-settings">
+          <div class="show-theme" role="group" aria-label="โทนสีหน้าจอ" hidden>
+            <button type="button" data-theme-set="light" aria-pressed="false">สว่าง</button>
+            <button type="button" data-theme-set="dark" aria-pressed="false">มืด</button>
+          </div>
+          <button class="show-install" type="button" data-install-app hidden>ติดตั้งแอป</button>
         </div>
       </div>
-      <div class="footer-bottom">
-        <span>© 2569 Safeway Car Rentals · หน้าเว็บตัวอย่างสำหรับตรวจก่อนเปิดใช้งานจริง</span>
-        <span>ข้อมูลร้านจากเพจสาธารณะ ณ 17 ธ.ค. 2569 · ราคาและคิวรถร้านยืนยันผ่าน LINE</span>
-      </div>
+      <p class="show-footer-note">© Safeway Car Rentals · เว็บพรีวิว</p>
     </div>
   </footer>
-
-  <div class="install-banner" id="install-banner" role="region" aria-label="ติดตั้ง Safeway เป็นแอป" hidden>
-    <span class="install-banner-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    </span>
-    <div class="install-banner-copy">
-      <strong>ติดตั้ง Safeway เป็นแอป</strong>
-      <span>เปิดเร็วจากหน้าจอโฮม ใช้งานง่ายทั้งมือถือและคอม</span>
-    </div>
-    <button class="btn btn-gold btn-sm" type="button" data-install-app data-install-banner-action>ติดตั้ง</button>
-    <button class="install-banner-close" type="button" data-install-dismiss aria-label="ปิดคำแนะนำการติดตั้ง">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
-    </button>
-  </div>
-
-  <nav class="mobile-nav" aria-label="เมนูลัด">
-    <a href="index.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><polyline points="9 21 9 13 15 13 15 21"/></svg>
-      <span>หน้าแรก</span>
-    </a>
-    <a href="cars.html" class="is-active" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2.1-4.1A2 2 0 0 1 7.9 6.8h8.2a2 2 0 0 1 1.8 1.1L20 12v4"/><path d="M2.5 16h19"/><circle cx="7" cy="17.3" r="1.8"/><circle cx="17" cy="17.3" r="1.8"/><path d="M6.2 12h11.6"/></svg>
-      <span>ดูรถ</span>
-    </a>
-    <a href="about.html">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10 5.2 4h13.6L20 10"/><path d="M4 10v10h16V10"/><path d="M9.5 20v-5h5v5"/></svg>
-      <span>รู้จักร้าน</span>
-    </a>
-    <a href="booking.html" class="nav-book">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-      <span>จองรถ</span>
-    </a>
-  </nav>
 </body>
 </html>
