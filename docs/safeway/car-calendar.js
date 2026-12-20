@@ -5,6 +5,8 @@
   const bridge = window.SafewayLine;
   if (!calendar || !bridge) return;
 
+  const heading = calendar.querySelector('h2');
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const find = (name) => calendar.querySelector('[data-calendar-' + name + ']');
   const dates = find('dates');
   const days = find('days');
@@ -16,8 +18,10 @@
   const proceed = find('continue');
   const dayCount = 7;
   const hour = '09:00';
+  const shopLine = 'https://line.me/R/oaMessage/%40safeway789';
   const timeZone = 'Asia/Bangkok';
   const thaiDay = new Intl.DateTimeFormat('th-TH', { timeZone, weekday: 'short', day: 'numeric', month: 'short' });
+  const thaiDate = new Intl.DateTimeFormat('th-TH', { timeZone, dateStyle: 'long' });
   const bangkokDay = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   const bangkokTime = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const requestedCar = new URLSearchParams(location.search).get('vehicle');
@@ -55,6 +59,16 @@
     }
     if (api) params.set('api', api);
     return 'booking.html?' + params;
+  }
+
+  function inquiryLink(car, start, end) {
+    const dateText = (day) => thaiDate.format(new Date(day + 'T00:00:00Z'));
+    const message = [
+      'สวัสดีครับ สนใจสอบถามคิวและราคา ' + car.name,
+      'วันรับรถ ' + dateText(start),
+      'วันคืนรถ ' + dateText(end),
+    ].join('\n');
+    return shopLine + '/?' + encodeURIComponent(message);
   }
 
   async function checkSlot(car, start, end) {
@@ -113,17 +127,19 @@
     const incomplete = results.includes('unknown');
     retry.hidden = !incomplete;
     status.textContent = car.isPreview
-      ? 'เลือกรับ–คืนที่ต้องการ แล้วกดไปต่อเพื่อให้ร้านยืนยันคิวและราคาทาง LINE'
+      ? 'เลือกวันรับ–คืน แล้วเปิด LINE พร้อมวันที่เลือกเพื่อให้ร้านยืนยันคิวและราคา'
       : incomplete
       ? 'เช็กคิวได้ไม่ครบ ลองอีกครั้งหรือสอบถามร้าน'
       : canChoose ? '' : 'ช่วงนี้ไม่มีวันที่เลือกได้ ลองดูสัปดาห์อื่น';
     if (moveFocus) (days.querySelector('button:not(:disabled)') || next).focus({ preventScroll: true });
   }
 
-  function openCalendar(id, focusHeading, fallbackName = '') {
+  function openCalendar(link) {
+    const id = link.dataset.calendarVehicle;
+    const fallbackName = link.dataset.calendarName;
     let car = cars.find((entry) => entry.id === id);
     if (!car && fallbackName) {
-      car = { id, name: fallbackName, isPreview: true };
+      car = { id, name: fallbackName, isPreview: !link.hasAttribute('data-calendar-live') };
     }
     if (!car) return false;
     selected = car;
@@ -131,25 +147,30 @@
     returnDate = '';
     week = earliestDay();
     proceed.hidden = true;
+    proceed.textContent = car.isPreview ? 'สอบถามคิวทาง LINE พร้อมวันที่เลือก' : 'ไปต่อเพื่อสอบถามคิว';
     find('selection').hidden = true;
     const fallback = find('fallback');
     fallback.href = bookingLink(car);
-    fallback.hidden = false;
+    fallback.hidden = Boolean(car.isPreview);
+    heading.textContent = car.isPreview ? 'เลือกวันรับ–คืนรถ' : 'วันว่างของรถ';
     find('car').textContent = car.name;
+    find('note').textContent = car.isPreview
+      ? 'เลือกวันที่ต้องการเพื่อให้ร้านตรวจคิว'
+      : 'เช็กคิวรับ–คืนเวลา 09:00 น. ตามเวลาไทย คิวอาจเปลี่ยนได้จนกว่าร้านจะยืนยัน';
     dates.hidden = false;
+    link.closest('article')?.after(calendar);
     calendar.hidden = false;
-    calendar.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (focusHeading) calendar.querySelector('h2').focus({ preventScroll: true });
+    heading.focus({ preventScroll: true });
+    calendar.scrollIntoView({ behavior: motion.matches ? 'auto' : 'smooth', block: 'start' });
     void showWeek();
     return true;
   }
 
-  document.addEventListener('click', async (event) => {
+  document.addEventListener('click', (event) => {
     const link = event.target.closest('[data-calendar-vehicle]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    await fleetReady;
-    if (!openCalendar(link.dataset.calendarVehicle, true, link.dataset.calendarName || '')) showCalendarUnavailable(link.href);
+    if (!openCalendar(link)) showCalendarUnavailable(link.href);
   });
   days.addEventListener('click', (event) => {
     const button = event.target.closest('button:not(:disabled)');
@@ -165,7 +186,9 @@
     for (const option of days.querySelectorAll('[aria-pressed]')) {
       option.setAttribute('aria-pressed', String(option === button));
     }
-    proceed.href = bookingLink(selected, pickup, returnDate);
+    proceed.href = selected.isPreview
+      ? inquiryLink(selected, pickup, returnDate)
+      : bookingLink(selected, pickup, returnDate);
     proceed.hidden = false;
     const selection = find('selection');
     selection.textContent = 'ช่วงที่เลือก ' + label(pickup) + ' ถึง ' + label(returnDate);
@@ -193,8 +216,10 @@
   retry.addEventListener('click', () => { if (!loading) void showWeek(); });
 
   function showCalendarUnavailable(href) {
+    heading.textContent = 'วันว่างของรถ';
     dates.hidden = true;
     find('car').textContent = '';
+    find('note').textContent = '';
     find('selection').hidden = true;
     proceed.hidden = true;
     retry.hidden = true;
@@ -203,10 +228,10 @@
     fallback.href = href;
     fallback.hidden = false;
     calendar.hidden = false;
-    calendar.querySelector('h2').focus();
+    heading.focus();
   }
 
-  const fleetReady = bridge.ready.then((config) => {
+  void bridge.ready.then((config) => {
     cars = (Array.isArray(config?.vehicles) ? config.vehicles : [])
       .filter((car) => car.status === 'ready' && car.demo === false && car.id && car.name);
     const extra = document.querySelector('[data-other-cars]');
@@ -225,9 +250,10 @@
       extra.append(card);
     }
     extra.closest('section').hidden = !extra.childElementCount;
-    if (!requestedCar || openCalendar(requestedCar, true)) return;
-    const fallback = [...document.querySelectorAll('[data-calendar-vehicle]')]
+    if (!requestedCar || selected) return;
+    const link = [...document.querySelectorAll('[data-calendar-vehicle]')]
       .find((link) => link.dataset.calendarVehicle === requestedCar);
-    showCalendarUnavailable(fallback?.href || 'booking.html');
+    if (link && openCalendar(link)) return;
+    showCalendarUnavailable(link?.href || 'booking.html');
   });
 })();

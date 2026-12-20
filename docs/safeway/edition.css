@@ -4,8 +4,11 @@
   font-weight: 100 900;
   font-display: swap;
 }
-html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
 .showroom :is(#car-calendar,.show-vehicle,.show-fleet-card) { scroll-margin-top: 24px; }
+.show-fleet-grid > .show-calendar, .show-two > .show-calendar { grid-column: 1 / -1; }
 body.showroom {
   --show-font: Arial, Bangkok, sans-serif;
   --show-bg: #f7f6f3;
@@ -15,9 +18,7 @@ body.showroom {
   --show-gold: #e7c28b;
   --show-line: #dfdedb;
 }
-:root[data-theme=dark] html { scroll-behavior: smooth; }
-.showroom :is(#car-calendar,.show-vehicle,.show-fleet-card) { scroll-margin-top: 24px; }
-body.showroom {
+:root[data-theme=dark] body.showroom {
   color-scheme: dark;
   --show-bg: #081220;
   --show-card: #102034;

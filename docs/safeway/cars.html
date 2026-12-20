@@ -67,11 +67,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="showroom.css?v=6">
-  <link rel="stylesheet" href="edition.css?v=2">
+  <link rel="stylesheet" href="edition.css?v=3">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=calendar-1" defer data-public-only></script>
-  <script src="car-calendar.js?v=1" defer></script>
+  <script src="car-calendar.js?v=2" defer></script>
   <script src="collection.js?v=2" defer></script>
 </head>
 <body class="showroom" data-page="cars">
@@ -150,7 +150,7 @@
           <div><dt>แบบเช่า</dt><dd>สอบถามรายวันหรือรายเดือน</dd></div>
           <div><dt>ราคาและคิว</dt><dd>ให้ร้านยืนยันตามวันที่เลือก</dd></div>
         </dl>
-        <a class="show-button" data-calendar-vehicle="v-yaris" href="booking.html?model=Toyota%20Yaris%20Ativ%20Premium">ดูวันว่างของคันนี้</a>
+        <a class="show-button" data-calendar-vehicle="v-yaris" data-calendar-name="Toyota Yaris Ativ Premium" data-calendar-live href="booking.html?vehicle=v-yaris&amp;model=Toyota%20Yaris%20Ativ%20Premium&amp;calendar=1">ดูวันว่างของคันนี้</a>
         <details class="show-vehicle-more">
           <summary>ดูภายในและข้อมูลก่อนเช่า</summary>
           <div class="show-car-picture show-car-picture--interior">
@@ -168,7 +168,7 @@
       <header class="show-calendar-heading">
         <h2 id="calendar-heading" tabindex="-1">วันว่างของรถ</h2>
         <p data-calendar-car></p>
-        <p class="show-calendar-note">เช็กคิวรับ–คืนเวลา 09:00 น. ตามเวลาไทย คิวอาจเปลี่ยนได้จนกว่าร้านจะยืนยัน</p>
+        <p class="show-calendar-note" data-calendar-note></p>
       </header>
       <div data-calendar-dates hidden>
         <p class="show-calendar-step" data-calendar-step></p>
@@ -190,7 +190,7 @@
     </section>
     <section class="show-section show-fleet" id="fleet-from-facebook" aria-labelledby="fleet-title">
       <h2 id="fleet-title">สอบถามราคาและวันว่าง</h2>
-      <p>แจ้งวันรับรถและวันคืนรถทาง LINE เพื่อให้ร้านยืนยันรุ่นและค่าเช่า</p>
+      <p>เลือกรุ่นและวันรับ–คืนบนเว็บ แล้วให้ร้านยืนยันคิวและค่าเช่า</p>
       <div class="show-fleet-grid">
         <article class="show-fleet-card" id="corolla-cross">
           <img class="drive-detail" src="assets/drive-cross.webp" loading="lazy" alt="ภาพประกอบรุ่นรถ">
