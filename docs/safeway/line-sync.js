@@ -161,6 +161,7 @@
   function clearSession() {
     storage.remove(window.sessionStorage, KEYS.session);
     lastNotifiedUid = '';
+    liffSessionVerified = false;
   }
 
   /* ------------------------------------------------------------------------ */
@@ -342,6 +343,7 @@
   }
 
   let liffInitializedFor = '';
+  let liffSessionVerified = false;
   async function initLiff(config) {
     const liffId = cleanText(config && config.liffId);
     if (!liffId || !/^\d{8,}-[0-9A-Za-z_-]+$/.test(liffId)) return { ok: false, skipped: true };
@@ -359,7 +361,8 @@
         }
         if (idToken) {
           const res = await resolveSession({ liffIdToken: idToken });
-          if (res.ok) return { ok: true, session: res.session };
+          liffSessionVerified = Boolean(res.ok && res.session);
+          if (liffSessionVerified) return { ok: true, session: res.session };
           return { ok: false, error: res.error, code: res.code };
         }
         // Without a verified LINE ID token we intentionally do not trust a client-side profile.
@@ -473,6 +476,7 @@
     get apiBase() { return apiBase; },
     get enabled() { return enabled; },
     get online() { return online; },
+    get liffSessionVerified() { return liffSessionVerified && Boolean(getSession()); },
     hadAdminToken: Boolean(initialAdminToken),
     getConfig: () => configCache,
     ready,

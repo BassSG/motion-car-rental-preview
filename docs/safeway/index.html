@@ -67,11 +67,53 @@
   <meta property="og:title" content="รถเช่ากรุงเทพฯ รายวันและรายเดือน | Safeway Car Rentals">
   <meta property="og:description" content="ดูรถเช่าขับเองและวันว่างรายคัน เลือกเช่ารายวันหรือรายเดือน แล้วสอบถามค่าเช่ากับร้าน">
   <title>รถเช่ากรุงเทพฯ รายวันและรายเดือน | Safeway Car Rentals</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "AutoRental",
+        "name": "Safeway Car Rentals",
+        "legalName": "บริษัท เซฟเวย์ลักซ์ซูรี่คาร์ส จำกัด",
+        "taxID": "0105568037395",
+        "telephone": "+66816199245",
+        "email": "safewaycarrentals789@gmail.com",
+        "areaServed": "Bangkok, Thailand",
+        "description": "บริการรถเช่าขับเองรายวันและรายเดือนในกรุงเทพฯ พร้อมปฏิทินเช็กวันว่างรายคัน"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "ยืนยันว่าจองสำเร็จเมื่อไหร่?",
+            "acceptedAnswer": { "@type": "Answer", "text": "หลังเปิด LINE ให้ตรวจข้อความแล้วกดส่ง ร้านจะตรวจคิวและแจ้งค่าเช่าพร้อมเงื่อนไขก่อนยืนยันการจอง" }
+          },
+          {
+            "@type": "Question",
+            "name": "นัดรับและคืนรถอย่างไร?",
+            "acceptedAnswer": { "@type": "Answer", "text": "แจ้งจุดรับ–คืนที่ต้องการทาง LINE ให้ร้านยืนยันสถานที่ เวลา และค่าบริการก่อนนัดหมาย" }
+          },
+          {
+            "@type": "Question",
+            "name": "ต้องเตรียมเอกสารหรือเงินประกันอะไรบ้าง?",
+            "acceptedAnswer": { "@type": "Answer", "text": "สอบถามรายการเอกสาร เงินจอง เงินประกัน และความคุ้มครองของรถที่เลือกกับร้านก่อนชำระเงิน" }
+          },
+          {
+            "@type": "Question",
+            "name": "ถ้าต้องเลื่อนหรือยกเลิกการจองทำอย่างไร?",
+            "acceptedAnswer": { "@type": "Answer", "text": "ติดต่อร้านทาง LINE หรือโทรพร้อมเลขจอง ร้านจะแจ้งเงื่อนไขตามที่ตกลงไว้ในใบจอง" }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
-  <link rel="stylesheet" href="showroom.css?v=3">
+  <link rel="stylesheet" href="showroom.css?v=4">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
 </head>
@@ -96,31 +138,94 @@
     <section class="show-home-mast" aria-labelledby="hero-title">
       <div class="show-hero show-shell">
         <div class="show-hero-copy">
+          <p class="show-eyebrow">Safeway Car Rentals · Executive Self-Drive</p>
           <h1 id="hero-title">รถเช่ากรุงเทพฯ<br><span>พร้อมไปกับทุกทริป</span></h1>
-          <p>เช่ารถขับเองรายวันหรือรายเดือน เลือกคันที่อยากขับแล้วดูวันว่าง หรือเริ่มหารถจากวันเดินทางของคุณ</p>
+          <p>เช่ารถขับเองรายวันหรือรายเดือน เลือกคันที่อยากขับแล้วเช็กวันว่างรายคันได้ทันที หรือเริ่มหารถจากวันเดินทางของคุณ</p>
           <div class="show-hero-actions">
-            <a class="show-button show-button--gold" href="cars.html">ดูรถและวันว่าง</a>
+            <a class="show-button show-button--gold" href="cars.html">ดูรถและวันว่าง <span aria-hidden="true">→</span></a>
             <a class="show-button show-button--outline" href="#choose-dates">มีวันเดินทางแล้ว</a>
           </div>
+          <ul class="show-trust-pills" aria-label="จุดเด่นบริการ">
+            <li>เช็กคิวรายคัน</li>
+            <li>เลือกเช่ารายวันหรือรายเดือน</li>
+            <li>บริษัทจดทะเบียนชัดเจน</li>
+          </ul>
         </div>
-        <figure class="show-hero-car">
+        <figure class="show-hero-car show-hero-car--lux">
           <div class="show-car-picture">
             <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="Toyota Yaris Ativ Premium สีเงิน มุมด้านหน้า" fetchpriority="high" decoding="async">
           </div>
-          <figcaption><strong>Toyota Yaris Ativ Premium</strong><a class="show-text-link" href="cars.html?vehicle=v-yaris#car-calendar">ดูวันว่างของคันนี้</a></figcaption>
+          <figcaption class="show-hero-caption">
+            <div>
+              <span class="show-badge-mini">แนะนำ</span>
+              <strong>Toyota Yaris Ativ Premium</strong>
+            </div>
+            <a class="show-text-link" href="cars.html?vehicle=v-yaris#car-calendar">ดูวันว่างของคันนี้ →</a>
+          </figcaption>
         </figure>
       </div>
     </section>
-    <section id="choose-dates" class="show-shell show-date-band" aria-labelledby="choose-title">
+    <section id="choose-dates" class="show-shell show-date-band show-date-band--float" aria-labelledby="choose-title">
       <div>
         <h2 id="choose-title">หารถตามวันเดินทาง</h2>
-        <p>ส่งวันที่ไปกรอกต่อในหน้าสอบถามคิว</p>
+        <p>ส่งวันที่ไปกรอกต่อในหน้าสอบถามคิวได้ทันที</p>
       </div>
       <form action="booking.html" method="get" class="show-quick-form" data-quick-dates>
         <label for="quick-pickup">วันรับรถ<input id="quick-pickup" name="pickup" type="date" required></label>
         <label for="quick-return">วันคืนรถ<input id="quick-return" name="return" type="date" required></label>
-        <button class="show-button show-button--gold" type="submit">ไปหน้าสอบถามคิว</button>
+        <button class="show-button show-button--gold" type="submit">เช็กคิวและสอบถาม →</button>
       </form>
+    </section>
+    <section class="show-shell show-section" aria-labelledby="pillars-title">
+      <h2 id="pillars-title" class="show-sr-only">จุดเด่นของ Safeway Car Rentals</h2>
+      <div class="show-pillars">
+        <article class="show-pillar">
+          <span class="show-pillar-icon" aria-hidden="true">01</span>
+          <h3>เลือกรถก่อน ดูวันว่างได้</h3>
+          <p>กดที่รุ่นที่อยากขับแล้วดูช่วงวันที่ว่างของคันนั้น ไม่ต้องลองกรอกวันที่ซ้ำหลายรอบ</p>
+        </article>
+        <article class="show-pillar">
+          <span class="show-pillar-icon" aria-hidden="true">02</span>
+          <h3>แยกตามระบบเชื้อเพลิง</h3>
+          <p>ดูรถที่เปิดให้เช็กคิวบนเว็บ หรือทักร้านสอบถามรถตามประเภทที่สนใจ</p>
+        </article>
+        <article class="show-pillar">
+          <span class="show-pillar-icon" aria-hidden="true">03</span>
+          <h3>ใบจองและเงื่อนไขชัดเจน</h3>
+          <p>รู้ยอดรวม เงินจอง และเงื่อนไขก่อนโอน ออกเอกสารในนามบริษัท เซฟเวย์ลักซ์ซูรี่คาร์ส จำกัด</p>
+        </article>
+        <article class="show-pillar">
+          <span class="show-pillar-icon" aria-hidden="true">04</span>
+          <h3>คุยกับร้านโดยตรง</h3>
+          <p>ยืนยันคิวและนัดรับ–คืนรถตรงกับทีมร้านทาง LINE @safeway789 หรือโทร 081-619-9245</p>
+        </article>
+      </div>
+    </section>
+    <section class="show-shell show-section" id="powertrain" aria-labelledby="powertrain-title">
+      <div class="show-section-head">
+        <h2 id="powertrain-title">เลือกรถตามระบบเชื้อเพลิง</h2>
+        <a class="show-text-link" href="cars.html">ดูรถทั้งหมด →</a>
+      </div>
+      <div class="show-three">
+        <a class="show-power-card show-power-card--fuel" href="cars.html">
+          <span class="show-power-tag">FUEL</span>
+          <h3>รถใช้น้ำมัน</h3>
+          <p>เติมง่าย เดินทางไกลคล่องตัว เหมาะกับทุกทริปทั้งในเมืองและต่างจังหวัด</p>
+          <span class="show-power-cta">ดูรุ่นน้ำมัน →</span>
+        </a>
+        <a class="show-power-card show-power-card--hybrid" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%E0%B8%A3%E0%B8%96%E0%B9%84%E0%B8%AE%E0%B8%9A%E0%B8%A3%E0%B8%B4%E0%B8%94">
+          <span class="show-power-tag">HYBRID</span>
+          <h3>รถไฮบริด (ผสม)</h3>
+          <p>ประหยัดน้ำมัน ขับนุ่มเงียบ เหมาะกับทั้งงานในเมืองและเดินทางข้ามจังหวัด</p>
+          <span class="show-power-cta">สอบถามรถไฮบริดกับร้าน</span>
+        </a>
+        <a class="show-power-card show-power-card--ev" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%E0%B8%A3%E0%B8%96%E0%B9%84%E0%B8%9F%E0%B8%9F%E0%B9%89%E0%B8%B2">
+          <span class="show-power-tag">ELECTRIC · EV</span>
+          <h3>รถไฟฟ้า (EV)</h3>
+          <p>ทันสมัย ไร้เสียงเครื่องยนต์ ตอบโจทย์คนอยากลองขับรถไฟฟ้าในชีวิตจริง</p>
+          <span class="show-power-cta">สอบถามรถไฟฟ้ากับร้าน</span>
+        </a>
+      </div>
     </section>
     <section class="show-shell show-section" id="services" aria-labelledby="services-title">
       <h2 id="services-title">เช่ารถรายวันหรือรายเดือน</h2>
