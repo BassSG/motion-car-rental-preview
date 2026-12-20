@@ -127,7 +127,7 @@
     const incomplete = results.includes('unknown');
     retry.hidden = !incomplete;
     status.textContent = car.isPreview
-      ? 'เลือกวันรับ–คืน แล้วเปิด LINE พร้อมวันที่เลือกเพื่อให้ร้านยืนยันคิวและราคา'
+      ? 'คันนี้ยังไม่เชื่อมปฏิทินคิวสด กรุณาเลือกวันรับ–คืนเพื่อส่งให้ร้านตรวจคิวว่างจริง'
       : incomplete
       ? 'เช็กคิวได้ไม่ครบ ลองอีกครั้งหรือสอบถามร้าน'
       : canChoose ? '' : 'ช่วงนี้ไม่มีวันที่เลือกได้ ลองดูสัปดาห์อื่น';
@@ -147,11 +147,11 @@
     returnDate = '';
     week = earliestDay();
     proceed.hidden = true;
-    proceed.textContent = car.isPreview ? 'สอบถามคิวทาง LINE พร้อมวันที่เลือก' : 'ไปต่อเพื่อสอบถามคิว';
+    proceed.textContent = 'ไปต่อเพื่อสอบถามคิว';
     find('selection').hidden = true;
     const fallback = find('fallback');
     fallback.href = bookingLink(car);
-    fallback.hidden = Boolean(car.isPreview);
+    fallback.hidden = false;
     heading.textContent = car.isPreview ? 'เลือกวันรับ–คืนรถ' : 'วันว่างของรถ';
     find('car').textContent = car.name;
     find('note').textContent = car.isPreview
@@ -186,9 +186,7 @@
     for (const option of days.querySelectorAll('[aria-pressed]')) {
       option.setAttribute('aria-pressed', String(option === button));
     }
-    proceed.href = selected.isPreview
-      ? inquiryLink(selected, pickup, returnDate)
-      : bookingLink(selected, pickup, returnDate);
+    proceed.href = bookingLink(selected, pickup, returnDate);
     proceed.hidden = false;
     const selection = find('selection');
     selection.textContent = 'ช่วงที่เลือก ' + label(pickup) + ' ถึง ' + label(returnDate);
