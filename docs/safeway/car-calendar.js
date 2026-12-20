@@ -58,6 +58,7 @@
   }
 
   async function checkSlot(car, start, end) {
+    if (car.isPreview) return 'inquiry';
     try {
       const result = await bridge.availability({ startDate: start, endDate: end, pickupTime: hour, returnTime: hour });
       if (!result?.ok || !Array.isArray(result.vehicles)) return 'unknown';
@@ -88,7 +89,7 @@
 
     const results = await Promise.all(incoming.map((day) => checkSlot(car, from || day, from ? day : addDays(day, 1))));
     if (currentRequest !== requestNumber) return;
-    const statuses = { free: 'เลือกได้', busy: 'ไม่ว่าง', unknown: 'ยังเช็กไม่ได้' };
+    const statuses = { free: 'เลือกได้', busy: 'ไม่ว่าง', unknown: 'ยังเช็กไม่ได้', inquiry: 'เลือกเพื่อถามคิว' };
     for (const [index, state] of results.entries()) {
       const day = incoming[index];
       const button = document.createElement('button');
@@ -96,8 +97,9 @@
       button.className = 'show-calendar-day';
       button.dataset.state = state;
       button.dataset.date = day;
-      button.disabled = state !== 'free';
-      if (from && state === 'free') button.setAttribute('aria-pressed', String(day === returnDate));
+      const selectable = state === 'free' || state === 'inquiry';
+      button.disabled = !selectable;
+      if (from && selectable) button.setAttribute('aria-pressed', String(day === returnDate));
       const date = document.createElement('strong');
       date.textContent = label(day);
       const detail = document.createElement('small');
@@ -107,17 +109,22 @@
     }
     loading = false;
     days.setAttribute('aria-busy', 'false');
-    const canChoose = results.includes('free');
+    const canChoose = results.includes('free') || results.includes('inquiry');
     const incomplete = results.includes('unknown');
     retry.hidden = !incomplete;
-    status.textContent = incomplete
+    status.textContent = car.isPreview
+      ? 'เลือกรับ–คืนที่ต้องการ แล้วกดไปต่อเพื่อให้ร้านยืนยันคิวและราคาทาง LINE'
+      : incomplete
       ? 'เช็กคิวได้ไม่ครบ ลองอีกครั้งหรือสอบถามร้าน'
       : canChoose ? '' : 'ช่วงนี้ไม่มีวันที่เลือกได้ ลองดูสัปดาห์อื่น';
     if (moveFocus) (days.querySelector('button:not(:disabled)') || next).focus({ preventScroll: true });
   }
 
-  function openCalendar(id, focusHeading) {
-    const car = cars.find((entry) => entry.id === id);
+  function openCalendar(id, focusHeading, fallbackName = '') {
+    let car = cars.find((entry) => entry.id === id);
+    if (!car && fallbackName) {
+      car = { id, name: fallbackName, isPreview: true };
+    }
     if (!car) return false;
     selected = car;
     pickup = '';
@@ -131,7 +138,8 @@
     find('car').textContent = car.name;
     dates.hidden = false;
     calendar.hidden = false;
-    if (focusHeading) calendar.querySelector('h2').focus();
+    calendar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (focusHeading) calendar.querySelector('h2').focus({ preventScroll: true });
     void showWeek();
     return true;
   }
@@ -141,7 +149,7 @@
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     await fleetReady;
-    if (!openCalendar(link.dataset.calendarVehicle, true)) showCalendarUnavailable(link.href);
+    if (!openCalendar(link.dataset.calendarVehicle, true, link.dataset.calendarName || '')) showCalendarUnavailable(link.href);
   });
   days.addEventListener('click', (event) => {
     const button = event.target.closest('button:not(:disabled)');
