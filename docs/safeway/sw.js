@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v14-facebook-aion';
+const CACHE = CACHE_PREFIX + 'v15-edition';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -10,6 +10,15 @@ const PRECACHE = [
   'booking.html',
   'status.html',
   'admin.html',
+  'edition.css?v=1',
+  'collection.js?v=1',
+  'assets/bangkok-dusk.webp',
+  'assets/thai.woff2',
+  'assets/drive-cross.webp',
+  'assets/drive-v23.webp',
+  'assets/drive-yaris.webp',
+  'assets/drive-jaecoo.webp',
+  'assets/drive-aion.webp',
   'site.css',
   'site.css?v=showroom-1',
   'showroom.css?v=1',

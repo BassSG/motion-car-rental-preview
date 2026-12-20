@@ -113,119 +113,89 @@
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
-  <link rel="stylesheet" href="showroom.css?v=4">
+  <link rel="stylesheet" href="showroom.css?v=6">
+  <link rel="stylesheet" href="edition.css?v=1">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
+  <script src="collection.js?v=1" defer></script>
 </head>
 <body class="showroom" data-page="home">
   <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
   <header class="show-header">
     <div class="show-shell show-header-row">
       <a class="show-brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
-        <img src="assets/safeway-profile.jpg" width="42" height="42" alt="">
+        <i aria-hidden="true">S</i>
         <span><strong>Safeway</strong><small>Car Rentals</small></span>
       </a>
       <nav class="show-nav" aria-label="เมนูหลัก">
-          <a href="cars.html">ดูรถ</a>
+          <a href="index.html" aria-current="page">หน้าแรก</a>
+          <a href="cars.html">ดูรถเช่า</a>
           <a href="about.html">รู้จักร้าน</a>
           <a href="status.html">เช็กสถานะ</a>
-          <a href="booking.html" class="show-nav-book">สอบถามคิว</a>
+          <a href="booking.html" class="show-nav-book">สอบถามคิว ↗</a>
       </nav>
     </div>
   </header>
 
   <main id="main">
-    <section class="show-home-mast" aria-labelledby="hero-title">
-      <div class="show-hero show-shell">
-        <div class="show-hero-copy">
-          <p class="show-eyebrow">Safeway Car Rentals · Executive Self-Drive</p>
-          <h1 id="hero-title">รถเช่ากรุงเทพฯ<br><span>พร้อมไปกับทุกทริป</span></h1>
-          <p>เช่ารถขับเองรายวันหรือรายเดือน เลือกคันที่อยากขับแล้วเช็กวันว่างรายคันได้ทันที หรือเริ่มหารถจากวันเดินทางของคุณ</p>
-          <div class="show-hero-actions">
-            <a class="show-button show-button--gold" href="cars.html">ดูรถและวันว่าง <span aria-hidden="true">→</span></a>
-            <a class="show-button show-button--outline" href="#choose-dates">มีวันเดินทางแล้ว</a>
-          </div>
-          <ul class="show-trust-pills" aria-label="จุดเด่นบริการ">
-            <li>เช็กคิวรายคัน</li>
-            <li>เลือกเช่ารายวันหรือรายเดือน</li>
-            <li>บริษัทจดทะเบียนชัดเจน</li>
-          </ul>
-        </div>
-        <figure class="show-hero-car show-hero-car--lux">
-          <div class="show-car-picture">
-            <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="Toyota Yaris Ativ Premium สีเงิน มุมด้านหน้า" fetchpriority="high" decoding="async">
-          </div>
-          <figcaption class="show-hero-caption">
-            <div>
-              <span class="show-badge-mini">แนะนำ</span>
-              <strong>Toyota Yaris Ativ Premium</strong>
-            </div>
-            <a class="show-text-link" href="cars.html?vehicle=v-yaris#car-calendar">ดูวันว่างของคันนี้ →</a>
-          </figcaption>
-        </figure>
+    <section class="dusk" aria-labelledby="hero-title">
+      <div class="show-shell">
+        <p class="edition">Safeway &nbsp; / &nbsp; Bangkok</p>
+        <h1 id="hero-title">รถเช่ากรุงเทพฯ<br><span>ขับในแบบคุณ</span></h1>
+        <p class="dusk-lead">เช่าขับเองรายวันและรายเดือน<br>เลือกได้ทั้งรถน้ำมัน ไฮบริด และไฟฟ้า</p>
+        <a class="reserve" href="cars.html">เลือกดูรถเช่า <span>→</span></a>
+        <a class="dusk-link" href="cars.html?vehicle=v-yaris#car-calendar">เช็กวันว่าง Yaris</a>
       </div>
     </section>
-    <section id="choose-dates" class="show-shell show-date-band show-date-band--float" aria-labelledby="choose-title">
-      <div>
-        <h2 id="choose-title">หารถตามวันเดินทาง</h2>
-        <p>ส่งวันที่ไปกรอกต่อในหน้าสอบถามคิวได้ทันที</p>
-      </div>
-      <form action="booking.html" method="get" class="show-quick-form" data-quick-dates>
-        <label for="quick-pickup">วันรับรถ<input id="quick-pickup" name="pickup" type="date" required></label>
-        <label for="quick-return">วันคืนรถ<input id="quick-return" name="return" type="date" required></label>
-        <button class="show-button show-button--gold" type="submit">เช็กคิวและสอบถาม →</button>
+    <section id="choose-dates" class="itinerary show-shell" aria-label="วันเดินทาง">
+      <div><small>พื้นที่ให้บริการ</small><strong>กรุงเทพมหานคร</strong></div>
+      <form action="booking.html" method="get" data-quick-dates>
+        <label>วันรับรถ<input id="quick-pickup" name="pickup" type="date" required></label>
+        <label>วันคืนรถ<input id="quick-return" name="return" type="date" required></label>
+        <button class="reserve" type="submit">สอบถามคิวรถ <span>→</span></button>
       </form>
     </section>
-    <section class="show-shell show-section" aria-labelledby="pillars-title">
-      <h2 id="pillars-title" class="show-sr-only">จุดเด่นของ Safeway Car Rentals</h2>
-      <div class="show-pillars">
-        <article class="show-pillar">
-          <span class="show-pillar-icon" aria-hidden="true">01</span>
-          <h3>เลือกรถก่อน ดูวันว่างได้</h3>
-          <p>กดที่รุ่นที่อยากขับแล้วดูช่วงวันที่ว่างของคันนั้น ไม่ต้องลองกรอกวันที่ซ้ำหลายรอบ</p>
-        </article>
-        <article class="show-pillar">
-          <span class="show-pillar-icon" aria-hidden="true">02</span>
-          <h3>แยกตามระบบเชื้อเพลิง</h3>
-          <p>ดูรถที่เปิดให้เช็กคิวบนเว็บ หรือทักร้านสอบถามรถตามประเภทที่สนใจ</p>
-        </article>
-        <article class="show-pillar">
-          <span class="show-pillar-icon" aria-hidden="true">03</span>
-          <h3>ใบจองและเงื่อนไขชัดเจน</h3>
-          <p>รู้ยอดรวม เงินจอง และเงื่อนไขก่อนโอน ออกเอกสารในนามบริษัท เซฟเวย์ลักซ์ซูรี่คาร์ส จำกัด</p>
-        </article>
-        <article class="show-pillar">
-          <span class="show-pillar-icon" aria-hidden="true">04</span>
-          <h3>คุยกับร้านโดยตรง</h3>
-          <p>ยืนยันคิวและนัดรับ–คืนรถตรงกับทีมร้านทาง LINE @safeway789 หรือโทร 081-619-9245</p>
-        </article>
+    <section id="powertrain" class="drive show-shell" aria-label="เลือกรถเช่า">
+      <div class="drive-head">
+        <div>
+          <p class="edition">Our fleet</p>
+          <h2>เลือกรถให้เข้ากับทริป</h2>
+        </div>
+        <div class="drive-arrows">
+          <button type="button" data-slide="-1" aria-label="รถคันก่อนหน้า">←</button>
+          <button type="button" data-slide="1" aria-label="รถคันถัดไป">→</button>
+        </div>
       </div>
-    </section>
-    <section class="show-shell show-section" id="powertrain" aria-labelledby="powertrain-title">
-      <div class="show-section-head">
-        <h2 id="powertrain-title">เลือกรถตามระบบเชื้อเพลิง</h2>
-        <a class="show-text-link" href="cars.html">ดูรถทั้งหมด →</a>
+      <div class="drive-filters" role="group" aria-label="ประเภทพลังงาน">
+        <button type="button" data-filter="all" aria-pressed="true">ทั้งหมด</button>
+        <button type="button" data-filter="น้ำมัน" aria-pressed="false">น้ำมัน</button>
+        <button type="button" data-filter="ไฮบริด" aria-pressed="false">ไฮบริด</button>
+        <button type="button" data-filter="ไฟฟ้า" aria-pressed="false">ไฟฟ้า EV</button>
       </div>
-      <div class="show-three">
-        <a class="show-power-card show-power-card--fuel" href="cars.html">
-          <span class="show-power-tag">FUEL</span>
-          <h3>รถใช้น้ำมัน</h3>
-          <p>เติมง่าย เดินทางไกลคล่องตัว เหมาะกับทุกทริปทั้งในเมืองและต่างจังหวัด</p>
-          <span class="show-power-cta">ดูรุ่นน้ำมัน →</span>
+      <div class="drive-rail" tabindex="0" aria-label="เลื่อนดูรุ่นรถ">
+        <a data-fuel="ไฮบริด" href="cars.html#corolla-cross">
+          <img src="assets/drive-cross.webp" alt="ภาพประกอบ Toyota Corolla Cross" width="780" height="484">
+          <div><small>SUV &nbsp; / &nbsp; ไฮบริด</small><h3>Toyota Corolla Cross</h3></div>
         </a>
-        <a class="show-power-card show-power-card--hybrid" href="cars.html#corolla-cross">
-          <span class="show-power-tag">HYBRID</span>
-          <h3>รถไฮบริด (ผสม)</h3>
-          <p>ประหยัดน้ำมัน ขับนุ่มเงียบ เหมาะกับทั้งงานในเมืองและเดินทางข้ามจังหวัด</p>
-          <span class="show-power-cta">ดู Toyota Corolla Cross Hybrid →</span>
+        <a data-fuel="ไฟฟ้า" href="cars.html#v23">
+          <img src="assets/drive-v23.webp" alt="ภาพประกอบ V23" width="780" height="484">
+          <div><small>SUV &nbsp; / &nbsp; ไฟฟ้า</small><h3>V23</h3></div>
         </a>
-        <a class="show-power-card show-power-card--ev" href="cars.html#v23">
-          <span class="show-power-tag">ELECTRIC · EV</span>
-          <h3>รถไฟฟ้า (EV)</h3>
-          <p>ทันสมัย ไร้เสียงเครื่องยนต์ ตอบโจทย์คนอยากลองขับรถไฟฟ้าในชีวิตจริง</p>
-          <span class="show-power-cta">ดู V23, JAECOO J5 และ AION UT →</span>
+        <a data-fuel="น้ำมัน" href="cars.html#yaris-ativ">
+          <img src="assets/drive-yaris.webp" alt="ภาพประกอบ Toyota Yaris Ativ" width="780" height="484">
+          <div><small>Sedan &nbsp; / &nbsp; น้ำมัน</small><h3>Toyota Yaris Ativ</h3></div>
+        </a>
+        <a data-fuel="ไฟฟ้า" href="cars.html#jaecoo">
+          <img src="assets/drive-jaecoo.webp" alt="ภาพประกอบ JAECOO J5" width="780" height="484">
+          <div><small>SUV &nbsp; / &nbsp; ไฟฟ้า</small><h3>JAECOO J5</h3></div>
+        </a>
+        <a data-fuel="ไฟฟ้า" href="cars.html#aion-ut">
+          <img src="assets/drive-aion.webp" alt="ภาพประกอบ AION UT" width="780" height="484">
+          <div><small>Hatchback &nbsp; / &nbsp; ไฟฟ้า</small><h3>AION UT</h3></div>
         </a>
       </div>
+      <div class="drive-track"><div class="drive-progress"></div></div>
+      <p class="drive-note">ภาพประกอบรุ่นรถ · เลือกคันที่สนใจเพื่อดูรายละเอียดและสอบถามวันว่าง</p>
     </section>
     <section class="show-shell show-section" id="services" aria-labelledby="services-title">
       <h2 id="services-title">เช่ารถรายวันหรือรายเดือน</h2>
@@ -240,16 +210,6 @@
           <p>เหมาะกับคนที่ใช้รถต่อเนื่องระหว่างทำงานหรือพักในกรุงเทพฯ แจ้งระยะเวลาที่ต้องการเพื่อสอบถามค่าเช่ารายเดือนและเงื่อนไขกับร้าน</p>
           <a class="show-text-link" href="booking.html?rental-type=monthly">สอบถามค่าเช่ารายเดือน</a>
         </article>
-      </div>
-    </section>
-    <section class="show-shell show-section show-home-feature" aria-labelledby="featured-title">
-      <div class="show-car-picture show-car-picture--interior">
-        <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="เบาะสีแดงและห้องโดยสาร Toyota Yaris Ativ Premium" loading="lazy" decoding="async">
-      </div>
-      <div>
-        <h2 id="featured-title">เช่า Toyota Yaris Ativ Premium</h2>
-        <p>ซีดานสีเงิน เบาะหนังสีแดง พร้อมเครื่องเสียง Pioneer ดูรายละเอียดรถและเลือกช่วงวันรับ–คืนจากปฏิทินของคันนี้</p>
-        <a class="show-text-link" href="cars.html#yaris-ativ">ดูรายละเอียด Toyota Yaris Ativ Premium</a>
       </div>
     </section>
     <section class="show-how" aria-labelledby="steps-title" id="how">

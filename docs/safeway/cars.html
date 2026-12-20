@@ -67,37 +67,76 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="showroom.css?v=6">
+  <link rel="stylesheet" href="edition.css?v=1">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=calendar-1" defer data-public-only></script>
   <script src="car-calendar.js?v=1" defer></script>
+  <script src="collection.js?v=1" defer></script>
 </head>
 <body class="showroom" data-page="cars">
   <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
   <header class="show-header">
     <div class="show-shell show-header-row">
       <a class="show-brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
-        <img src="assets/safeway-profile.jpg" width="42" height="42" alt="">
+        <i aria-hidden="true">S</i>
         <span><strong>Safeway</strong><small>Car Rentals</small></span>
       </a>
       <nav class="show-nav" aria-label="เมนูหลัก">
-          <a href="cars.html" aria-current="page">ดูรถ</a>
+          <a href="index.html">หน้าแรก</a>
+          <a href="cars.html" aria-current="page">ดูรถเช่า</a>
           <a href="about.html">รู้จักร้าน</a>
           <a href="status.html">เช็กสถานะ</a>
-          <a href="booking.html" class="show-nav-book">สอบถามคิว</a>
+          <a href="booking.html" class="show-nav-book">สอบถามคิว ↗</a>
       </nav>
     </div>
   </header>
 
   <main id="main" class="show-shell">
-    <section class="show-page-intro" aria-labelledby="cars-title">
-      <h1 id="cars-title">ดูรถเช่า</h1>
-      <p>เลือกรุ่นและดูวันรับ–คืน หรือดู <a class="show-text-link" href="#fleet-from-facebook">รถไฮบริดและรถไฟฟ้า</a> ที่ร้านแนะนำ</p>
+    <section id="powertrain" class="drive" aria-label="เลือกรถเช่า">
+      <div class="drive-head">
+        <div>
+          <p class="edition">Our fleet</p>
+          <h1 id="cars-title">ดูรถเช่า</h1>
+        </div>
+        <div class="drive-arrows">
+          <button type="button" data-slide="-1" aria-label="รถคันก่อนหน้า">←</button>
+          <button type="button" data-slide="1" aria-label="รถคันถัดไป">→</button>
+        </div>
+      </div>
+      <div class="drive-filters" role="group" aria-label="ประเภทพลังงาน">
+        <button type="button" data-filter="all" aria-pressed="true">ทั้งหมด</button>
+        <button type="button" data-filter="น้ำมัน" aria-pressed="false">น้ำมัน</button>
+        <button type="button" data-filter="ไฮบริด" aria-pressed="false">ไฮบริด</button>
+        <button type="button" data-filter="ไฟฟ้า" aria-pressed="false">ไฟฟ้า EV</button>
+      </div>
+      <div class="drive-rail" tabindex="0" aria-label="เลื่อนดูรุ่นรถ">
+        <a data-fuel="ไฮบริด" href="#corolla-cross">
+          <img src="assets/drive-cross.webp" alt="ภาพประกอบ Toyota Corolla Cross" width="780" height="484">
+          <div><small>SUV &nbsp; / &nbsp; ไฮบริด</small><h3>Toyota Corolla Cross</h3></div>
+        </a>
+        <a data-fuel="ไฟฟ้า" href="#v23">
+          <img src="assets/drive-v23.webp" alt="ภาพประกอบ V23" width="780" height="484">
+          <div><small>SUV &nbsp; / &nbsp; ไฟฟ้า</small><h3>V23</h3></div>
+        </a>
+        <a data-fuel="น้ำมัน" href="#yaris-ativ">
+          <img src="assets/drive-yaris.webp" alt="ภาพประกอบ Toyota Yaris Ativ" width="780" height="484">
+          <div><small>Sedan &nbsp; / &nbsp; น้ำมัน</small><h3>Toyota Yaris Ativ</h3></div>
+        </a>
+        <a data-fuel="ไฟฟ้า" href="#jaecoo">
+          <img src="assets/drive-jaecoo.webp" alt="ภาพประกอบ JAECOO J5" width="780" height="484">
+          <div><small>SUV &nbsp; / &nbsp; ไฟฟ้า</small><h3>JAECOO J5</h3></div>
+        </a>
+        <a data-fuel="ไฟฟ้า" href="#aion-ut">
+          <img src="assets/drive-aion.webp" alt="ภาพประกอบ AION UT" width="780" height="484">
+          <div><small>Hatchback &nbsp; / &nbsp; ไฟฟ้า</small><h3>AION UT</h3></div>
+        </a>
+      </div>
+      <div class="drive-track"><div class="drive-progress"></div></div>
+      <p class="drive-note">ภาพประกอบรุ่นรถ · เลือกคันที่สนใจเพื่อดูรายละเอียดและสอบถามวันว่าง</p>
     </section>
     <article class="show-vehicle" id="yaris-ativ" aria-labelledby="yaris-title">
-      <div class="show-vehicle-photo"><div class="show-car-picture">
-  <img src="assets/safeway-yaris-ativ.jpg" width="720" height="515" alt="Toyota Yaris Ativ Premium สีเงิน มุมด้านหน้า" fetchpriority="high" decoding="async">
-</div></div>
+      <div class="show-vehicle-photo"><img class="drive-detail" src="assets/drive-yaris.webp" alt="ภาพประกอบ Toyota Yaris Ativ"></div>
       <div class="show-vehicle-copy">
         <h2 id="yaris-title">Toyota Yaris Ativ Premium</h2>
         <p class="show-fleet-type">น้ำมัน</p>
@@ -145,55 +184,51 @@
       </div>
     </section>
     <section class="show-section show-fleet" id="fleet-from-facebook" aria-labelledby="fleet-title">
-      <h2 id="fleet-title">รถไฮบริดและรถไฟฟ้าจากเพจ Safeway</h2>
-      <p>สนใจรุ่นไหน แจ้งวันรับ–คืนให้ร้านเช็กคิวและราคา รุ่นในส่วนนี้สอบถามผ่าน LINE ได้โดยตรง</p>
+      <h2 id="fleet-title">สอบถามราคาและวันว่าง</h2>
+      <p>แจ้งวันรับรถและวันคืนรถทาง LINE เพื่อให้ร้านยืนยันรุ่นและค่าเช่า</p>
       <div class="show-fleet-grid">
         <article class="show-fleet-card" id="corolla-cross">
-          <div class="show-fleet-image show-fleet-image--corolla-cross">
-            <img src="assets/safeway-facebook-corolla-cross.jpg" width="1254" height="1254" alt="Toyota Corolla Cross 1.8 Hybrid จากโพสต์ Safeway" loading="lazy" decoding="async">
-          </div>
+          <img class="drive-detail" src="assets/drive-cross.webp" loading="lazy" alt="ภาพประกอบรุ่นรถ">
           <div class="show-fleet-copy">
             <p class="show-fleet-type">ไฮบริด</p>
             <h3>Toyota Corolla Cross 1.8 Hybrid</h3>
             <p>SUV ไฮบริดที่ร้านแนะนำสำหรับเดินทางในเมืองและออกทริป</p>
             <a class="show-button show-button--gold" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%E0%B9%80%E0%B8%8A%E0%B9%88%E0%B8%B2%20Toyota%20Corolla%20Cross%201.8%20Hybrid%20%E0%B8%82%E0%B8%AD%E0%B8%AA%E0%B8%AD%E0%B8%9A%E0%B8%96%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%B2%E0%B8%84%E0%B8%B2%E0%B9%81%E0%B8%A5%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%99%E0%B8%A7%E0%B9%88%E0%B8%B2%E0%B8%87%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A%2F%E0%B8%84%E0%B9%88%E0%B8%B0" target="_blank" rel="noopener noreferrer">สอบถาม Toyota Corolla Cross 1.8 Hybrid ทาง LINE</a>
-            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122198673524751515" target="_blank" rel="noopener noreferrer">ภาพโปรโมตจากเพจ</a>
+            <details class="shop-photo"><summary>ดูภาพต้นฉบับจากร้าน</summary><img src="assets/safeway-facebook-corolla-cross.jpg" width="1254" height="1254" alt="Toyota Corolla Cross 1.8 Hybrid จากโพสต์ Safeway" loading="lazy" decoding="async"></details>
+            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122198673524751515" target="_blank" rel="noopener noreferrer">ดูรูปจากร้านบน Facebook</a>
           </div>
         </article>
         <article class="show-fleet-card" id="v23">
-          <div class="show-fleet-image show-fleet-image--v23">
-            <img src="assets/safeway-facebook-v23.jpg" width="1254" height="1254" alt="V23 จากโพสต์ Safeway" loading="lazy" decoding="async">
-          </div>
+          <img class="drive-detail" src="assets/drive-v23.webp" loading="lazy" alt="ภาพประกอบรุ่นรถ">
           <div class="show-fleet-copy">
             <p class="show-fleet-type">ไฟฟ้า</p>
             <h3>V23</h3>
             <p>รถไฟฟ้าทรงกล่องสำหรับขับในเมืองหรือทริปวันหยุด</p>
             <a class="show-button show-button--gold" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%E0%B9%80%E0%B8%8A%E0%B9%88%E0%B8%B2%20V23%20%E0%B8%82%E0%B8%AD%E0%B8%AA%E0%B8%AD%E0%B8%9A%E0%B8%96%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%B2%E0%B8%84%E0%B8%B2%E0%B9%81%E0%B8%A5%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%99%E0%B8%A7%E0%B9%88%E0%B8%B2%E0%B8%87%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A%2F%E0%B8%84%E0%B9%88%E0%B8%B0" target="_blank" rel="noopener noreferrer">สอบถาม V23 ทาง LINE</a>
-            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122193645104751515" target="_blank" rel="noopener noreferrer">ภาพโปรโมตจากเพจ</a>
+            <details class="shop-photo"><summary>ดูภาพต้นฉบับจากร้าน</summary><img src="assets/safeway-facebook-v23.jpg" width="1254" height="1254" alt="V23 จากโพสต์ Safeway" loading="lazy" decoding="async"></details>
+            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122193645104751515" target="_blank" rel="noopener noreferrer">ดูรูปจากร้านบน Facebook</a>
           </div>
         </article>
         <article class="show-fleet-card" id="jaecoo">
-          <div class="show-fleet-image show-fleet-image--jaecoo">
-            <img src="assets/safeway-facebook-jaecoo.jpg" width="1476" height="1108" alt="JAECOO J5 จากโพสต์ Safeway" loading="lazy" decoding="async">
-          </div>
+          <img class="drive-detail" src="assets/drive-jaecoo.webp" loading="lazy" alt="ภาพประกอบรุ่นรถ">
           <div class="show-fleet-copy">
             <p class="show-fleet-type">ไฟฟ้า</p>
             <h3>JAECOO J5</h3>
             <p>รถไฟฟ้าที่ร้านแนะนำบนเพจ สอบถามรุ่นย่อยและวันรับรถได้โดยตรง</p>
             <a class="show-button show-button--gold" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%E0%B9%80%E0%B8%8A%E0%B9%88%E0%B8%B2%20JAECOO%20J5%20%E0%B8%82%E0%B8%AD%E0%B8%AA%E0%B8%AD%E0%B8%9A%E0%B8%96%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%B2%E0%B8%84%E0%B8%B2%E0%B9%81%E0%B8%A5%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%99%E0%B8%A7%E0%B9%88%E0%B8%B2%E0%B8%87%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A%2F%E0%B8%84%E0%B9%88%E0%B8%B0" target="_blank" rel="noopener noreferrer">สอบถาม JAECOO J5 ทาง LINE</a>
-            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122193230336751515" target="_blank" rel="noopener noreferrer">ภาพจากเพจ Safeway</a>
+            <details class="shop-photo"><summary>ดูภาพต้นฉบับจากร้าน</summary><img src="assets/safeway-facebook-jaecoo.jpg" width="1476" height="1108" alt="JAECOO J5 จากโพสต์ Safeway" loading="lazy" decoding="async"></details>
+            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122193230336751515" target="_blank" rel="noopener noreferrer">ดูรูปจากร้านบน Facebook</a>
           </div>
         </article>
         <article class="show-fleet-card" id="aion-ut">
-          <div class="show-fleet-image show-fleet-image--aion">
-            <img src="assets/safeway-facebook-aion-ut.jpg" width="2048" height="1536" alt="AION UT สีขาว มองจากด้านท้าย จากอัลบั้มของ Safeway" loading="lazy" decoding="async">
-          </div>
+          <img class="drive-detail" src="assets/drive-aion.webp" loading="lazy" alt="ภาพประกอบรุ่นรถ">
           <div class="show-fleet-copy">
             <p class="show-fleet-type">ไฟฟ้า</p>
             <h3>AION UT</h3>
             <p>รถไฟฟ้าทรงแฮทช์แบ็กในอัลบั้มของร้าน สอบถามรุ่นย่อย ราคา และวันว่างกับร้านสำหรับการเช่ารายวันหรือรายเดือน</p>
             <a class="show-button show-button--gold" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%E0%B9%80%E0%B8%8A%E0%B9%88%E0%B8%B2%20AION%20UT%20%E0%B8%82%E0%B8%AD%E0%B8%AA%E0%B8%AD%E0%B8%9A%E0%B8%96%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%B8%E0%B9%88%E0%B8%99%E0%B8%A2%E0%B9%88%E0%B8%AD%E0%B8%A2%20%E0%B8%A3%E0%B8%B2%E0%B8%84%E0%B8%B2%20%E0%B9%81%E0%B8%A5%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%99%E0%B8%A7%E0%B9%88%E0%B8%B2%E0%B8%87" target="_blank" rel="noopener noreferrer">สอบถาม AION UT ทาง LINE</a>
-            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122183015150751515" target="_blank" rel="noopener noreferrer">ภาพจากเพจ Safeway</a>
+            <details class="shop-photo"><summary>ดูภาพต้นฉบับจากร้าน</summary><img src="assets/safeway-facebook-aion-ut.jpg" width="2048" height="1536" alt="AION UT สีขาว มองจากด้านท้าย จากอัลบั้มของ Safeway" loading="lazy" decoding="async"></details>
+            <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122183015150751515" target="_blank" rel="noopener noreferrer">ดูรูปจากร้านบน Facebook</a>
           </div>
         </article>
       </div>
