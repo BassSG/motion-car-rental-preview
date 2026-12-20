@@ -14,11 +14,63 @@ body.showroom {
   --show-line: #dfdedb;
 }
 :root[data-theme=dark] body.showroom {
-  --show-bg: #0a111b;
-  --show-card: #111d2a;
-  --show-line: #2b3847;
-  --show-ink: #faf9f5;
-  --show-muted: #b3bdca;
+  color-scheme: dark;
+  --show-bg: #081220;
+  --show-card: #102034;
+  --show-line: #283c54;
+  --show-ink: #f7f4ed;
+  --show-muted: #c2ccd9;
+  --show-accent: #e7c28b;
+  --show-gold: #e7c28b;
+}
+:root[data-theme=dark] .showroom .show-header {
+  background: rgba(8, 18, 32, .92);
+  border-bottom: 1px solid rgba(231, 194, 139, .22);
+  backdrop-filter: blur(12px);
+}
+:root[data-theme=dark] .itinerary {
+  background: linear-gradient(180deg, #13253c, #0e1c2e);
+  border-color: rgba(231, 194, 139, .24);
+  box-shadow: 0 20px 52px rgba(0, 0, 0, .48), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+:root[data-theme=dark] .itinerary input {
+  color-scheme: dark;
+  color: #f7f4ed;
+}
+:root[data-theme=dark] .drive-rail a {
+  background: linear-gradient(180deg, #13243a, #0e1b2c);
+  border-color: rgba(231, 194, 139, .18);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .35);
+}
+:root[data-theme=dark] .drive-rail a:hover {
+  border-color: rgba(231, 194, 139, .55);
+}
+:root[data-theme=dark] .drive-filters button[aria-pressed=true] {
+  background: #e7c28b;
+  color: #0b1626;
+  border-color: #e7c28b;
+  font-weight: 600;
+}
+:root[data-theme=dark] .reserve,
+:root[data-theme=dark] .show-button--gold,
+:root[data-forced-dark=on] .reserve,
+:root[data-forced-dark=on] .show-button--gold {
+  forced-color-adjust: none;
+  color-scheme: only light;
+  background: linear-gradient(110deg, #f6dca8, #d9ab67);
+  color: #0b1524;
+  box-shadow: 0 10px 26px rgba(217, 171, 103, .28);
+}
+:root[data-theme=dark] .dusk h1 span,
+:root[data-forced-dark=on] .dusk h1 span {
+  forced-color-adjust: none;
+  color: #f0cfa0;
+}
+:root[data-theme=dark] .show-nav .show-nav-book,
+:root[data-forced-dark=on] .show-nav .show-nav-book {
+  forced-color-adjust: none;
+  color: #f0cfa0;
+  border-color: rgba(240, 207, 160, .55);
 }
 .showroom :is(#main.show-shell,.drive.show-shell,.show-header-row) { width: min(1680px, calc(100% - 48px)); }
 .showroom .show-header { background:#080f19; border:0; border-bottom:1px solid #ffffff24; color:white }
