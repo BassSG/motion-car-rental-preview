@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v15-edition';
+const CACHE = CACHE_PREFIX + 'v16-fleet-autoplay';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -10,8 +10,8 @@ const PRECACHE = [
   'booking.html',
   'status.html',
   'admin.html',
-  'edition.css?v=1',
-  'collection.js?v=1',
+  'edition.css?v=2',
+  'collection.js?v=2',
   'assets/bangkok-dusk.webp',
   'assets/thai.woff2',
   'assets/drive-cross.webp',
@@ -46,6 +46,7 @@ const PRECACHE = [
   'assets/icon-512.png',
   'assets/icon-maskable-512.png',
   'assets/safeway-profile.jpg',
+  'assets/safeway-car.jpg',
   'assets/safeway-yaris-ativ.jpg',
 ].map((file) => new URL(file, BASE).href);
 

@@ -20,8 +20,9 @@ body.showroom {
   --show-ink: #faf9f5;
   --show-muted: #b3bdca;
 }
+.showroom :is(#main.show-shell,.drive.show-shell,.show-header-row) { width: min(1680px, calc(100% - 48px)); }
 .showroom .show-header { background:#080f19; border:0; border-bottom:1px solid #ffffff24; color:white }
-.show-brand i { font:italic 35px Georgia; color:var(--show-gold); border:1px solid; width:38px; text-align:center; border-radius:50% 0 }
+.show-brand img { width:42px; height:42px; border-radius:50%; object-fit:cover; border:1px solid #dfbe887a; flex:0 0 auto; background:#2b3a67 }
 .show-brand strong,.show-brand small { text-transform:uppercase; letter-spacing:.16em }
 .show-brand small { font-size:10px; letter-spacing:.3em; color:var(--show-gold); margin-top:4px }
 .showroom .show-nav a { color:#dddfe4; font-size:15px }
@@ -58,6 +59,7 @@ body.showroom {
 .showroom .drive-head h1 { font-size:clamp(38px,4vw,60px) }
 .drive button { cursor:pointer; border:1px solid var(--show-line); background:transparent; color:inherit; border-radius:40px; transition:background .25s,color .25s }
 .drive-arrows button { width:48px; height:48px; font:24px Arial }
+.drive-arrows .drive-toggle { width:auto; padding:0 12px; font:inherit; font-size:13px; white-space:nowrap }
 .drive-arrows button:disabled { opacity:.3; cursor:default }
 .drive-filters { margin:24px 0 }
 .drive-filters button { padding:7px 21px; font-size:15px }
@@ -65,6 +67,9 @@ body.showroom {
 .drive-rail { display:flex; gap:20px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none }
 .drive-rail::-webkit-scrollbar { display:none }
 .drive-rail a { flex:0 0 calc((100% - 40px)/3); scroll-snap-align:start; min-width:0; text-decoration:none; border-radius:16px; overflow:hidden; position:relative; background:var(--show-card); border:1px solid var(--show-line) }
+@media (min-width:1400px){
+  .drive-rail a { flex-basis:calc((100% - 60px)/4) }
+}
 .drive-rail a:focus-visible { outline-offset:-4px }
 .drive-rail img,.drive-detail { width:100%; height:auto; aspect-ratio:780/484; object-fit:cover; transition:transform .55s }
 .drive-rail a:hover img { transform:scale(1.045) }
@@ -91,10 +96,9 @@ body.showroom {
   .showroom .reserve { padding:12px 18px; gap:12px }
 }
 @media(max-width:800px){
-  .showroom .show-shell { width:calc(100% - 36px) }
+  .showroom :is(.show-shell,#main.show-shell) { width:calc(100% - 36px) }
   .show-header-row { flex-wrap:wrap; position:relative; gap:6px; padding:14px 0 0 }
   .show-brand strong { font-size:17px }
-  .show-brand i { font-size:31px; width:34px }
   .show-nav { justify-content:space-between; width:100%; gap:4px }
   .showroom .show-nav a { font-size:14px; padding:10px 0 }
   .showroom .show-nav .show-nav-book { position:absolute; top:14px; right:0; padding:7px 13px; min-height:0 }
@@ -111,6 +115,7 @@ body.showroom {
   .drive-rail { gap:12px }
   .drive-rail a { flex-basis:65% }
   .drive-arrows { gap:6px }
+  .drive-head { flex-wrap:wrap }
   .drive-arrows button { width:39px; height:39px; font-size:20px }
   .drive-filters { gap:6px; margin:18px 0 }
   .drive-filters button { font-size:14px; padding:8px min(3vw,16px); white-space:nowrap }
@@ -130,7 +135,7 @@ body.showroom {
 .show-header .show-brand small { display:block; font-size:10px }
 .show-header .show-brand strong { display:block; margin:0 }
 #main:has([data-filter="ไฟฟ้า"][aria-pressed=true]) :is(#yaris-ativ,#corolla-cross,#car-calendar),
-#main:has([data-filter="ไฮบริด"][aria-pressed=true]) :is(#yaris-ativ,#v23,#jaecoo,#aion-ut,#car-calendar),
+#main:has([data-filter="ไฮบริด"][aria-pressed=true]) :is(#yaris-ativ,#v23,#jaecoo,#aion-ut,#xpeng-l03,#car-calendar),
 #main:has([data-filter="น้ำมัน"][aria-pressed=true]) .show-fleet { display:none }
 @media(max-width:360px){
   .show-header .show-brand strong { font-size:14px }

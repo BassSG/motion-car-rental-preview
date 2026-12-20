@@ -1,30 +1,62 @@
 (() => {
   const rail = document.querySelector('.drive-rail');
   if (!rail) return;
+
   const cards = [...rail.children];
   const arrows = document.querySelectorAll('[data-slide]');
   const filters = document.querySelectorAll('[data-filter]');
   const progress = document.querySelector('.drive-progress');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const toggle = document.querySelector('[data-autoplay]');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let autoplay = !reducedMotion.matches;
+  let pointerInside = false;
+  let touchActive = false;
+  let timer;
 
   function update() {
-    const max = rail.scrollWidth - rail.clientWidth;
-    for (const button of arrows) button.disabled = max < 2;
-    progress.style.width = (100 * rail.clientWidth / rail.scrollWidth) + '%';
-    progress.style.left = (100 * rail.scrollLeft / rail.scrollWidth) + '%';
+    const canScroll = rail.scrollWidth - rail.clientWidth >= 2;
+    for (const arrow of arrows) arrow.disabled = !canScroll;
+    const width = rail.scrollWidth || 1;
+    progress.style.width = (100 * rail.clientWidth / width) + '%';
+    progress.style.left = (100 * rail.scrollLeft / width) + '%';
   }
 
-  for (const button of arrows) {
-    button.addEventListener('click', () => {
-      const direction = Number(button.dataset.slide);
-      const max = rail.scrollWidth - rail.clientWidth;
-      const step = rail.querySelector('a:not([hidden])').offsetWidth + parseFloat(getComputedStyle(rail).gap);
-      let left = rail.scrollLeft + direction * step;
-      if (direction === 1 && rail.scrollLeft >= max - 2) left = 0;
-      if (direction === -1 && rail.scrollLeft < 2) left = max;
-      rail.scrollTo({left, behavior: reduced.matches ? 'instant' : 'smooth'});
+  function slide(direction) {
+    const firstVisibleCard = cards.find(card => !card.hidden);
+    const max = rail.scrollWidth - rail.clientWidth;
+    if (!firstVisibleCard || max < 2) return;
+
+    const step = firstVisibleCard.getBoundingClientRect().width + parseFloat(getComputedStyle(rail).columnGap);
+    let left = rail.scrollLeft + direction * step;
+    if (direction > 0 && rail.scrollLeft >= max - 2) left = 0;
+    if (direction < 0 && rail.scrollLeft <= 2) left = max;
+
+    rail.scrollTo({left, behavior: reducedMotion.matches ? 'instant' : 'smooth'});
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!autoplay || document.hidden || pointerInside || touchActive || rail.contains(document.activeElement)) return;
+
+    timer = setTimeout(() => {
+      slide(1);
+      schedule();
+    }, 3500);
+  }
+
+  function setAutoplay(enabled) {
+    autoplay = enabled;
+    toggle.textContent = enabled ? 'หยุดเลื่อน' : 'เลื่อนอัตโนมัติ';
+    schedule();
+  }
+
+  for (const arrow of arrows) {
+    arrow.addEventListener('click', () => {
+      slide(Number(arrow.dataset.slide));
+      schedule();
     });
   }
+
   for (const filter of filters) {
     filter.addEventListener('click', () => {
       for (const item of filters) item.setAttribute('aria-pressed', String(item === filter));
@@ -33,9 +65,37 @@
       }
       rail.scrollLeft = 0;
       update();
+      schedule();
     });
   }
+
+  toggle.addEventListener('click', () => setAutoplay(!autoplay));
+  reducedMotion.addEventListener('change', () => setAutoplay(!reducedMotion.matches));
+  rail.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'touch') return;
+    pointerInside = true;
+    schedule();
+  });
+  rail.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'touch') return;
+    pointerInside = false;
+    schedule();
+  });
+  rail.addEventListener('focusin', schedule);
+  rail.addEventListener('focusout', () => queueMicrotask(schedule));
+  rail.addEventListener('touchstart', () => {
+    touchActive = true;
+    schedule();
+  }, {passive:true});
+  for (const event of ['touchend', 'touchcancel']) {
+    rail.addEventListener(event, () => {
+      touchActive = false;
+      schedule();
+    }, {passive:true});
+  }
+  document.addEventListener('visibilitychange', schedule);
   rail.addEventListener('scroll', update, {passive:true});
   new ResizeObserver(update).observe(rail);
   update();
+  setAutoplay(autoplay);
 })();

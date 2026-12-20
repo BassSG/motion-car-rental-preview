@@ -67,19 +67,19 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="showroom.css?v=6">
-  <link rel="stylesheet" href="edition.css?v=1">
+  <link rel="stylesheet" href="edition.css?v=2">
   <script src="site.js" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=calendar-1" defer data-public-only></script>
   <script src="car-calendar.js?v=1" defer></script>
-  <script src="collection.js?v=1" defer></script>
+  <script src="collection.js?v=2" defer></script>
 </head>
 <body class="showroom" data-page="cars">
   <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
   <header class="show-header">
     <div class="show-shell show-header-row">
       <a class="show-brand" href="index.html" aria-label="Safeway Car Rentals หน้าแรก">
-        <i aria-hidden="true">S</i>
+        <img src="assets/safeway-profile.jpg" width="42" height="42" alt="">
         <span><strong>Safeway</strong><small>Car Rentals</small></span>
       </a>
       <nav class="show-nav" aria-label="เมนูหลัก">
@@ -100,6 +100,7 @@
           <h1 id="cars-title">ดูรถเช่า</h1>
         </div>
         <div class="drive-arrows">
+          <button class="drive-toggle" type="button" data-autoplay>หยุดเลื่อน</button>
           <button type="button" data-slide="-1" aria-label="รถคันก่อนหน้า">←</button>
           <button type="button" data-slide="1" aria-label="รถคันถัดไป">→</button>
         </div>
@@ -130,6 +131,10 @@
         <a data-fuel="ไฟฟ้า" href="#aion-ut">
           <img src="assets/drive-aion.webp" alt="ภาพประกอบ AION UT" width="780" height="484">
           <div><small>Hatchback &nbsp; / &nbsp; ไฟฟ้า</small><h3>AION UT</h3></div>
+        </a>
+        <a data-fuel="ไฟฟ้า" href="#xpeng-l03">
+          <img src="assets/safeway-car.jpg" alt="XPENG L03 สีเงิน" width="780" height="484">
+          <div><small>Fastback &nbsp; / &nbsp; ไฟฟ้า</small><h3>XPENG L03</h3></div>
         </a>
       </div>
       <div class="drive-track"><div class="drive-progress"></div></div>
@@ -229,6 +234,15 @@
             <a class="show-button show-button--gold" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%E0%B9%80%E0%B8%8A%E0%B9%88%E0%B8%B2%20AION%20UT%20%E0%B8%82%E0%B8%AD%E0%B8%AA%E0%B8%AD%E0%B8%9A%E0%B8%96%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%B8%E0%B9%88%E0%B8%99%E0%B8%A2%E0%B9%88%E0%B8%AD%E0%B8%A2%20%E0%B8%A3%E0%B8%B2%E0%B8%84%E0%B8%B2%20%E0%B9%81%E0%B8%A5%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%99%E0%B8%A7%E0%B9%88%E0%B8%B2%E0%B8%87" target="_blank" rel="noopener noreferrer">สอบถาม AION UT ทาง LINE</a>
             <details class="shop-photo"><summary>ดูภาพต้นฉบับจากร้าน</summary><img src="assets/safeway-facebook-aion-ut.jpg" width="2048" height="1536" alt="AION UT สีขาว มองจากด้านท้าย จากอัลบั้มของ Safeway" loading="lazy" decoding="async"></details>
             <a class="show-fleet-source" href="https://www.facebook.com/photo.php?fbid=122183015150751515" target="_blank" rel="noopener noreferrer">ดูรูปจากร้านบน Facebook</a>
+          </div>
+        </article>
+        <article class="show-fleet-card" id="xpeng-l03">
+          <img class="drive-detail" src="assets/safeway-car.jpg" alt="XPENG L03 สีเงิน" loading="lazy" decoding="async">
+          <div class="show-fleet-copy">
+            <p class="show-fleet-type">ไฟฟ้า</p>
+            <h3>XPENG L03</h3>
+            <p>สอบถามราคา วันว่าง และรายละเอียดรถกับร้าน</p>
+            <a class="show-button show-button--gold" href="https://line.me/R/oaMessage/%40safeway789/?%E0%B8%AA%E0%B8%99%E0%B9%83%E0%B8%88%20XPENG%20L03%20%E0%B8%82%E0%B8%AD%E0%B8%AA%E0%B8%AD%E0%B8%9A%E0%B8%96%E0%B8%B2%E0%B8%A1%E0%B8%A3%E0%B8%B2%E0%B8%84%E0%B8%B2%E0%B9%81%E0%B8%A5%E0%B8%B0%E0%B8%A7%E0%B8%B1%E0%B8%99%E0%B8%A7%E0%B9%88%E0%B8%B2%E0%B8%87%E0%B8%84%E0%B8%A3%E0%B8%B1%E0%B8%9A%2F%E0%B8%84%E0%B9%88%E0%B8%B0" target="_blank" rel="noopener noreferrer">สอบถาม XPENG L03 ทาง LINE</a>
           </div>
         </article>
       </div>
