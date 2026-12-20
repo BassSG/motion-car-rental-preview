@@ -582,3 +582,24 @@ body.showroom {
   color: var(--show-muted);
   font-size: .82rem;
 }
+
+/* Safeway cars shown in the shop's public posts */
+.show-fleet > p, .show-fleet-copy > p:not(.show-fleet-type) { color: var(--show-muted); }
+.show-fleet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 1.4rem; }
+.show-fleet-card { display: flex; flex-direction: column; overflow: hidden; background: var(--show-card); border: 1px solid var(--show-line); border-radius: 1rem; }
+.show-fleet-image { aspect-ratio: 2; overflow: hidden; background: var(--show-navy); }
+.show-fleet-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.show-fleet-image--corolla-cross img { object-position: center top; }
+.show-fleet-image--v23 img { object-position: center 59%; }
+.show-fleet-image--jaecoo img { object-position: center 41%; }
+.show-fleet-copy { display: flex; flex: 1; flex-direction: column; align-items: start; padding: 1.15rem; }
+.show-fleet-copy h3 { margin: .15rem 0 0; }
+.show-fleet-copy p { margin: .25rem 0 .9rem; }
+.show-fleet-copy .show-fleet-type { margin: 0; color: var(--show-accent); font-size: .85rem; font-weight: 750; }
+.show-fleet-copy .show-button { margin-top: auto; }
+.show-fleet-source { margin-top: .65rem; color: var(--show-muted); font-size: .86rem; text-underline-offset: .2em; }
+.show-fleet-care { display: grid; grid-template-columns: .9fr 1.1fr; gap: clamp(1rem, 4vw, 2.5rem); align-items: center; }
+.show-fleet-care > img { display: block; width: 100%; height: auto; border-radius: 1rem; }
+@media (max-width: 740px) {
+  .show-fleet-grid, .show-fleet-care { grid-template-columns: minmax(0, 1fr); }
+}
