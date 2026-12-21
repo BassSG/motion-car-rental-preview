@@ -17543,3 +17543,83 @@ html[data-forced-dark="on"] .portal-connect-offline {
 html[data-forced-dark="on"] .portal-demo-banner strong {
   color: #ffdca2;
 }
+
+/* Official Safeway company booking form («ใบจองรถ» = สัญญาเช่ารถ) inside Admin preview & print */
+.doc-sheet.doc-contract-company {
+  max-width: 794px;
+  padding: 28px 34px 22px;
+  background: #ffffff;
+  color: #222222;
+  border: 1px solid #d8e4ef;
+  border-radius: 10px;
+  font-family: "Leelawadee UI", "Sarabun", "Noto Sans Thai", "Tahoma", sans-serif;
+  font-size: 13.3px;
+  line-height: 1.45;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.doc-contract-company .bf-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+.doc-contract-company .bf-head-left { max-width: 500px; }
+.doc-contract-company .bf-head-left img { width: 238px; max-width: 100%; height: auto; display: block; margin: 0 0 6px -4px; }
+.doc-contract-company .bf-co { font-weight: 700; font-size: 16px; color: #111111; margin-bottom: 3px; }
+.doc-contract-company .bf-info { color: #6b6b6b; font-size: 12.8px; line-height: 1.5; }
+.doc-contract-company .bf-doc { text-align: right; padding-top: 4px; flex: 0 0 auto; }
+.doc-contract-company .bf-doc .bf-t { color: #1b86c9; font-size: 33px; font-weight: 700; line-height: 1.1; }
+.doc-contract-company .bf-doc .bf-no { font-size: 18.5px; font-weight: 700; color: #111111; margin-top: 4px; }
+.doc-contract-company .bf-doc .bf-sub { font-size: 11px; color: #6b6b6b; margin-top: 3px; }
+.doc-contract-company .bf-rule { height: 5px; background: #1b86c9; margin: 8px 0 0; }
+.doc-contract-company table.bf-info-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.doc-contract-company table.bf-info-grid td { padding: 5.5px 0; border-bottom: 1px solid #ececec; vertical-align: middle; }
+.doc-contract-company table.bf-info-grid .lbl { color: #7a7a7a; font-size: 12.8px; }
+.doc-contract-company table.bf-info-grid .val { font-weight: 700; color: #161616; font-size: 13.8px; padding-right: 8px; word-break: break-word; }
+.doc-contract-company table.bf-price { width: 100%; border-collapse: collapse; margin-top: 9px; table-layout: fixed; }
+.doc-contract-company table.bf-price th { background: #e9f3fb; color: #1b86c9; font-weight: 700; font-size: 13px; padding: 6.5px 8px; text-align: right; }
+.doc-contract-company table.bf-price th:first-child { text-align: left; }
+.doc-contract-company table.bf-price thead tr { border-bottom: 1.5px solid #1b86c9; }
+.doc-contract-company table.bf-price td { padding: 6px 8px; border-bottom: 1px solid #ededed; text-align: right; font-size: 13.3px; color: #222222; }
+.doc-contract-company table.bf-price td:first-child { text-align: left; }
+.doc-contract-company table.bf-price tr.after td { background: #f1f6fb; font-weight: 700; border-bottom: none; }
+.doc-contract-company table.bf-price tr.grand td { border-bottom: none; font-weight: 700; font-size: 16px; padding-top: 7px; padding-bottom: 5px; color: #111111; }
+.doc-contract-company table.bf-price tr.grand td:last-child { color: #1b6fc0; font-size: 18.5px; }
+.doc-contract-company table.bf-price tr.deduct td { border-bottom: none; color: #555555; padding-top: 2px; padding-bottom: 5px; }
+.doc-contract-company table.bf-price tr.deduct td:last-child { color: #2f9e58; font-weight: 700; font-size: 14px; }
+.doc-contract-company table.bf-price tr.balance td { background: #e9f3fb; font-weight: 700; font-size: 14.4px; border-bottom: none; padding: 6.5px 8px; color: #111111; }
+.doc-contract-company table.bf-price tr.balance td:first-child { border-radius: 4px 0 0 4px; }
+.doc-contract-company table.bf-price tr.balance td:last-child { border-radius: 0 4px 4px 0; color: #d93025; font-size: 16.5px; }
+.doc-contract-company .bf-terms { display: flex; gap: 28px; margin-top: 11px; }
+.doc-contract-company .bf-terms .col-l { width: 47%; }
+.doc-contract-company .bf-terms .col-r { width: 53%; }
+.doc-contract-company .bf-sec { font-weight: 700; color: #111111; font-size: 13.5px; margin-bottom: 2px; }
+.doc-contract-company .bf-item { padding-left: 18px; text-indent: -18px; font-size: 12.6px; line-height: 1.5; color: #222222; }
+.doc-contract-company .bf-gap { height: 9px; }
+.doc-contract-company .bf-pay { margin-top: 11px; }
+.doc-contract-company .bf-pay-row { display: flex; font-size: 12.8px; line-height: 1.58; }
+.doc-contract-company .bf-pay-row .k { width: 116px; color: #7a7a7a; flex: 0 0 auto; }
+.doc-contract-company .bf-pay-row .v { font-weight: 700; color: #161616; }
+.doc-contract-company .bf-sign { display: flex; gap: 22px; margin: 14px 0 0 auto; width: 460px; max-width: 100%; align-items: flex-end; }
+.doc-contract-company .bf-sign .box { flex: 1; text-align: center; min-width: 0; }
+.doc-contract-company .bf-sign .sig-slot { min-height: 40px; max-height: 52px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3px; }
+.doc-contract-company .bf-sign .sig-img { display: block; max-width: 100%; max-height: 48px; width: auto; height: auto; object-fit: contain; }
+.doc-contract-company .bf-sign .line { border-bottom: 1px solid #bdbdbd; }
+.doc-contract-company .bf-sign .cap { font-size: 13.5px; color: #444444; margin-top: 5px; font-weight: 700; }
+.doc-contract-company .bf-sign .sig-meta { font-size: 10px; color: #555555; line-height: 1.35; margin-top: 2px; }
+.doc-contract-company .bf-sign .sig-meta strong { color: #161616; display: block; }
+.doc-contract-company .bf-endline { border-top: 1px solid #cfcfcf; margin-top: 12px; padding-top: 5px; text-align: right; color: #6b6b6b; font-size: 12.4px; }
+@media (max-width: 680px) {
+  .doc-sheet.doc-contract-company { padding: 16px; }
+  .doc-contract-company .bf-head, .doc-contract-company .bf-terms { flex-direction: column; gap: 12px; }
+  .doc-contract-company .bf-terms .col-l, .doc-contract-company .bf-terms .col-r { width: 100%; }
+  .doc-contract-company .bf-doc { text-align: left; }
+}
+@media print {
+  html body.printing-doc #doc-dialog #doc-body .doc-sheet.doc-contract-company {
+    max-width: none;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #ffffff;
+    color: #222222;
+  }
+}

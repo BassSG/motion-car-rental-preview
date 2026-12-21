@@ -105,12 +105,11 @@
   const IDENTITY_SOURCE_LABEL = { web: 'หน้าเว็บ', line: 'LINE' };
 
   const CONTRACT_TERMS = [
-    'ผู้เช่าตรวจสภาพรถ อุปกรณ์ และน้ำมันก่อนรับรถ และต้องส่งคืนในสภาพเดิมตามที่รับไป',
-    'ใช้รถเพื่อการเดินทางตามวัตถุประสงค์เท่านั้น ห้ามนำรถไปจำนำ ขาย ต่อ โอน หรือใช้ในกิจการที่ผิดกฎหมาย',
-    'ผู้เช่าต้องถือใบขับขี่ที่ยังใช้ได้และปฏิบัติตามกฎจราจรระหว่างเช่า รวมถึงไม่ปล่อยให้ผู้อื่นซึ่งไม่มีสิทธิ์ขับขี่',
-    'คืนรถช้ากว่ากำหนดคิดค่าเช่าเพิ่มตามอัตรารายวัน และค่าปรับตามที่ร้านแจ้ง',
-    'ความรับผิดชอบต่อความเสียหายหรืออุบัติเหตุเป็นไปตามเงื่อนไขที่ร้านแจ้งและตกลงกับผู้เช่าก่อนรับรถ',
-    'เงินประกันรถจะคืนให้เมื่อคืนรถครบถ้วนและไม่มีค่าเสียหายหรือค่าปรับค้างชำระ โดยหักจากเงินประกันได้ตามความเสียหายจริง',
+    'เงื่อนไขการจองรถ: โอนเงินจอง 1,000 บาท และส่งหลักฐานการโอนเงินจองทาง Line@ หรือ Facebook',
+    'สงวนสิทธิ์การล็อกคิวรถให้ลูกค้าที่ชำระเงินจองแล้วเท่านั้น และสงวนสิทธิ์ไม่คืนเงินจองกรณียกเลิกการเช่า กรุณาตรวจสอบข้อมูลในใบจองให้ถูกต้อง',
+    'เอกสารวันรับรถ: แสดงบัตรประชาชนตัวจริง พร้อมใบขับขี่',
+    'การส่งคืนรถ: คืนรถช้าได้ไม่เกิน 1 ชั่วโมงโดยไม่มีค่าปรับ ตั้งแต่ชั่วโมงที่ 2 ปรับชั่วโมงละ 200 บาท เกิน 400 บาทคิดเป็น 1 วัน เศษเกิน 30 นาทีคิดเป็น 1 ชั่วโมง',
+    'ค่าทำความสะอาด 150 บาท หักจากเงินมัดจำ เฉพาะกรณีที่รถสกปรกเกินปกติ สอบถามรายละเอียดได้จากเจ้าหน้าที่',
   ];
 
   /* ------------------------------------------------------------------------ */
@@ -1075,9 +1074,11 @@
     ].filter(Boolean).join(' · ');
     const btn = viewUrl
       ? `<a class="btn btn-gold btn-sm" href="${esc(viewUrl)}" target="_blank" rel="noopener">เปิดดู / พิมพ์ A4</a>`
-      : '<span class="portal-pill portal-pill--muted">ยังไม่มีลิงก์เอกสาร</span>';
+      : (state.demo && isContract
+        ? '<button type="button" class="btn btn-gold btn-sm" data-open-demo-contract>เปิดดูใบจองรถ / พิมพ์ A4</button>'
+        : '<span class="portal-pill portal-pill--muted">ยังไม่มีลิงก์เอกสาร</span>');
     return `<article class="portal-doc-card" data-doc-type="${esc(doc.docType || '')}" data-doc-status="${esc(doc.status || '')}" data-signing-status="${esc(doc.signingStatus || '')}">
-      <span class="portal-doc-mark" aria-hidden="true">${isContract ? 'สัญญา' : 'บิล'}</span>
+      <span class="portal-doc-mark" aria-hidden="true">${isContract ? 'ใบจอง' : 'บิล'}</span>
       <div class="portal-doc-info">
         <span class="portal-doc-kicker">${esc(label)}${isSuperseded ? ' · ฉบับเดิม' : ''}</span>
         <strong>${esc(clean(doc.docNo, '—'))}</strong>
@@ -1164,9 +1165,9 @@
     const info = workflowInfo();
     let html = step3SignedBannerHtml(info, invoices, contracts);
     if (invoices.length) html += `<div class="portal-doc-group">${docCardHtml(invoices[invoices.length - 1], 'ใบแจ้งหนี้ / ใบเสร็จรับเงิน')}</div>`;
-    if (latestContract) html += `<div class="portal-doc-group">${docCardHtml(latestContract, 'สัญญาเช่ารถ Safeway Car Rentals')}</div>`;
+    if (latestContract) html += `<div class="portal-doc-group">${docCardHtml(latestContract, 'ใบจองรถ (สัญญาเช่ารถ) · Safeway Car Rentals')}</div>`;
     if (archivedContracts.length) {
-      html += `<div class="portal-doc-group" data-contract-history>${archivedContracts.map((doc) => docCardHtml(doc, 'ประวัติสัญญาฉบับเดิม')).join('')}</div>`;
+      html += `<div class="portal-doc-group" data-contract-history>${archivedContracts.map((doc) => docCardHtml(doc, 'ประวัติใบจองรถฉบับเดิม')).join('')}</div>`;
     }
     if (!invoices.length || !contracts.length) html += preliminarySummaryHtml();
     if ((invoices.length || contracts.length) && (!invoices.length || !contracts.length)) {
@@ -1181,11 +1182,148 @@
   }
 
   function contractTermsHtml() {
-    return `<div class="portal-terms" tabindex="0" aria-label="ข้อตกลงและเงื่อนไขสัญญาเช่า">
-      <h3>ข้อตกลงและเงื่อนไขการเช่ารถ Safeway Car Rentals</h3>
-      <ol>${CONTRACT_TERMS.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
-      <p class="portal-terms-foot">การเซ็นลายมือชื่อจริงในกรอบและการกดยืนยันถือเป็นการแสดงเจตนาตกลงตามเงื่อนไขข้างต้น และระบบจะบันทึกลายมือชื่อ ชื่อ-นามสกุล เบอร์โทร และเวลาลงนามไว้ในสัญญาเช่าฉบับทางการ</p>
+    const depAmt = formatMoney(num(state.data && state.data.booking && state.data.booking.bookingDepositAmount, 1000) || 1000);
+    return `<div class="portal-terms" tabindex="0" aria-label="เงื่อนไขใบจองรถและสัญญาเช่ารถ">
+      <h3>เงื่อนไขใบจองรถ (สัญญาเช่ารถ) · บริษัท เซฟเวย์ลักซ์ซูรี่คาร์ส จำกัด</h3>
+      <p><strong>* เงื่อนไขการจองรถ</strong></p>
+      <ol>
+        <li>โอนเงินจอง ${esc(depAmt)} บาท</li>
+        <li>กรุณาส่งหลักฐานการโอนเงินจองทาง Line@ หรือ Facebook</li>
+        <li>สงวนสิทธิ์การล็อกคิวรถให้ลูกค้าที่ชำระเงินจองแล้วเท่านั้น</li>
+        <li>สงวนสิทธิ์ไม่คืนเงินจองกรณียกเลิกการเช่า กรุณาตรวจสอบข้อมูลในใบจองให้ถูกต้อง</li>
+      </ol>
+      <p><strong>* เอกสารวันรับรถ</strong></p>
+      <ol>
+        <li>แสดงบัตรประชาชนตัวจริง พร้อมใบขับขี่</li>
+      </ol>
+      <p><strong>* การส่งคืนรถ</strong></p>
+      <ol>
+        <li>คืนรถช้าได้ไม่เกิน 1 ชั่วโมงโดยไม่มีค่าปรับ ตั้งแต่ชั่วโมงที่ 2 ปรับชั่วโมงละ 200 บาท เกิน 400 บาทคิดเป็น 1 วัน เศษเกิน 30 นาทีคิดเป็น 1 ชั่วโมง</li>
+        <li>ค่าทำความสะอาด 150 บาท หักจากเงินมัดจำ เฉพาะกรณีที่รถสกปรกเกินปกติ สอบถามรายละเอียดได้จากเจ้าหน้าที่</li>
+      </ol>
+      <p class="portal-terms-foot">การเซ็นลายมือชื่อจริงในกรอบและการกดยืนยันถือเป็นการแสดงเจตนาตกลงตามเงื่อนไขใบจองรถ (สัญญาเช่ารถ) ข้างต้น และระบบจะบันทึกลายมือชื่อ ชื่อ-นามสกุล เบอร์โทร และเวลาลงนามไว้ในใบจองรถฉบับทางการ A4</p>
     </div>`;
+  }
+
+  function buildDemoBookingFormHtml() {
+    const d = state.data || {};
+    const b = d.booking || {};
+    const v = d.vehicle || {};
+    const s = d.settings || {};
+    const pi = (s.paymentInfo && typeof s.paymentInfo === 'object') ? s.paymentInfo : {};
+    const slashDate = (iso) => {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : '-';
+    };
+    const timeTh = (val) => {
+      const str = clean(val, '09:00').replace(/\s*น\.?$/, '');
+      return str ? `${str} น.` : '-';
+    };
+    const units = Math.max(1, Math.round(num(b.billingUnits, 1)));
+    const unitLabel = clean(b.unitLabel, b.rentalType === 'monthly' ? 'เดือน' : 'วัน');
+    const rate = round2(num(b.rate, 0));
+    const baseRent = round2(rate * units);
+    const deliveryFee = round2(num(b.deliveryFee, 0));
+    const discount = round2(num(b.discount, 0));
+    const rentalTotal = round2(num(b.rentalTotal ?? b.total, Math.max(0, baseRent + deliveryFee - discount)));
+    const insurance = round2(num(b.insuranceDepositAmount, 3000));
+    const grandTotal = round2(rentalTotal + insurance);
+    const bookingDeposit = round2(num(b.bookingDepositAmount, 1000)) || 1000;
+    const pickupBalance = round2(num(b.pickupBalance ?? b.balanceDueOnPickup, Math.max(0, grandTotal - bookingDeposit)));
+    const deductAmount = round2(Math.max(0, grandTotal - pickupBalance));
+    const logoUrl = new URL('assets/safeway-logo.png', location.href).href;
+    const signerName = clean(b.contractSignerName || (b.customer && b.customer.name), 'ลูกค้า');
+    const signerPhone = clean(b.contractSignerPhone || (b.customer && b.customer.phone), '-');
+    const rawSig = clean(b.contractSignatureImage);
+    const sigImg = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(rawSig) && rawSig.length <= 520000 ? rawSig : '';
+    const refNo = clean(b.ref, 'BK-2569-0001');
+    const docNo = clean(b.contractNo, 'CT-2569-0001');
+    const shopLine = clean(s.lineId, '@603cjcmq');
+    const bankName = clean(pi.bankName || s.bankName, 'ธนาคารกสิกรไทย');
+    const accountName = clean(pi.accountName || s.bankAccountName, 'บริษัท เซฟเวย์ลักซ์ซูรี่คาร์ส จำกัด');
+    const accountNo = clean(pi.accountNo || s.bankAccountNo, '219-1-10937-9');
+    return `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ใบจองรถ ${esc(refNo)}</title><style>
+      @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body{font-family:"Leelawadee UI","Sarabun","Noto Sans Thai","Tahoma",sans-serif;color:#222;background:#e9edf2;font-size:10pt;line-height:1.45}
+      .tb{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#0d3b66;color:#fff;border-bottom:2px solid #1b86c9}
+      .tb button{border:1px solid #7cc4ee;background:#1b86c9;color:#fff;padding:7px 14px;border-radius:999px;font-weight:700;cursor:pointer;font-family:inherit}
+      .wrap{padding:18px 12px 30px;display:flex;justify-content:center}
+      .sheet{width:210mm;height:297mm;background:#fff;box-shadow:0 16px 40px rgba(8,24,44,.18);padding:8mm 10mm 6mm;display:flex;flex-direction:column;overflow:hidden}
+      .head{display:flex;justify-content:space-between;align-items:flex-start}.head-left{max-width:132mm}.head-left img{width:63mm;display:block;margin:0 0 1.6mm -1mm}
+      .co{font-weight:700;font-size:12pt;color:#111;margin-bottom:.8mm}.info{color:#6b6b6b;font-size:9.6pt;line-height:1.5}
+      .doc{text-align:right;padding-top:1mm}.doc .t{color:#1b86c9;font-size:25pt;font-weight:700;line-height:1.1}.doc .no{font-size:14pt;font-weight:700;color:#111;margin-top:1mm}.doc .sub{font-size:8.2pt;color:#6b6b6b;margin-top:.8mm}
+      .rule{height:1.4mm;background:#1b86c9;margin:2.2mm 0 0}
+      table.info-grid{width:100%;border-collapse:collapse;table-layout:fixed}table.info-grid td{padding:1.4mm 0;border-bottom:.4pt solid #ececec;vertical-align:middle}
+      table.info-grid .lbl{color:#7a7a7a;font-size:9.6pt}table.info-grid .val{font-weight:700;color:#161616;font-size:10.3pt}
+      table.price{width:100%;border-collapse:collapse;margin-top:2.2mm;table-layout:fixed}
+      table.price th{background:#e9f3fb;color:#1b86c9;font-weight:700;font-size:9.8pt;padding:1.7mm 2mm;text-align:right}table.price th:first-child{text-align:left}
+      table.price thead tr{border-bottom:1pt solid #1b86c9}table.price td{padding:1.5mm 2mm;border-bottom:.4pt solid #ededed;text-align:right;font-size:10pt}table.price td:first-child{text-align:left}
+      table.price tr.after td{background:#f1f6fb;font-weight:700;border-bottom:none}
+      table.price tr.grand td{border-bottom:none;font-weight:700;font-size:12pt;padding-top:1.8mm;padding-bottom:1.2mm}table.price tr.grand td:last-child{color:#1b6fc0;font-size:14pt}
+      table.price tr.deduct td{border-bottom:none;color:#555;padding-top:.5mm;padding-bottom:1.2mm}table.price tr.deduct td:last-child{color:#2f9e58;font-weight:700;font-size:10.6pt}
+      table.price tr.balance td{background:#e9f3fb;font-weight:700;font-size:10.8pt;border-bottom:none;padding:1.7mm 2mm}
+      table.price tr.balance td:first-child{border-radius:1.2mm 0 0 1.2mm}table.price tr.balance td:last-child{border-radius:0 1.2mm 1.2mm 0;color:#d93025;font-size:12.5pt}
+      .terms{display:flex;gap:8mm;margin-top:2.8mm}.terms .col-l{width:47%}.terms .col-r{width:53%}
+      .sec{font-weight:700;color:#111;font-size:10.1pt;margin-bottom:.5mm}.item{padding-left:5mm;text-indent:-5mm;font-size:9.4pt;line-height:1.5;color:#222}.gap{height:2.2mm}
+      .pay{margin-top:2.8mm}.pay-row{display:flex;font-size:9.6pt;line-height:1.55}.pay-row .k{width:31mm;color:#7a7a7a}.pay-row .v{font-weight:700;color:#161616}
+      .sign{display:flex;gap:6mm;margin:2.6mm 0 2mm auto;width:126mm;align-items:flex-end}.sign .box{flex:1;text-align:center}
+      .sig-slot{min-height:11mm;max-height:14mm;display:flex;align-items:flex-end;justify-content:center;padding-bottom:.8mm}
+      .sig-slot img{display:block;max-width:100%;max-height:13mm;object-fit:contain}.line{border-bottom:.6pt solid #bdbdbd}
+      .cap{font-size:10pt;color:#444;margin-top:1.1mm;font-weight:700}.sig-meta{font-size:7.4pt;color:#555;line-height:1.32;margin-top:.5mm}
+      .endline{border-top:.6pt solid #cfcfcf;margin-top:auto;padding-top:1.4mm;text-align:right;color:#6b6b6b;font-size:9.4pt}
+      @media print{.tb{display:none}.wrap{padding:0}.sheet{box-shadow:none}}
+    </style></head><body>
+      <div class="tb"><strong>ใบจองรถ ${esc(refNo)} (โหมดตัวอย่าง)</strong><button type="button" onclick="window.print()">พิมพ์ / บันทึก PDF A4</button></div>
+      <div class="wrap"><article class="sheet">
+        <div class="head"><div class="head-left"><img src="${esc(logoUrl)}" alt="Safeway Car Rentals"><div class="co">บริษัท เซฟเวย์ลักซ์ซูรี่คาร์ส จำกัด</div><div class="info">ตลาดสบายใจ 2/7 ห้อง A03 ถนนบรมราชชนนี แขวงศาลาธรรมสพน์ เขตทวีวัฒนา กรุงเทพฯ 10170<br>เลขประจำตัวผู้เสียภาษี 0105568037395 · โทร 081-619-9245<br>safewaycarrentals789@gmail.com · Line: ${esc(shopLine)}</div></div><div class="doc"><div class="t">ใบจองรถ</div><div class="no">${esc(refNo)}</div><div class="sub">${esc(docNo)} · ฉบับที่ 1</div></div></div>
+        <div class="rule"></div>
+        <table class="info-grid"><colgroup><col style="width:36mm"><col style="width:66mm"><col style="width:40mm"><col></colgroup>
+          <tr><td class="lbl">ชื่อผู้จอง</td><td class="val">${esc(signerName)}</td><td class="lbl">เบอร์ติดต่อ</td><td class="val">${esc(signerPhone)}</td></tr>
+          <tr><td class="lbl">รถที่จอง</td><td class="val">${esc(clean(v.name || b.vehicleName, 'รถเช่าตามที่ตกลง'))}</td><td class="lbl">บริษัท</td><td class="val">-</td></tr>
+          <tr><td class="lbl">วันที่ออกเอกสาร</td><td class="val">${esc(slashDate(todayBangkok()))}</td><td class="lbl">จังหวัดปลายทาง</td><td class="val">${esc(clean(b.destinationProvinceName, 'กรุงเทพมหานคร'))}</td></tr>
+          <tr><td class="lbl">วันที่รับ - คืนรถ</td><td class="val" colspan="3">${esc(slashDate(b.pickupDate))} ${esc(timeTh(b.pickupTime))} — ${esc(slashDate(b.returnDate))} ${esc(timeTh(b.returnTime))}</td></tr>
+          <tr><td class="lbl">ระยะเวลาเช่า</td><td class="val">${esc(formatMoney(units) + ' ' + unitLabel)}</td><td class="lbl">เวลารับรถ</td><td class="val">${esc(timeTh(b.pickupTime))}</td></tr>
+          <tr><td class="lbl">สถานที่รับรถ</td><td class="val">${esc(clean(b.customerNote, '-').slice(0, 60))}</td><td class="lbl">เวลาคืนรถ</td><td class="val">${esc(timeTh(b.returnTime))}</td></tr>
+        </table>
+        <table class="price"><colgroup><col style="width:46%"><col style="width:14%"><col style="width:20%"><col style="width:20%"></colgroup>
+          <thead><tr><th>รายการ</th><th>จำนวน</th><th>ราคาต่อหน่วย</th><th>จำนวนเงิน</th></tr></thead>
+          <tbody>
+            <tr><td>ค่าเช่ารถ</td><td>${esc(formatMoney(units))}</td><td>${esc(formatMoney(rate))}</td><td>${esc(formatMoney(baseRent))}</td></tr>
+            ${deliveryFee > 0 ? `<tr><td>จัดส่งรถนอกสถานที่</td><td>1</td><td>${esc(formatMoney(deliveryFee))}</td><td>${esc(formatMoney(deliveryFee))}</td></tr>` : ''}
+            <tr class="after"><td>ยอดหลังหักส่วนลด</td><td></td><td></td><td>${esc(formatMoney(rentalTotal))}</td></tr>
+            <tr><td>ค่ามัดจำ (คืนให้ ณ วันที่คืนรถ)</td><td>1</td><td>${esc(formatMoney(insurance))}</td><td>${esc(formatMoney(insurance))}</td></tr>
+            <tr class="grand"><td>ยอดรวมทั้งสิ้น</td><td></td><td></td><td>${esc(formatMoney(grandTotal))} บาท</td></tr>
+            <tr class="deduct"><td>หักเงินจอง (ชำระแล้ว)</td><td></td><td></td><td>${deductAmount > 0 ? '-' : ''}${esc(formatMoney(deductAmount))} บาท</td></tr>
+            <tr class="balance"><td>ยอดคงเหลือชำระ ณ วันรับรถ</td><td></td><td></td><td>${esc(formatMoney(pickupBalance))} บาท</td></tr>
+          </tbody>
+        </table>
+        <div class="terms">
+          <div class="col-l"><div class="sec">* เงื่อนไขการจองรถ</div><div class="item">1. โอนเงินจอง ${esc(formatMoney(bookingDeposit))} บาท</div><div class="item">2. กรุณาส่งหลักฐานการโอนเงินจองทาง Line@ หรือ Facebook</div><div class="item">3. สงวนสิทธิ์การล็อกคิวรถให้ลูกค้าที่ชำระเงินจองแล้วเท่านั้น</div><div class="item">4. สงวนสิทธิ์ไม่คืนเงินจองกรณียกเลิกการเช่า กรุณาตรวจสอบข้อมูลในใบจองให้ถูกต้อง</div></div>
+          <div class="col-r"><div class="sec">* เอกสารวันรับรถ</div><div class="item">1. แสดงบัตรประชาชนตัวจริง พร้อมใบขับขี่</div><div class="gap"></div><div class="sec">* การส่งคืนรถ</div><div class="item">1. คืนรถช้าได้ไม่เกิน 1 ชั่วโมงโดยไม่มีค่าปรับ ตั้งแต่ชั่วโมงที่ 2 ปรับชั่วโมงละ 200 บาท เกิน 400 บาทคิดเป็น 1 วัน เศษเกิน 30 นาทีคิดเป็น 1 ชั่วโมง</div><div class="item">2. ค่าทำความสะอาด 150 บาท หักจากเงินมัดจำ เฉพาะกรณีที่รถสกปรกเกินปกติ สอบถามรายละเอียดได้จากเจ้าหน้าที่</div></div>
+        </div>
+        <div class="pay"><div class="sec">ช่องทางการชำระเงิน</div><div class="pay-row"><span class="k">ธนาคาร</span><span class="v">${esc(bankName)}</span></div><div class="pay-row"><span class="k">ชื่อบัญชี</span><span class="v">${esc(accountName)}</span></div><div class="pay-row"><span class="k">เลขที่บัญชี</span><span class="v">${esc(accountNo)}</span></div><div class="pay-row"><span class="k">โอนเงินจอง</span><span class="v">${esc(formatMoney(bookingDeposit))} บาท</span></div></div>
+        <div class="sign">
+          <div class="box"><div class="sig-slot">${sigImg ? `<img src="${esc(sigImg)}" alt="ลายมือชื่อผู้จอง">` : ''}</div><div class="line"></div><div class="cap">ผู้จอง</div>${b.contractSignedAt ? `<div class="sig-meta"><strong>${esc(signerName)}</strong><br>วันที่ลงนาม: ${esc(thaiDateTime(b.contractSignedAt))}</div>` : ''}</div>
+          <div class="box"><div class="sig-slot"></div><div class="line"></div><div class="cap">ผู้รับจอง</div></div>
+        </div>
+        <div class="endline">บริษัท เซฟเวย์ลักซ์ซูรี่คาร์ส จำกัด</div>
+      </article></div>
+    </body></html>`;
+  }
+
+  function openDemoBookingForm() {
+    const html = buildDemoBookingFormHtml();
+    try {
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank', 'noopener');
+      if (!win) {
+        showToast('กรุณาอนุญาตป๊อปอัปเพื่อเปิดหน้าใบจองรถ A4', true);
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      showToast('ไม่สามารถเปิดใบจองรถตัวอย่างได้ในเบราว์เซอร์นี้', true);
+    }
   }
 
   /* ------------------------------------------------------------------------ */
@@ -1573,7 +1711,7 @@
             <img src="${esc(signatureImage)}" alt="ลายมือชื่อจริงของผู้ลงนาม ${esc(displaySigner)}" data-signed-signature-img>
             <figcaption>ลายมือชื่อจริงที่ลูกค้าเซ็นบนหน้าจอ (บันทึกไว้ในสัญญา A4)${state.demo ? ' · ภาพตัวอย่างในโหมดทดลอง' : ''}</figcaption>
           </figure>` : ''}
-          ${documentUrl ? `<a class="btn btn-gold btn-sm" href="${esc(documentUrl)}" target="_blank" rel="noopener" data-open-contract>เปิดสัญญา A4</a>` : `<p>${state.demo ? 'โหมดตัวอย่าง: สัญญาฉบับทางการและใบแจ้งหนี้แสดงอยู่ในขั้นที่ 3 (เอกสาร)' : 'สัญญาฉบับทางการจะแสดงในหัวข้อเอกสาร'}</p>`}
+          ${documentUrl ? `<a class="btn btn-gold btn-sm" href="${esc(documentUrl)}" target="_blank" rel="noopener" data-open-contract>เปิดใบจองรถ A4</a>` : (state.demo ? '<button type="button" class="btn btn-gold btn-sm" data-open-demo-contract>เปิดดูใบจองรถ / พิมพ์ A4</button>' : '<p>ใบจองรถฉบับทางการจะแสดงในหัวข้อเอกสาร</p>')}
         </div>
       </div>`;
       html += `<details class="portal-terms-details"><summary>ดูข้อตกลงและเงื่อนไขที่ได้ยอมรับ</summary>${contractTermsHtml()}</details>`;
@@ -2469,6 +2607,11 @@
       if (demoConfirm) {
         event.preventDefault();
         demoConfirmDeposit();
+        return;
+      }
+      if (target.closest('[data-open-demo-contract]')) {
+        event.preventDefault();
+        openDemoBookingForm();
         return;
       }
       if (target.closest('#portal-demo-btn')) {
