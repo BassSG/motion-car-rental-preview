@@ -172,6 +172,7 @@
     alertsExpanded: false,
     showDemoInLive: false,
     publicFleetSynced: false,
+    publicConfig: null,
     calMonth: Store.todayIso().slice(0, 7),
     reportMonth: Store.todayIso().slice(0, 7),
     doc: { bookingId: '', type: 'invoice', versionId: '' },
@@ -491,12 +492,12 @@
     if (isAdmin) {
       if (!state.started) {
         state.started = true;
-        state.db = Store.load();
+        state.db = reloadDbFromStore();
         initHash();
         renderAll();
         openDeepLinkedBooking();
       } else {
-        state.db = Store.load();
+        state.db = reloadDbFromStore();
         renderAll();
       }
       if (typeof maybeAutoSyncLineHub === 'function') maybeAutoSyncLineHub();
@@ -510,25 +511,45 @@
     if (el.menuBtn) el.menuBtn.setAttribute('aria-expanded', String(isOpen));
   }
 
+  function applyPublicConfigToDb(db, cfg) {
+    if (!db || !cfg || !cfg.ok || !Array.isArray(cfg.vehicles)) return false;
+    const liveVehicles = cfg.vehicles.filter((v) => v && v.demo === false);
+    if (!liveVehicles.length) return false;
+    db.vehicles = Array.isArray(db.vehicles) ? db.vehicles : [];
+    liveVehicles.forEach((raw) => {
+      const vid = String(raw.id || '').trim();
+      if (!vid) return;
+      const idx = db.vehicles.findIndex((v) => v && String(v.id) === vid);
+      const mapped = workerVehicleToLocal(raw, idx >= 0 ? db.vehicles[idx] : null);
+      if (idx >= 0) db.vehicles[idx] = mapped;
+      else db.vehicles.push(mapped);
+    });
+    if (cfg.lineId && db.settings && (!db.settings.lineId || db.settings.lineId === '@safeway789')) {
+      db.settings.lineId = String(cfg.lineId);
+    }
+    return true;
+  }
+
+  function reloadDbFromStore() {
+    const db = Store.load();
+    if (state.publicConfig) applyPublicConfigToDb(db, state.publicConfig);
+    return db;
+  }
+
   async function syncPublicFleet() {
-    if (state.publicFleetSynced || !LineBridge || !LineBridge.enabled) return;
+    if (!LineBridge || !LineBridge.enabled) return;
+    if (state.publicConfig) {
+      if (applyPublicConfigToDb(state.db, state.publicConfig)) {
+        state.publicFleetSynced = true;
+        if (state.started) renderAll();
+      }
+      return;
+    }
     try {
       const cfg = await LineBridge.loadConfig();
       if (!cfg || !cfg.ok || !Array.isArray(cfg.vehicles)) return;
-      const liveVehicles = cfg.vehicles.filter((v) => v && v.demo === false);
-      if (!liveVehicles.length) return;
-      state.db.vehicles = Array.isArray(state.db.vehicles) ? state.db.vehicles : [];
-      liveVehicles.forEach((raw) => {
-        const vid = String(raw.id || '').trim();
-        if (!vid) return;
-        const idx = state.db.vehicles.findIndex((v) => v && String(v.id) === vid);
-        const mapped = workerVehicleToLocal(raw, idx >= 0 ? state.db.vehicles[idx] : null);
-        if (idx >= 0) state.db.vehicles[idx] = mapped;
-        else state.db.vehicles.push(mapped);
-      });
-      if (cfg.lineId && (!state.db.settings.lineId || state.db.settings.lineId === '@safeway789')) {
-        state.db.settings.lineId = String(cfg.lineId);
-      }
+      state.publicConfig = cfg;
+      if (!applyPublicConfigToDb(state.db, cfg)) return;
       state.publicFleetSynced = true;
       if (state.started) renderAll();
     } catch (error) { /* keep local fallback silently */ }
@@ -3310,7 +3331,7 @@
     const previousStatus = b.status;
     // Re-read the latest stored copy (also expires overdue holds with history) so a stale
     // detail dialog cannot confirm a released hold or overwrite a newer booking.
-    state.db = Store.load();
+    state.db = reloadDbFromStore();
     b = bookingById(id);
     if (!b) { renderAll(); return; }
     const db = state.db;
@@ -3684,7 +3705,7 @@
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(data.customer.email)) return fail('กรุณากรอกอีเมลให้ถูกต้อง เช่น name@example.com');
     // LINE ID is optional; name, phone and email are required for every booking.
     // Refresh from storage so overdue holds are released with history and conflicts are checked against latest data.
-    state.db = Store.load();
+    state.db = reloadDbFromStore();
     const db = state.db;
     const existing = state.editBookingId ? bookingById(state.editBookingId) : null;
     if (state.editBookingId && !existing) return fail('ไม่พบรายการที่จะแก้ไข — อาจถูกนำเข้าหรือล้างข้อมูลแล้ว');
@@ -5804,7 +5825,7 @@
         lineState.bootstrap.settings = { ...(lineState.bootstrap.settings || {}), ...(res.settings || {}), provincePricing: saved };
       }
       try {
-        state.db = Store.load();
+        state.db = reloadDbFromStore();
         state.db.settings = Object.assign(Store.defaultSettings(), state.db.settings || {});
         state.db.settings.provincePricing = saved;
         Store.save(state.db);
@@ -6300,7 +6321,7 @@
       askConfirm({ title: 'ล้างข้อมูลตัวอย่าง?', message: 'รายการจองและรถที่ติดป้าย “ตัวอย่าง” จะถูกลบออก ส่วนข้อมูลที่เพิ่มเองยังอยู่', okLabel: 'ล้างข้อมูลตัวอย่าง', danger: true }).then((ok) => {
         if (!ok) return;
         Store.clearDemo(state.db);
-        state.db = Store.load();
+        state.db = reloadDbFromStore();
         renderAll();
         toast('ล้างข้อมูลตัวอย่างแล้ว');
       });
@@ -6310,6 +6331,7 @@
       askConfirm({ title: 'โหลดข้อมูลตัวอย่างเริ่มต้น?', message: 'ข้อมูลปัจจุบันทั้งหมดในเบราว์เซอร์นี้จะถูกแทนที่ด้วยชุดตัวอย่างเริ่มต้น', okLabel: 'โหลดตัวอย่างใหม่', danger: true }).then((ok) => {
         if (!ok) return;
         state.db = Store.resetDemo();
+        if (state.publicConfig) applyPublicConfigToDb(state.db, state.publicConfig);
         renderAll();
         toast('โหลดข้อมูลตัวอย่างเริ่มต้นแล้ว');
       });
@@ -6626,14 +6648,14 @@
   // Store updates from another tab (e.g. a customer submits the booking page while Admin is open)
   window.addEventListener('storage', (event) => {
     if (event.key === Store.DB_KEY) {
-      state.db = Store.load();
+      state.db = reloadDbFromStore();
       renderAll();
       if (el.bookingDialog.open && state.openBookingId) renderBookingDetail(state.openBookingId);
       if (el.docDialog.open && state.doc.bookingId) renderDocDialog();
     }
   });
   window.addEventListener('safeway:db-changed', () => {
-    state.db = Store.load();
+    state.db = reloadDbFromStore();
     renderAll();
     if (el.bookingDialog.open && state.openBookingId) renderBookingDetail(state.openBookingId);
   });
@@ -6647,13 +6669,13 @@
       renderAll();
       if (el.bookingDialog.open && state.openBookingId) renderBookingDetail(state.openBookingId);
     } else {
-      state.db = Store.load();
+      state.db = reloadDbFromStore();
       renderAll();
     }
   }, 1000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && root.dataset.role === 'admin') {
-      state.db = Store.load();
+      state.db = reloadDbFromStore();
       renderAll();
     }
   });
