@@ -1784,25 +1784,13 @@
     applyTheme(activeTheme);
   });
 
-  // ---------- Admin / User role switch (prototype ahead of LINE Login) ----------
-  // The role is a simple local preview switch, stored in localStorage. Changing to Admin from a
-  // customer page opens admin.html; switching back to User returns to the customer site.
-  const ROLE_KEY = SafewayStore.ROLE_KEY;
-  const roleButtons = Array.from(document.querySelectorAll('[data-role-set]'));
+  // ---------- Admin access is strictly server-verified via LINE / Worker RBAC ----------
+  // Do not allow localStorage['safeway-role'] to fake or unlock admin mode on any page.
   const isAdminPage = document.body.dataset.page === 'admin';
-
-  function readRole() {
-    let value = docRoot.dataset.role;
-    if (value !== 'admin' && value !== 'user') {
-      try { value = window.localStorage.getItem(ROLE_KEY); } catch (error) { value = ''; }
-    }
-    return value === 'admin' ? 'admin' : 'user';
+  if (!isAdminPage) {
+    docRoot.dataset.role = 'user';
+    document.title = document.title.replace(/^\[Admin\]\s*/, '');
   }
-
-  function writeRole(role) {
-    try { window.localStorage.setItem(ROLE_KEY, role); } catch (error) {}
-  }
-
   function updateAdminRibbonBadge() {
     const badges = document.querySelectorAll('[data-admin-new-count]');
     if (!badges.length) return;
@@ -1816,46 +1804,8 @@
       badge.hidden = count === 0;
     });
   }
-
-  function applyRole(role) {
-    const next = role === 'admin' ? 'admin' : 'user';
-    docRoot.dataset.role = next;
-    roleButtons.forEach((button) => {
-      const active = button.dataset.roleSet === next;
-      button.setAttribute('aria-pressed', String(active));
-      button.classList.toggle('is-active', active);
-    });
-    updateAdminRibbonBadge();
-    document.title = document.title.replace(/^\[Admin\]\s*/, '');
-    if (next === 'admin' && !isAdminPage) document.title = '[Admin] ' + document.title;
-    try {
-      document.dispatchEvent(new CustomEvent('safeway:role-changed', { detail: { role: next } }));
-    } catch (error) {}
-  }
-
-  let activeRole = readRole();
-  applyRole(activeRole);
-
-  roleButtons.forEach((button) => {
-    button.addEventListener('click', () => {
-      const next = button.dataset.roleSet === 'admin' ? 'admin' : 'user';
-      const previous = readRole();
-      writeRole(next);
-      applyRole(next);
-      if (isAdminPage) {
-        if (next === 'user') location.assign('index.html');
-      } else if (next === 'admin' && previous !== 'admin') {
-        location.assign('admin.html');
-      }
-    });
-  });
-
   window.addEventListener('storage', (event) => {
-    if (event.key === ROLE_KEY && (event.newValue === 'admin' || event.newValue === 'user')) {
-      applyRole(event.newValue);
-    }
     if (event.key === SafewayStore.DB_KEY) updateAdminRibbonBadge();
   });
   window.addEventListener('safeway:db-changed', updateAdminRibbonBadge);
-  window.addEventListener('pageshow', () => applyRole(readRole()));
 })();

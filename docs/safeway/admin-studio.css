@@ -1822,3 +1822,193 @@ button.studio-kpi:hover {
     transition: none;
   }
 }
+
+/* ---------- Strict Gate & Role Management ---------- */
+.studio-gate-status { margin-bottom: 18px; }
+.studio-gate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.studio-gate-badge.is-lock { background: var(--st-gold-soft); color: var(--st-gold); border: 1px solid var(--st-border-strong); }
+.studio-gate-badge.is-danger { background: var(--st-rose-soft); color: var(--st-rose); border: 1px solid rgba(220, 38, 38, 0.3); }
+.studio-gate-alert {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+  background: var(--st-rose-soft);
+  color: var(--st-rose);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+}
+.studio-gate-recovery {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--st-border);
+  text-align: left;
+}
+.studio-gate-recovery summary {
+  font-size: 12.5px;
+  color: var(--st-ink-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.studio-gate-recovery-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.studio-gate-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--st-ink-soft);
+  cursor: pointer;
+}
+
+.studio-role-stack { display: grid; gap: 20px; }
+.studio-super-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: var(--st-radius);
+  background: linear-gradient(135deg, rgba(201, 154, 74, 0.16), var(--st-bg-elev) 62%);
+  border: 1px solid var(--st-border-strong);
+  box-shadow: var(--st-shadow-sm);
+}
+.studio-member-person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.studio-member-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 18px;
+  background: var(--st-gold-soft);
+  color: var(--st-gold);
+  border: 2px solid var(--st-border-strong);
+}
+.studio-member-avatar--sm { width: 42px; height: 42px; font-size: 15px; }
+.studio-member-meta { min-width: 0; }
+.studio-member-meta strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  color: var(--st-ink);
+}
+.studio-member-meta p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--st-ink-soft);
+}
+.studio-role-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.studio-role-pill--super { background: var(--st-gold); color: var(--st-gold-ink); }
+.studio-role-pill--admin { background: var(--st-emerald-soft); color: var(--st-emerald); }
+.studio-role-pill--line { background: var(--st-line-soft); color: var(--st-line); }
+
+.studio-role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+.studio-member-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--st-radius-sm);
+  background: var(--st-bg-elev);
+  border: 1px solid var(--st-border);
+}
+.studio-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--st-border);
+}
+.studio-btn--danger-ghost {
+  background: transparent;
+  color: var(--st-rose);
+  border: 1px solid rgba(220, 38, 38, 0.35);
+}
+.studio-btn--danger-ghost:hover {
+  background: var(--st-rose-soft);
+}
+.studio-role-notice {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--st-bg-subtle);
+  border: 1px solid var(--st-border);
+  font-size: 13.5px;
+  color: var(--st-ink-soft);
+}
+.studio-manual-appoint {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--st-bg-subtle);
+  border: 1px solid var(--st-border);
+}
+.studio-manual-appoint summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--st-ink);
+}
+.studio-manual-appoint-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin-top: 12px;
+}
+.studio-manual-appoint-form .admin-field { flex: 1 1 200px; }
+.studio-audit-list {
+  display: grid;
+  gap: 8px;
+}
+.studio-audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--st-bg-subtle);
+  font-size: 13px;
+  color: var(--st-ink-soft);
+}
+@media (max-width: 640px) {
+  .studio-role-grid { grid-template-columns: 1fr; }
+}

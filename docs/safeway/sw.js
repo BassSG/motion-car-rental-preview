@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v32-admin-studio';
+const CACHE = CACHE_PREFIX + 'v33-admin-rbac';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -27,21 +27,25 @@ const PRECACHE = [
   'site.css?v=showroom-1',
   'site.css?v=booking-form-1',
   'admin-studio.css?v=1',
+  'admin-studio.css?v=2',
   'showroom.css?v=1',
   'showroom.css?v=2',
   'showroom.css?v=3',
   'showroom.css?v=4',
   'showroom.css?v=5',
   'showroom.css?v=8',
+  'showroom.css?v=9',
   'showroom.js?v=1',
   'car-calendar.js?v=6',
   'site.js',
   'site.js?v=ui-2',
+  'site.js?v=ui-3',
   'line-sync.js',
   'line-sync.js?v=line-booking-1',
   'line-sync.js?v=line-booking-2',
   'line-sync.js?v=line-booking-3',
   'line-sync.js?v=line-booking-4',
+  'line-sync.js?v=line-booking-5',
   'booking-line.js?v=3',
   'booking-line.js?v=4',
   'booking-line.js?v=5',
@@ -62,6 +66,7 @@ const PRECACHE = [
   'admin.js?v=admin-studio-1',
   'admin.js?v=admin-studio-2',
   'admin.js?v=admin-studio-3',
+  'admin.js?v=admin-studio-4',
   'manifest.json',
   'assets/safeway-logo.png',
   'assets/icon-180.png',

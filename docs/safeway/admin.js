@@ -13,7 +13,7 @@
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-  const TABS = ['overview', 'bookings', 'calendar', 'customers', 'documents', 'fleet', 'reports', 'settings', 'line'];
+  const TABS = ['overview', 'bookings', 'calendar', 'customers', 'documents', 'fleet', 'reports', 'admins', 'settings', 'line'];
   const TAB_TITLES = {
     overview: 'ภาพรวมร้าน',
     bookings: 'กล่องคำขอจอง',
@@ -22,6 +22,7 @@
     documents: 'ใบจองรถ & บิล',
     fleet: 'รถในร้าน',
     reports: 'วิเคราะห์ & รายงาน',
+    admins: 'ทีมผู้ดูแล & สิทธิ์',
     settings: 'ตั้งค่าร้าน',
     line: 'ศูนย์ควบคุม LINE OA',
   };
@@ -174,6 +175,8 @@
     publicFleetSynced: false,
     publicFleetLoading: false,
     publicConfig: null,
+    auth: { verified: false, status: 'checking', error: '', lineName: '' },
+    roles: { loading: false, loaded: false, error: '', data: null, search: '' },
     calMonth: Store.todayIso().slice(0, 7),
     reportMonth: Store.todayIso().slice(0, 7),
     doc: { bookingId: '', type: 'invoice', versionId: '' },
@@ -486,23 +489,126 @@
     } catch (error) { /* ignore malformed URLs */ }
   }
 
+  function renderAuthGate() {
+    const statusBox = $('#admin-gate-status');
+    const loginBtn = $('#gate-line-login-btn');
+    const switchBtn = $('#gate-switch-line-btn');
+    if (!statusBox) return;
+    const status = state.auth.status;
+    if (status === 'checking') {
+      statusBox.innerHTML = `
+        <span class="studio-gate-badge is-lock">กำลังยืนยันสิทธิ์</span>
+        <h1 class="studio-gate-title">กำลังตรวจสอบสิทธิ์ผู้ดูแล…</h1>
+        <p class="studio-gate-sub">ระบบกำลังตรวจสอบบัญชี LINE ของคุณกับฐานข้อมูลผู้ดูแลร้าน Safeway</p>`;
+      if (loginBtn) loginBtn.disabled = true;
+      if (switchBtn) switchBtn.hidden = true;
+      return;
+    }
+    if (loginBtn) loginBtn.disabled = false;
+    if (status === 'forbidden') {
+      const who = state.auth.lineName ? `บัญชี LINE: <strong>${esc(state.auth.lineName)}</strong>` : 'บัญชี LINE ที่ใช้งานอยู่';
+      statusBox.innerHTML = `
+        <span class="studio-gate-badge is-danger">ไม่มีสิทธิ์เข้าใช้งานหลังบ้าน</span>
+        <h1 class="studio-gate-title">จำกัดสิทธิ์เฉพาะผู้ดูแลร้านเท่านั้น</h1>
+        <p class="studio-gate-sub">${who} ยังไม่ได้รับแต่งตั้งเป็นผู้ดูแลร้าน Safeway แม้มีลิงก์ตรงก็ไม่สามารถเข้าถึงหน้าหลังบ้านได้</p>
+        <div class="studio-gate-alert">${esc(state.auth.error || 'กรุณาให้ Admin ผู้สูงสุดแต่งตั้งสิทธิ์จากรายชื่อ LINE ก่อนเข้าใช้งาน หรือสลับเป็นบัญชี LINE ที่มีสิทธิ์')}</div>`;
+      if (switchBtn) switchBtn.hidden = false;
+      return;
+    }
+    const errHtml = state.auth.error ? `<div class="studio-gate-alert">${esc(state.auth.error)}</div>` : '';
+    statusBox.innerHTML = `
+      <span class="studio-gate-badge is-lock">ระบบล็อกสิทธิ์ด้วย LINE</span>
+      <h1 class="studio-gate-title">เข้าสู่หลังบ้านผู้ดูแลร้าน</h1>
+      <p class="studio-gate-sub">กรุณายืนยันตัวตนด้วยบัญชี LINE ที่ได้รับสิทธิ์ Admin หรือ Admin ผู้สูงสุด หากเป็นบัญชีอื่นจะไม่สามารถเข้าถึงข้อมูลหลังบ้านได้</p>
+      ${errHtml}`;
+    if (switchBtn) switchBtn.hidden = true;
+  }
+
+  function lockAdminGate(status, error = '', lineName = '') {
+    state.auth.verified = false;
+    state.auth.status = status || 'prompt';
+    state.auth.error = String(error || '');
+    state.auth.lineName = String(lineName || '');
+    root.dataset.role = 'locked';
+    if (el.gate) el.gate.hidden = false;
+    if (el.app) el.app.hidden = true;
+    renderAuthGate();
+  }
+
+  function unlockAdminApp() {
+    state.auth.verified = true;
+    state.auth.status = 'verified';
+    state.auth.error = '';
+    root.dataset.role = 'admin';
+    applyRoleVisibility();
+  }
+
   function applyRoleVisibility() {
-    const isAdmin = root.dataset.role === 'admin';
+    const isAdmin = Boolean(state.auth.verified);
+    root.dataset.role = isAdmin ? 'admin' : 'locked';
     if (el.gate) el.gate.hidden = isAdmin;
     if (el.app) el.app.hidden = !isAdmin;
-    if (isAdmin) {
-      if (!state.started) {
-        state.started = true;
-        state.db = reloadDbFromStore();
-        initHash();
-        renderAll();
-        openDeepLinkedBooking();
-      } else {
-        state.db = reloadDbFromStore();
-        renderAll();
-      }
-      if (typeof maybeAutoSyncLineHub === 'function') maybeAutoSyncLineHub();
+    if (!isAdmin) {
+      renderAuthGate();
+      return;
     }
+    if (!state.started) {
+      state.started = true;
+      state.db = reloadDbFromStore();
+      initHash();
+      renderAll();
+      openDeepLinkedBooking();
+    } else {
+      state.db = reloadDbFromStore();
+      renderAll();
+    }
+    if (typeof maybeAutoSyncLineHub === 'function') maybeAutoSyncLineHub();
+  }
+
+  async function bootAdminAuth() {
+    lockAdminGate('checking');
+    if (!LineBridge || !LineBridge.enabled) {
+      lockAdminGate('prompt', 'กรุณาเปิดหน้านี้ผ่านเว็บ HTTPS ของร้านเพื่อยืนยันตัวตนผู้ดูแลด้วย LINE');
+      return;
+    }
+    try { await LineBridge.ready; } catch (error) {}
+
+    if (LineBridge.hasAdminKey()) {
+      const ok = await syncLineHub({ manual: false, fromGate: true });
+      if (ok && isLiveConnected()) {
+        unlockAdminApp();
+        return;
+      }
+      LineBridge.clearAdminKey();
+    }
+
+    const silent = await LineBridge.loginAdminWithLine({ interactive: false });
+    if (silent && silent.ok) {
+      const ok = await syncLineHub({ manual: false, fromGate: true });
+      if (ok && isLiveConnected()) {
+        unlockAdminApp();
+        return;
+      }
+    }
+    if (silent && silent.code === 'ADMIN_FORBIDDEN') {
+      const sess = LineBridge.getSession ? LineBridge.getSession() : null;
+      lockAdminGate('forbidden', silent.error, sess && sess.customer ? sess.customer.displayName : '');
+      return;
+    }
+    lockAdminGate('prompt', '');
+  }
+
+  async function handleSwitchLineAccount() {
+    if (!LineBridge) return;
+    LineBridge.clearAdminKey();
+    if (LineBridge.clearSession) LineBridge.clearSession();
+    try {
+      const liff = window.liff;
+      if (liff && typeof liff.isLoggedIn === 'function' && liff.isLoggedIn() && !(typeof liff.isInClient === 'function' && liff.isInClient())) {
+        if (typeof liff.logout === 'function') liff.logout();
+      }
+    } catch (error) {}
+    await handleLineAdminLogin(true);
   }
 
   function setMobileDrawer(open) {
@@ -559,9 +665,26 @@
     }
   }
 
+  function currentAdminInfo() {
+    const fromBoot = lineState.bootstrap && lineState.bootstrap.currentAdmin ? lineState.bootstrap.currentAdmin : null;
+    const fromRoles = state.roles.data && state.roles.data.currentAdmin ? state.roles.data.currentAdmin : null;
+    const fromProfile = LineBridge && typeof LineBridge.getAdminProfile === 'function' ? LineBridge.getAdminProfile() : null;
+    const src = fromRoles || fromBoot || fromProfile || {};
+    const role = src.role === 'super_admin' || src.isSuperAdmin ? 'super_admin' : 'admin';
+    return {
+      lineUserId: String(src.lineUserId || ''),
+      lineUserIdMasked: String(src.lineUserIdMasked || ''),
+      displayName: String(src.displayName || 'ผู้ดูแลร้าน'),
+      pictureUrl: String(src.pictureUrl || ''),
+      role,
+      isSuperAdmin: role === 'super_admin',
+      method: String(src.method || ''),
+    };
+  }
+
   function updateChromeStatus() {
     const live = isLiveConnected();
-    const adminProfile = LineBridge && typeof LineBridge.getAdminProfile === 'function' ? LineBridge.getAdminProfile() : null;
+    const adminInfo = currentAdminInfo();
     const pill = $('#studio-conn-pill');
     const connTitle = $('#studio-conn-title');
     const connSub = $('#studio-conn-sub');
@@ -575,10 +698,14 @@
       pill.classList.toggle('is-live', live);
       pill.classList.toggle('is-demo', !live);
     }
-    if (connTitle) connTitle.textContent = live ? 'เชื่อมต่อข้อมูลจริงแล้ว' : 'โหมดตัวอย่าง';
+    if (connTitle) {
+      connTitle.textContent = live
+        ? (adminInfo.isSuperAdmin ? '★ Admin ผู้สูงสุด' : 'ผู้ดูแลร้าน (Admin)')
+        : 'โหมดตัวอย่าง';
+    }
     if (connSub) {
       if (live) {
-        connSub.textContent = (adminProfile && adminProfile.displayName ? adminProfile.displayName + ' · ' : '')
+        connSub.textContent = (adminInfo.displayName ? adminInfo.displayName + ' · ' : '')
           + (lineState.lastSyncAt ? 'ซิงก์ ' + thaiDateTime(lineState.lastSyncAt) : 'ออนไลน์');
       } else {
         connSub.textContent = 'คลิกเชื่อมต่อ LINE แอดมิน';
@@ -680,13 +807,27 @@
     const res = await LineBridge.loginAdminWithLine({ interactive: Boolean(interactive) });
     if (res && res.redirecting) return true;
     if (res && res.ok) {
-      await syncLineHub({ manual: Boolean(interactive) });
-      if (el.connectDialog && el.connectDialog.open) closeDialog(el.connectDialog);
-      return true;
+      const synced = await syncLineHub({ manual: Boolean(interactive), fromGate: !state.auth.verified });
+      if (synced && isLiveConnected()) {
+        if (!state.auth.verified) unlockAdminApp();
+        if (el.connectDialog && el.connectDialog.open) closeDialog(el.connectDialog);
+        return true;
+      }
+      if (!state.auth.verified) lockAdminGate('prompt', lineState.message || 'ซิงก์ข้อมูลผู้ดูแลไม่สำเร็จ กรุณาลองใหม่');
+      return false;
+    }
+    if (res && res.code === 'ADMIN_FORBIDDEN') {
+      const sess = LineBridge.getSession ? LineBridge.getSession() : null;
+      if (!state.auth.verified) {
+        lockAdminGate('forbidden', res.error, sess && sess.customer ? sess.customer.displayName : '');
+      }
+      toast(res.error || 'บัญชี LINE นี้ไม่มีสิทธิ์ผู้ดูแลร้าน');
+      return false;
     }
     if (interactive && res && res.error) {
       lineState.message = res.error;
       lineState.messageTone = 'error';
+      if (!state.auth.verified) lockAdminGate('prompt', res.error);
       if (el.connectDialog && el.connectDialog.open) renderConnectDialog();
       toast(res.error);
     }
@@ -745,6 +886,10 @@
     else if (tab === 'documents') renderDocuments();
     else if (tab === 'fleet') renderFleet();
     else if (tab === 'reports') renderReports();
+    else if (tab === 'admins') {
+      renderAdmins();
+      if (!state.roles.loaded && !state.roles.loading) void loadAdminRoles(false);
+    }
     else if (tab === 'settings') renderSettings();
     else if (tab === 'line') {
       if (typeof renderLineHub === 'function') {
@@ -771,6 +916,284 @@
       badge.textContent = String(fleetCount);
       badge.hidden = fleetCount === 0;
     });
+    const teamCount = state.roles.data && Array.isArray(state.roles.data.admins)
+      ? state.roles.data.admins.length
+      : (lineState.bootstrap && lineState.bootstrap.adminSummary ? Number(lineState.bootstrap.adminSummary.total) || 0 : 0);
+    $$('[data-admin-team-count]').forEach((badge) => {
+      badge.textContent = String(teamCount);
+      badge.hidden = teamCount === 0;
+    });
+  }
+
+  // ---------- ADMINS & ROLE MANAGEMENT (SINGLE SUPER ADMIN) ----------
+  function memberAvatarHtml(member, small = false) {
+    const pic = String((member && member.pictureUrl) || '').trim();
+    const name = String((member && member.displayName) || 'A').trim();
+    const initial = name.slice(0, 1).toUpperCase() || 'A';
+    const cls = small ? 'studio-member-avatar studio-member-avatar--sm' : 'studio-member-avatar';
+    if (/^https?:\/\//i.test(pic)) {
+      return `<img class="${cls}" src="${esc(pic)}" alt="${esc(name)}" referrerpolicy="no-referrer">`;
+    }
+    return `<div class="${cls}" aria-hidden="true">${esc(initial)}</div>`;
+  }
+
+  async function loadAdminRoles(force = false) {
+    if (!LineBridge || !LineBridge.enabled || !LineBridge.hasAdminKey()) return;
+    if (state.roles.loading) return;
+    if (state.roles.loaded && !force) return;
+    state.roles.loading = true;
+    state.roles.error = '';
+    if (state.tab === 'admins') renderAdmins();
+    const res = await LineBridge.getAdminRoles();
+    state.roles.loading = false;
+    if (res && res.ok) {
+      state.roles.loaded = true;
+      state.roles.data = res;
+      if (res.currentAdmin && LineBridge.saveAdminProfile) {
+        LineBridge.saveAdminProfile(res.currentAdmin);
+      }
+      updateAdminNewBadges();
+      updateChromeStatus();
+    } else {
+      state.roles.error = (res && res.error) || 'โหลดรายชื่อทีมผู้ดูแลไม่สำเร็จ';
+    }
+    if (state.tab === 'admins') renderAdmins();
+  }
+
+  async function handleAppointAdmin(lineUserId, displayName = '') {
+    if (!LineBridge || !lineUserId) return;
+    const label = displayName || lineUserId;
+    const ok = await askConfirm({
+      title: 'แต่งตั้งเป็น Admin?',
+      message: `ยืนยันแต่งตั้ง "${label}" เป็นผู้ดูแลร้าน (Admin) หรือไม่? บัญชี LINE นี้จะเห็นปุ่มสลับเข้าหลังบ้านและจัดการงานร้านได้ทันที`,
+      okLabel: 'แต่งตั้งเป็น Admin',
+    });
+    if (!ok) return;
+    const res = await LineBridge.appointAdminRole({ lineUserId, displayName });
+    if (res && res.ok) {
+      state.roles.data = res;
+      state.roles.loaded = true;
+      updateAdminNewBadges();
+      renderAdmins();
+      toast(`แต่งตั้ง ${label} เป็น Admin เรียบร้อยแล้ว`);
+    } else {
+      toast((res && res.error) || 'แต่งตั้ง Admin ไม่สำเร็จ');
+    }
+  }
+
+  async function handleRevokeAdmin(lineUserId, displayName = '') {
+    if (!LineBridge || !lineUserId) return;
+    const label = displayName || lineUserId;
+    const ok = await askConfirm({
+      title: 'ถอดสิทธิ์ผู้ดูแล (Admin)?',
+      message: `ยืนยันถอดสิทธิ์ของ "${label}" หรือไม่? ปุ่มสลับเข้าหลังบ้านจะหายไปและเซสชันที่เปิดค้างอยู่จะถูกตัดสิทธิ์ทันที`,
+      okLabel: 'ถอดสิทธิ์ทันที',
+      danger: true,
+    });
+    if (!ok) return;
+    const res = await LineBridge.revokeAdminRole({ lineUserId });
+    if (res && res.ok) {
+      state.roles.data = res;
+      state.roles.loaded = true;
+      updateAdminNewBadges();
+      renderAdmins();
+      toast(`ถอดสิทธิ์ผู้ดูแลของ ${label} แล้ว`);
+    } else {
+      toast((res && res.error) || 'ถอดสิทธิ์ไม่สำเร็จ');
+    }
+  }
+
+  async function handleTransferSuperAdmin(targetLineUserId, displayName = '') {
+    if (!LineBridge || !targetLineUserId) return;
+    const label = displayName || targetLineUserId;
+    const step1 = await askConfirm({
+      title: 'โอนตำแหน่ง Admin ผู้สูงสุด?',
+      message: `Admin ผู้สูงสุดมีได้เพียง 1 คนเท่านั้น — หากโอนให้ "${label}" คุณจะถูกลดระดับเป็น Admin ปกติทันที และจะไม่สามารถแต่งตั้ง/ถอดสิทธิ์ Admin ได้อีกจนกว่าผู้สูงสุดคนใหม่จะโอนคืน`,
+      okLabel: 'ดำเนินการต่อ',
+      danger: true,
+    });
+    if (!step1) return;
+    const step2 = await askConfirm({
+      title: 'ยืนยันครั้งสุดท้าย: มอบ Admin ผู้สูงสุด',
+      message: `ยืนยันมอบตำแหน่ง Admin ผู้สูงสุด 1 เดียวในระบบให้ "${label}" ทันทีหรือไม่?`,
+      okLabel: 'ยืนยันโอนตำแหน่งผู้สูงสุด',
+      danger: true,
+    });
+    if (!step2) return;
+    const res = await LineBridge.transferSuperAdmin({ targetLineUserId, displayName, keepSelfAsAdmin: true });
+    if (res && res.ok) {
+      state.roles.data = res;
+      state.roles.loaded = true;
+      if (res.currentAdmin && LineBridge.saveAdminProfile) {
+        LineBridge.saveAdminProfile(res.currentAdmin);
+      }
+      if (lineState.bootstrap && res.currentAdmin) {
+        lineState.bootstrap.currentAdmin = { ...(lineState.bootstrap.currentAdmin || {}), ...res.currentAdmin };
+      }
+      updateAdminNewBadges();
+      updateChromeStatus();
+      renderAdmins();
+      toast(`โอนตำแหน่ง Admin ผู้สูงสุดให้ ${label} เรียบร้อยแล้ว`);
+    } else {
+      toast((res && res.error) || 'โอนตำแหน่ง Admin ผู้สูงสุดไม่สำเร็จ');
+    }
+  }
+
+  function formatAuditAction(a) {
+    if (a.action === 'appoint_admin') return 'แต่งตั้ง Admin';
+    if (a.action === 'revoke_admin') return 'ถอดสิทธิ์ Admin';
+    if (a.action === 'transfer_super_admin') return 'โอนตำแหน่ง Admin ผู้สูงสุด';
+    return a.action || 'เปลี่ยนสิทธิ์';
+  }
+
+  function renderAdmins() {
+    const rootEl = $('#admins-view');
+    if (!rootEl) return;
+    if (state.roles.loading && !state.roles.data) {
+      rootEl.innerHTML = '<div class="studio-surface"><p class="admin-muted">กำลังโหลดรายชื่อทีมผู้ดูแลและรายชื่อ LINE…</p></div>';
+      return;
+    }
+    if (state.roles.error && !state.roles.data) {
+      rootEl.innerHTML = `<div class="studio-surface"><div class="line-hub-message is-error">${esc(state.roles.error)}</div><button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-action="refresh-roles" style="margin-top:12px">ลองโหลดใหม่</button></div>`;
+      return;
+    }
+    const data = state.roles.data;
+    if (!data) {
+      rootEl.innerHTML = '<div class="studio-surface"><p class="admin-muted">กดปุ่ม “รีเฟรชรายชื่อ” เพื่อโหลดข้อมูลทีมผู้ดูแลจากเซิร์ฟเวอร์</p></div>';
+      return;
+    }
+    const me = data.currentAdmin || currentAdminInfo();
+    const isSuper = Boolean(me.isSuperAdmin);
+    const superAdmin = data.superAdmin;
+    const standardAdmins = (data.admins || []).filter((a) => !a.isSuperAdmin);
+    const q = String(state.roles.search || '').trim().toLowerCase();
+    const candidates = (data.candidates || []).filter((c) => {
+      if (!q) return true;
+      return `${c.displayName} ${c.phone} ${c.email} ${c.lineUserId}`.toLowerCase().includes(q);
+    });
+    const audit = Array.isArray(data.audit) ? data.audit : [];
+
+    const superHtml = superAdmin
+      ? `<div class="studio-super-card">
+          <div class="studio-member-person">
+            ${memberAvatarHtml(superAdmin)}
+            <div class="studio-member-meta">
+              <strong>
+                <span>${esc(superAdmin.displayName)}</span>
+                <span class="studio-role-pill studio-role-pill--super">★ Admin ผู้สูงสุด (1 เดียว)</span>
+              </strong>
+              <p>LINE ID: <code>${esc(superAdmin.lineUserIdMasked)}</code>${superAdmin.appointedAt ? ' · ดำรงตำแหน่ง ' + esc(thaiDateTime(superAdmin.appointedAt)) : ''}</p>
+            </div>
+          </div>
+          <div style="font-size:12.5px;color:var(--st-ink-soft);max-width:300px">
+            สิทธิ์สูงสุดเพียง 1 เดียวในระบบ: แต่งตั้ง/ถอดสิทธิ์ Admin และโอนตำแหน่งผู้สูงสุดให้บัญชี LINE อื่นได้
+          </div>
+        </div>`
+      : '<div class="studio-role-notice">ยังไม่ได้กำหนด Admin ผู้สูงสุด</div>';
+
+    const teamCardsHtml = standardAdmins.length
+      ? `<div class="studio-role-grid">${standardAdmins.map((m) => `
+          <article class="studio-member-card">
+            <div class="studio-member-person">
+              ${memberAvatarHtml(m, true)}
+              <div class="studio-member-meta">
+                <strong>
+                  <span>${esc(m.displayName)}</span>
+                  <span class="studio-role-pill studio-role-pill--admin">Admin</span>
+                </strong>
+                <p>LINE: <code>${esc(m.lineUserIdMasked)}</code>${m.phone ? ' · ' + esc(m.phone) : ''}</p>
+                ${m.appointedAt ? `<p>แต่งตั้งเมื่อ ${esc(thaiDateTime(m.appointedAt))}</p>` : ''}
+              </div>
+            </div>
+            ${isSuper ? `
+              <div class="studio-member-actions">
+                <button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-role-transfer="${esc(m.lineUserId)}" data-role-name="${esc(m.displayName)}">★ มอบตำแหน่งผู้สูงสุด</button>
+                <button type="button" class="studio-btn studio-btn--danger-ghost studio-btn--sm" data-role-revoke="${esc(m.lineUserId)}" data-role-name="${esc(m.displayName)}">ถอดสิทธิ์</button>
+              </div>` : ''}
+          </article>`).join('')}</div>`
+      : '<div class="studio-role-notice">ยังไม่มี Admin เพิ่มเติม — Admin ผู้สูงสุดสามารถเลือกรายชื่อ LINE ด้านล่างเพื่อแต่งตั้งได้ทันที</div>';
+
+    const appointSectionHtml = isSuper ? `
+      <section class="studio-surface">
+        <div class="studio-surface-head">
+          <div>
+            <h3>แต่งตั้ง Admin จากรายชื่อ LINE</h3>
+            <p class="studio-surface-sub">เลือกจากบัญชี LINE ที่เคยทักแชต LINE OA หรือเข้าใช้งานเว็บ Safeway (${(data.candidates || []).length} รายชื่อ)</p>
+          </div>
+        </div>
+        <div class="studio-toolbar" style="margin-bottom:14px">
+          <label class="admin-search">
+            <span class="visually-hidden">ค้นหารายชื่อ LINE</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="admin-candidate-search" type="search" value="${esc(state.roles.search)}" placeholder="ค้นหาชื่อ LINE เบอร์โทร หรือ LINE User ID…" autocomplete="off">
+          </label>
+        </div>
+        ${candidates.length ? `<div class="studio-role-grid">${candidates.map((c) => `
+          <article class="studio-member-card">
+            <div class="studio-member-person">
+              ${memberAvatarHtml(c, true)}
+              <div class="studio-member-meta">
+                <strong>
+                  <span>${esc(c.displayName)}</span>
+                  ${c.isFollowing ? '<span class="studio-role-pill studio-role-pill--line">ติดตาม OA</span>' : ''}
+                </strong>
+                <p>LINE: <code>${esc(c.lineUserIdMasked)}</code>${c.phone ? ' · ' + esc(c.phone) : ''}${c.bookingCount ? ' · จอง ' + c.bookingCount + ' ครั้ง' : ''}</p>
+                ${c.lastSeenAt ? `<p>ใช้งานล่าสุด ${esc(thaiDateTime(c.lastSeenAt))}</p>` : ''}
+              </div>
+            </div>
+            <div class="studio-member-actions">
+              <button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-role-appoint="${esc(c.lineUserId)}" data-role-name="${esc(c.displayName)}">+ แต่งตั้งเป็น Admin</button>
+              <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-role-transfer="${esc(c.lineUserId)}" data-role-name="${esc(c.displayName)}">★ มอบผู้สูงสุด</button>
+            </div>
+          </article>`).join('')}</div>`
+          : `<div class="studio-role-notice">${q ? 'ไม่พบรายชื่อ LINE ที่ตรงกับคำค้นหา' : 'ยังไม่มีรายชื่อ LINE อื่นในระบบ — ให้คนที่จะแต่งตั้งทักแชต LINE OA @603cjcmq หรือกดเข้าหน้าเว็บผ่าน LINE 1 ครั้ง แล้วกดรีเฟรชรายชื่อ'}</div>`}
+        <details class="studio-manual-appoint">
+          <summary>กรณีพิเศษ: แต่งตั้งด้วย LINE User ID โดยตรง</summary>
+          <form id="manual-appoint-form" class="studio-manual-appoint-form" novalidate>
+            <label class="admin-field">
+              <span>LINE User ID (ขึ้นต้นด้วย U…)</span>
+              <input type="text" name="lineUserId" placeholder="Uxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" required autocomplete="off">
+            </label>
+            <label class="admin-field">
+              <span>ชื่อเรียก (ไม่บังคับ)</span>
+              <input type="text" name="displayName" placeholder="เช่น คุณต้น (แอดมิน)" autocomplete="off">
+            </label>
+            <button type="submit" class="studio-btn studio-btn--gold studio-btn--sm">แต่งตั้งเป็น Admin</button>
+          </form>
+        </details>
+      </section>`
+      : `<section class="studio-surface"><div class="studio-role-notice">คุณกำลังใช้งานในสิทธิ์ <strong>Admin ปกติ</strong> — เฉพาะ <strong>Admin ผู้สูงสุด</strong> เท่านั้นที่สามารถแต่งตั้ง ถอดสิทธิ์ หรือโอนตำแหน่ง Admin ผู้สูงสุดได้</div></section>`;
+
+    const auditHtml = isSuper && audit.length ? `
+      <section class="studio-surface">
+        <div class="studio-surface-head">
+          <div>
+            <h3>ประวัติการเปลี่ยนสิทธิ์ล่าสุด</h3>
+            <p class="studio-surface-sub">บันทึกการแต่งตั้ง ถอดสิทธิ์ และโอนตำแหน่งผู้สูงสุด</p>
+          </div>
+        </div>
+        <div class="studio-audit-list">${audit.map((a) => `
+          <div class="studio-audit-row">
+            <span><strong>${esc(formatAuditAction(a))}</strong> · เป้าหมาย <code>${esc(a.targetMasked)}</code>${a.note ? ' (' + esc(a.note) + ')' : ''}</span>
+            <span>${esc(thaiDateTime(a.createdAt))}</span>
+          </div>`).join('')}</div>
+      </section>` : '';
+
+    rootEl.innerHTML = `
+      <div class="studio-role-stack">
+        ${superHtml}
+        <section class="studio-surface">
+          <div class="studio-surface-head">
+            <div>
+              <h3>ทีมผู้ดูแล (Admin) ปัจจุบัน</h3>
+              <p class="studio-surface-sub">ทุกคนในรายการนี้จะเห็นปุ่มสลับหน้าไป Admin บนหัวเว็บเมื่อเข้าใช้งานด้วย LINE ของตนเอง (${standardAdmins.length} คน)</p>
+            </div>
+          </div>
+          ${teamCardsHtml}
+        </section>
+        ${appointSectionHtml}
+        ${auditHtml}
+      </div>`;
   }
   function renderAll() {
     if (!state.started) return;
@@ -5747,13 +6170,16 @@
       lineState.bootstrap = bootstrapRes;
       lineState.lastSyncAt = new Date().toISOString();
       lineState.authRequired = false;
+      if (bootstrapRes.currentAdmin && LineBridge.saveAdminProfile) {
+        LineBridge.saveAdminProfile(bootstrapRes.currentAdmin);
+      }
       const merged = mergeBootstrapData(bootstrapRes);
       lineState.message = 'ซิงก์ข้อมูล LINE OA ล่าสุดแล้ว' + (merged.bookings ? ' · รายการจองจากเซิร์ฟเวอร์ ' + merged.bookings + ' รายการ' : '');
       lineState.messageTone = 'success';
     } else if (bootstrapRes && bootstrapRes.status === 401) {
       lineState.authRequired = true;
       lineState.bootstrap = null;
-      lineState.message = 'Admin API Key ไม่ถูกต้องหรือไม่มีสิทธิ์ — กรุณาตรวจสอบคีย์จาก Worker Secrets แล้วลองใหม่';
+      lineState.message = 'Admin API Key ไม่ถูกต้องหรือสิทธิ์ถูกเพิกถอน — กรุณายืนยันตัวตนด้วย LINE หรือตรวจรหัสผู้ดูแลใหม่';
       lineState.messageTone = 'error';
     } else {
       lineState.message = (bootstrapRes && bootstrapRes.error) || 'ซิงก์ข้อมูลไม่สำเร็จ';
@@ -5784,26 +6210,41 @@
       renderBookingDetail(state.openBookingId);
     }
     if (el.docDialog && el.docDialog.open && state.doc.bookingId) renderDocDialog();
-    if (lineState.message) toast(lineState.message);
+    if (lineState.message && !options.fromGate) toast(lineState.message);
+    return Boolean(bootstrapRes && bootstrapRes.ok);
   }
 
-  function handleLineAuthSubmit(form) {
+  async function handleLineAuthSubmit(form) {
     if (!form) return;
     const input = form.elements.adminKey;
     const key = String(input && input.value || '').trim();
     const remember = Boolean(form.elements.remember && form.elements.remember.checked);
+    const isGateForm = form.id === 'gate-key-form';
     if (!LineBridge) return;
     if (!key) {
       lineState.message = 'กรุณาวาง Admin API Key ก่อนบันทึก';
       lineState.messageTone = 'error';
-      renderLineHub();
+      if (isGateForm) lockAdminGate('prompt', lineState.message);
+      else renderLineHub();
       return;
     }
     LineBridge.setAdminKey(key, remember);
     if (input) input.value = ''; // never keep the raw key in the DOM
-    lineState.message = 'บันทึกคีย์สำหรับเรียกเซิร์ฟเวอร์แล้ว (เก็บเฉพาะในเบราว์เซอร์นี้) กำลังซิงก์ข้อมูล…';
-    lineState.messageTone = 'info';
-    void syncLineHub({ manual: true });
+    if (isGateForm) lockAdminGate('checking');
+    const ok = await syncLineHub({ manual: true, fromGate: isGateForm });
+    if (isGateForm) {
+      if (ok && isLiveConnected()) {
+        unlockAdminApp();
+        toast('ยืนยันสิทธิ์ผู้ดูแลเรียบร้อยแล้ว');
+      } else {
+        LineBridge.clearAdminKey();
+        lockAdminGate('prompt', lineState.message || 'รหัสผู้ดูแล (Admin API Key) ไม่ถูกต้อง');
+      }
+      return;
+    }
+    lineState.message = ok ? 'ยืนยันรหัสและซิงก์ข้อมูลแล้ว' : (lineState.message || 'รหัสผู้ดูแลไม่ถูกต้อง');
+    lineState.messageTone = ok ? 'success' : 'error';
+    renderLineHub();
   }
 
   async function handleLineProvinceSettingsSubmit(form) {
@@ -6142,17 +6583,34 @@
       else if (name === 'clear-booking-filters') { state.filters = { q: '', status: 'all', source: 'all', sort: 'newest' }; syncFilterInputs(); renderBookings(); }
       else if (name === 'toggle-alerts') { state.alertsExpanded = !state.alertsExpanded; renderOverview(); }
       else if (name === 'line-admin-login') { void handleLineAdminLogin(true); }
+      else if (name === 'switch-line-account') { void handleSwitchLineAccount(); }
+      else if (name === 'refresh-roles') { void loadAdminRoles(true); }
       else if (name === 'sync-now') { void syncLineHub({ manual: true }); }
       else if (name === 'disconnect-live') {
         if (LineBridge) LineBridge.clearAdminKey();
         lineState.bootstrap = null;
-        lineState.authRequired = false;
+        lineState.authRequired = true;
         lineState.autoSyncStarted = false;
-        lineState.message = 'ออกจากโหมดข้อมูลจริงแล้ว — กำลังแสดงข้อมูลตัวอย่าง';
-        lineState.messageTone = 'info';
-        renderAll();
-        toast(lineState.message);
+        state.roles = { loading: false, loaded: false, error: '', data: null, search: '' };
+        if (el.connectDialog && el.connectDialog.open) closeDialog(el.connectDialog);
+        lockAdminGate('prompt', 'ออกจากระบบผู้ดูแลเรียบร้อยแล้ว');
+        toast('ออกจากระบบผู้ดูแลแล้ว');
       }
+      return;
+    }
+    const appointBtn = event.target.closest('[data-role-appoint]');
+    if (appointBtn) {
+      void handleAppointAdmin(appointBtn.dataset.roleAppoint, appointBtn.dataset.roleName || '');
+      return;
+    }
+    const revokeBtn = event.target.closest('[data-role-revoke]');
+    if (revokeBtn) {
+      void handleRevokeAdmin(revokeBtn.dataset.roleRevoke, revokeBtn.dataset.roleName || '');
+      return;
+    }
+    const transferBtn = event.target.closest('[data-role-transfer]');
+    if (transferBtn) {
+      void handleTransferSuperAdmin(transferBtn.dataset.roleTransfer, transferBtn.dataset.roleName || '');
       return;
     }
     const kpi = event.target.closest('[data-kpi-tab]');
@@ -6520,9 +6978,20 @@
   });
 
   document.addEventListener('submit', (event) => {
-    if (event.target.id === 'line-auth-form' || event.target.id === 'studio-key-form') {
+    if (event.target.id === 'line-auth-form' || event.target.id === 'studio-key-form' || event.target.id === 'gate-key-form') {
       event.preventDefault();
-      handleLineAuthSubmit(event.target);
+      void handleLineAuthSubmit(event.target);
+      return;
+    }
+    if (event.target.id === 'manual-appoint-form') {
+      event.preventDefault();
+      const uid = String(event.target.elements.lineUserId && event.target.elements.lineUserId.value || '').trim();
+      const displayName = String(event.target.elements.displayName && event.target.elements.displayName.value || '').trim();
+      if (!/^U[0-9a-zA-Z_-]{10,40}$/.test(uid)) {
+        toast('LINE User ID ไม่ถูกต้อง (ต้องขึ้นต้นด้วย U และยาวอย่างน้อย 11 ตัวอักษร)');
+        return;
+      }
+      void handleAppointAdmin(uid, displayName);
       return;
     }
     if (event.target.id === 'line-settings-form') {
@@ -6596,7 +7065,10 @@
   });
 
   document.addEventListener('input', (event) => {
-    if (event.target.id === 'customers-search') {
+    if (event.target.id === 'admin-candidate-search') {
+      state.roles.search = event.target.value || '';
+      renderAdmins();
+    } else if (event.target.id === 'customers-search') {
       state.customerQuery = event.target.value || '';
       renderCustomers();
     } else if (event.target.id === 'doc-search') {
@@ -6664,10 +7136,17 @@
     if (el.bookingDialog.open && state.openBookingId) renderBookingDetail(state.openBookingId);
   });
 
-  document.addEventListener('safeway:role-changed', () => applyRoleVisibility());
+  document.addEventListener('safeway:admin-unauthorized', () => {
+    if (state.auth.verified) {
+      if (LineBridge) LineBridge.clearAdminKey();
+      lineState.bootstrap = null;
+      state.roles = { loading: false, loaded: false, error: '', data: null, search: '' };
+      lockAdminGate('prompt', 'สิทธิ์ผู้ดูแลของคุณหมดอายุหรือถูกเพิกถอน กรุณายืนยันตัวตนด้วย LINE ใหม่อีกครั้ง');
+    }
+  });
   // Release expired holds even when the page stays open on the same screen.
   window.setInterval(() => {
-    if (root.dataset.role !== 'admin' || !state.started) return;
+    if (!state.auth.verified || !state.started) return;
     if (!Store.expireHolds(state.db, Date.now())) return;
     if (Store.save(state.db)) {
       renderAll();
@@ -6678,17 +7157,12 @@
     }
   }, 1000);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && root.dataset.role === 'admin') {
+    if (!document.hidden && state.auth.verified) {
       state.db = reloadDbFromStore();
       renderAll();
     }
   });
 
-  // Signed admin links (?ref=...&ak=...) unlock Admin for this tab only; plain admin.html without
-  // ?ak= keeps the existing saved role / role switch untouched.
-  if (LineBridge && LineBridge.hadAdminToken) {
-    root.dataset.role = 'admin';
-    syncRoleSwitchButtons();
-  }
-  applyRoleVisibility();
+  // Strict server-verified Admin boot: never unlock via localStorage['safeway-role'].
+  void bootAdminAuth();
 })();

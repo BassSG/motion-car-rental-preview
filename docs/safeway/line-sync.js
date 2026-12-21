@@ -119,10 +119,14 @@
 
   function saveAdminProfile(profile) {
     if (!profile || typeof profile !== 'object') return null;
+    const role = cleanText(profile.role) === 'super_admin' ? 'super_admin' : 'admin';
     const cleanProfile = {
       lineUserId: cleanText(profile.lineUserId),
+      lineUserIdMasked: cleanText(profile.lineUserIdMasked),
       displayName: cleanText(profile.displayName) || 'ผู้ดูแลร้าน',
       pictureUrl: cleanText(profile.pictureUrl),
+      role,
+      isSuperAdmin: Boolean(profile.isSuperAdmin || role === 'super_admin'),
     };
     storage.set(window.sessionStorage, KEYS.adminProfile, JSON.stringify(cleanProfile));
     return cleanProfile;
@@ -286,6 +290,10 @@
     admin: {
       lineLogin: (liffIdToken) => request('/api/admin/line-login', { method: 'POST', json: { liffIdToken: cleanText(liffIdToken) } }),
       bootstrap: () => request('/api/admin/bootstrap', { admin: true }),
+      roles: () => request('/api/admin/roles', { admin: true }),
+      appointRole: (body) => request('/api/admin/roles/appoint', { method: 'POST', json: body || {}, admin: true }),
+      revokeRole: (body) => request('/api/admin/roles/revoke', { method: 'POST', json: body || {}, admin: true }),
+      transferSuperAdmin: (body) => request('/api/admin/roles/transfer-super', { method: 'POST', json: body || {}, admin: true }),
       flexCatalog: () => request('/api/admin/flex-catalog', { admin: true }),
       bookingAction: (id, body) => request('/api/admin/bookings/' + encodeURIComponent(cleanText(id)) + '/action', { method: 'POST', json: body || {}, admin: true }),
       createManualBooking: (body) => request('/api/admin/bookings', { method: 'POST', json: body || {}, admin: true }),
@@ -312,6 +320,10 @@
     documentJson: api.documentJson,
     adminLineLogin: api.admin.lineLogin,
     bootstrap: api.admin.bootstrap,
+    getAdminRoles: api.admin.roles,
+    appointAdminRole: api.admin.appointRole,
+    revokeAdminRole: api.admin.revokeRole,
+    transferSuperAdmin: api.admin.transferSuperAdmin,
     flexCatalog: api.admin.flexCatalog,
     bookingAction: api.admin.bookingAction,
     createManualBooking: api.admin.createManualBooking,
@@ -322,12 +334,89 @@
     upsertVehicle: api.admin.upsertVehicle,
   };
 
+  let verifiedAdminAccess = { isAdmin: false, role: null, isSuperAdmin: false };
+
+  function setVerifiedAdminAccess(next) {
+    const isAdmin = Boolean(next && next.isAdmin);
+    const role = isAdmin ? (cleanText(next.role) === 'super_admin' ? 'super_admin' : 'admin') : null;
+    verifiedAdminAccess = { isAdmin, role, isSuperAdmin: role === 'super_admin' };
+    syncStorefrontAdminSwitch();
+    dispatch('safeway:admin-access-changed', { ...verifiedAdminAccess });
+  }
+
+  function removeStorefrontAdminSwitch() {
+    document.querySelectorAll('[data-safeway-admin-switch]').forEach((node) => node.remove());
+  }
+
+  function syncStorefrontAdminSwitch() {
+    if (!document.body || document.body.dataset.page === 'admin') return;
+    if (!verifiedAdminAccess.isAdmin) {
+      removeStorefrontAdminSwitch();
+      return;
+    }
+    const nav = document.querySelector('.show-header .show-nav');
+    if (!nav) return;
+    let btn = nav.querySelector('[data-safeway-admin-switch]');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'safeway-admin-switch';
+      btn.setAttribute('data-safeway-admin-switch', '1');
+      btn.setAttribute('role', 'switch');
+      btn.setAttribute('aria-checked', 'false');
+      btn.innerHTML = '<span class="safeway-admin-switch-track" aria-hidden="true"><span class="safeway-admin-switch-thumb"></span></span><span class="safeway-admin-switch-label">Admin</span>';
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.classList.add('is-switching');
+        btn.setAttribute('aria-checked', 'true');
+        try {
+          if (!hasAdminKey()) {
+            const res = await loginAdminWithLine({ interactive: true });
+            if (res && res.redirecting) return;
+            if (!res || !res.ok) {
+              btn.disabled = false;
+              btn.classList.remove('is-switching');
+              btn.setAttribute('aria-checked', 'false');
+              if (res && res.code === 'ADMIN_FORBIDDEN') setVerifiedAdminAccess({ isAdmin: false });
+              return;
+            }
+          }
+          window.location.assign('admin.html');
+        } catch (error) {
+          btn.disabled = false;
+          btn.classList.remove('is-switching');
+          btn.setAttribute('aria-checked', 'false');
+        }
+      });
+      nav.appendChild(btn);
+    }
+    const isSuper = Boolean(verifiedAdminAccess.isSuperAdmin);
+    btn.classList.toggle('is-super', isSuper);
+    const label = btn.querySelector('.safeway-admin-switch-label');
+    if (label) label.textContent = isSuper ? 'Admin ★' : 'Admin';
+    const title = isSuper
+      ? 'Admin ผู้สูงสุด · กดสลับไปหน้าหลังบ้าน'
+      : 'ผู้ดูแลร้าน (Admin) · กดสลับไปหน้าหลังบ้าน';
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
+  }
+
   async function resolveSession(body = {}) {
     const payload = {};
     if (body.linkToken) payload.linkToken = cleanText(body.linkToken);
     if (body.liffIdToken) payload.liffIdToken = cleanText(body.liffIdToken);
     const res = await api.resolveSession(payload);
-    if (res.ok) return { ...res, session: saveSession(res, payload.liffIdToken ? 'liff' : 'link') };
+    if (res.ok) {
+      if (payload.liffIdToken && !payload.linkToken) {
+        if (res.adminAccess && res.adminAccess.isAdmin) {
+          setVerifiedAdminAccess(res.adminAccess);
+        } else {
+          setVerifiedAdminAccess({ isAdmin: false });
+        }
+      }
+      return { ...res, session: saveSession(res, payload.liffIdToken ? 'liff' : 'link') };
+    }
     return res;
   }
 
@@ -513,8 +602,13 @@
     if (res && res.ok && res.adminToken) {
       setAdminKey(res.adminToken, false);
       const admin = saveAdminProfile(res.admin);
+      setVerifiedAdminAccess({ isAdmin: true, role: admin && admin.role, isSuperAdmin: admin && admin.isSuperAdmin });
       dispatch('safeway:admin-logged-in', { admin, method: 'line' });
       return { ok: true, admin, adminToken: res.adminToken };
+    }
+    if (res && res.code === 'ADMIN_FORBIDDEN') {
+      clearAdminKey();
+      setVerifiedAdminAccess({ isAdmin: false });
     }
     return res || failure('ADMIN_LOGIN_FAILED', 'ยืนยันสิทธิ์ผู้ดูแลด้วย LINE ไม่สำเร็จ');
   }
@@ -609,6 +703,23 @@
     const config = await loadConfig();
     if (config && config.ok) {
       await initLiff(config);
+      // On customer pages, if an admin session token already exists in this tab (e.g. switched
+      // from admin.html via "ดูหน้าเว็บลูกค้า"), re-verify live against the Worker so revoked
+      // admins lose the switch immediately and valid admins keep seamless navigation.
+      if (document.body && document.body.dataset.page !== 'admin' && !verifiedAdminAccess.isAdmin && hasAdminKey()) {
+        const roleCheck = await api.admin.roles();
+        if (roleCheck && roleCheck.ok && roleCheck.currentAdmin) {
+          saveAdminProfile(roleCheck.currentAdmin);
+          setVerifiedAdminAccess({
+            isAdmin: true,
+            role: roleCheck.currentAdmin.role,
+            isSuperAdmin: roleCheck.currentAdmin.isSuperAdmin,
+          });
+        } else if (roleCheck && (roleCheck.status === 401 || roleCheck.status === 403)) {
+          clearAdminKey();
+          setVerifiedAdminAccess({ isAdmin: false });
+        }
+      }
     }
     return config;
   }
@@ -622,6 +733,7 @@
     get online() { return online; },
     get liffSessionVerified() { return liffSessionVerified && Boolean(getSession()); },
     get liffAuthError() { return liffAuthError; },
+    get adminAccess() { return { ...verifiedAdminAccess }; },
     hadAdminToken: Boolean(initialAdminToken),
     getConfig: () => configCache,
     ready,
@@ -640,6 +752,7 @@
     setAdminKey,
     clearAdminKey,
     getAdminProfile,
+    saveAdminProfile,
     getLiffIdToken,
     loginAdminWithLine,
     getSession,

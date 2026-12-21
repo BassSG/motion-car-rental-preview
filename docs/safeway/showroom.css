@@ -611,3 +611,79 @@ body.showroom {
 @media (max-width: 740px) {
   .show-fleet-grid, .show-fleet-care { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* --- LINE-verified Admin toggle switch (only injected when Worker verifies LINE Admin/Super Admin) --- */
+.showroom .safeway-admin-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 12px 4px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 203, 144, 0.55);
+  background: linear-gradient(135deg, rgba(16, 36, 58, 0.92), rgba(24, 52, 82, 0.92));
+  color: #f7dcac;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(10, 22, 40, 0.24);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.showroom .safeway-admin-switch:hover {
+  transform: translateY(-1px);
+  border-color: #efcb90;
+  box-shadow: 0 6px 18px rgba(239, 203, 144, 0.22);
+}
+.showroom .safeway-admin-switch.is-super {
+  border-color: #efcb90;
+  background: linear-gradient(135deg, rgba(38, 28, 12, 0.95), rgba(16, 36, 58, 0.96));
+  color: #fde4b2;
+}
+.showroom .safeway-admin-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(239, 203, 144, 0.45);
+  transition: background 0.18s ease;
+}
+.showroom .safeway-admin-switch-thumb {
+  width: 12px;
+  height: 12px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: #efcb90;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+.showroom .safeway-admin-switch.is-switching .safeway-admin-switch-track {
+  background: #efcb90;
+}
+.showroom .safeway-admin-switch.is-switching .safeway-admin-switch-thumb {
+  transform: translateX(12px);
+  background: #0c1c2b;
+}
+@media (max-width: 760px) {
+  .showroom .safeway-admin-switch {
+    min-height: 32px;
+    padding: 3px 9px 3px 6px;
+    gap: 6px;
+    font-size: 0.76rem;
+  }
+  .showroom .safeway-admin-switch-track {
+    width: 24px;
+    height: 15px;
+  }
+  .showroom .safeway-admin-switch-thumb {
+    width: 9px;
+    height: 9px;
+  }
+  .showroom .safeway-admin-switch.is-switching .safeway-admin-switch-thumb {
+    transform: translateX(9px);
+  }
+}
