@@ -2,7 +2,7 @@
   "id": "/motion-car-rental-preview/safeway/",
   "name": "Safeway Car Rentals",
   "short_name": "Safeway",
-  "description": "Safeway Car Rentals รถเช่ารายวันและรายเดือนในกรุงเทพฯ ดูรถและเตรียมคำขอจองผ่าน LINE @safeway789",
+  "description": "Safeway Car Rentals รถเช่ารายวันและรายเดือนในกรุงเทพฯ ดูรถและส่งคำขอจองผ่าน LINE @603cjcmq",
   "lang": "th",
   "dir": "ltr",
   "start_url": "./",
@@ -51,7 +51,7 @@
     {
       "name": "จองรถ",
       "short_name": "จองรถ",
-      "description": "เตรียมข้อความสอบถามรถว่างผ่าน LINE @safeway789",
+      "description": "ส่งคำขอจองรถเช่าผ่าน LINE @603cjcmq",
       "url": "./booking.html",
       "icons": [
         {

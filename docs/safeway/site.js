@@ -483,7 +483,7 @@
       return {
         shopName: 'Safeway Car Rentals',
         phone: '081 619 9245',
-        lineId: '@safeway789',
+        lineId: '@603cjcmq',
         facebook: 'https://www.facebook.com/SafewayCarRentals/',
         address: '',
         paymentNote: '',
@@ -500,7 +500,7 @@
           '5. ความรับผิดชอบต่อความเสียหายหรืออุบัติเหตุเป็นไปตามเงื่อนไขที่ร้านแจ้งและตกลงกับผู้เช่าก่อนรับรถ',
           '6. เงินประกันจะคืนให้เมื่อคืนรถครบถ้วนและไม่มีค่าเสียหายหรือค่าปรับค้างชำระ',
         ].join('\n'),
-        invoiceNote: 'ขอบคุณที่ใช้บริการ Safeway Car Rentals · สอบถามหรือแจ้งโอนเงินได้ที่ LINE @safeway789 หรือโทร 081 619 9245',
+        invoiceNote: 'ขอบคุณที่ใช้บริการ Safeway Car Rentals · สอบถามหรือแจ้งโอนเงินได้ที่ LINE @603cjcmq หรือโทร 081 619 9245',
         provincePricing: defaultProvincePricing(),
       };
     }

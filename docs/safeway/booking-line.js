@@ -9,6 +9,18 @@
   const note = document.querySelector('#line-gate-note');
   let checking = null;
 
+  function getTestOaId() {
+    const cfg = bridge?.getConfig?.();
+    const raw = String(cfg?.lineBasicId || cfg?.lineId || '@603cjcmq').trim();
+    return raw || '@603cjcmq';
+  }
+
+  function syncAddFriendLink(oaId) {
+    if (!addFriend) return;
+    addFriend.href = 'https://line.me/R/ti/p/' + encodeURIComponent(oaId);
+    addFriend.textContent = '+ แอดเพื่อน LINE OA ' + oaId;
+  }
+
   async function canSendBooking() {
     return await check() === true;
   }
@@ -16,6 +28,8 @@
 
   async function refresh() {
     await bridge?.ready;
+    const oaId = getTestOaId();
+    syncAddFriendLink(oaId);
     const liff = window.liff;
     if (!bridge?.getConfig()?.liffId || !liff || typeof liff.isLoggedIn !== 'function') {
       note.textContent = 'เชื่อมต่อ LINE ไม่สำเร็จ กรุณาโหลดหน้าใหม่เพื่อลองอีกครั้ง';
@@ -26,7 +40,7 @@
     login.disabled = loggedIn || liff.isInClient();
     addFriend.hidden = !loggedIn;
     if (!loggedIn) {
-      note.textContent = 'เข้าสู่ระบบด้วย LINE ก่อน แล้วเพิ่มเพื่อน @safeway789 เพื่อยืนยันคิวและรับเอกสาร';
+      note.textContent = 'เข้าสู่ระบบด้วย LINE ก่อน แล้วเพิ่มเพื่อน ' + oaId + ' เพื่อยืนยันคิวและรับเอกสาร';
       return;
     }
     if (!bridge.liffSessionVerified) {
@@ -37,10 +51,10 @@
       const { friendFlag } = await liff.getFriendship();
       if (friendFlag === true) {
         addFriend.hidden = true;
-        note.textContent = 'ยืนยันบัญชีและตรวจสถานะเพื่อน @safeway789 แล้ว';
+        note.textContent = 'ยืนยันบัญชีและตรวจสถานะเพื่อน ' + oaId + ' แล้ว';
         return true;
       }
-      note.textContent = 'เพิ่มเพื่อน @safeway789 แล้วกลับมาหน้านี้ ระบบจะตรวจให้อีกครั้ง';
+      note.textContent = 'เพิ่มเพื่อน ' + oaId + ' แล้วกลับมาหน้านี้ ระบบจะตรวจให้อีกครั้ง';
     } catch {
       note.textContent = 'ตรวจสถานะเพื่อน LINE ไม่สำเร็จ กรุณาโหลดหน้าใหม่เพื่อลองอีกครั้ง';
     }

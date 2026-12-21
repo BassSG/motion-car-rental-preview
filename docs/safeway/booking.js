@@ -1,6 +1,14 @@
 /* Safeway Car Rentals · date limits, booking message builder and live summary */
 (() => {
-  const shopLine = 'https://line.me/R/oaMessage/%40safeway789';
+  function shopLineId() {
+    const cfg = window.SafewayLine && typeof window.SafewayLine.getConfig === 'function'
+      ? window.SafewayLine.getConfig()
+      : null;
+    return String(cfg?.lineBasicId || cfg?.lineId || '@603cjcmq').trim() || '@603cjcmq';
+  }
+  function shopLineUrl() {
+    return 'https://line.me/R/oaMessage/' + encodeURIComponent(shopLineId());
+  }
   const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -150,7 +158,6 @@
   const LINE_FALLBACK_AVATAR = 'assets/safeway-profile.jpg';
   const submissionKeyPrefix = 'safeway-booking-demo-request-v1:';
   const liveSubmit = document.querySelector('#send-request');
-  const fullDemoLink = document.querySelector('#full-demo-link');
   const draftKey = 'safeway-line-booking-draft';
   let sending = false;
   let submissionLocked = false;
@@ -445,7 +452,7 @@
     if (vehicle.available) return '';
     return vehicle.queueLabel === 'ไม่ว่าง'
       ? vehicle.shortName + ' ไม่ว่างในช่วงวันที่เลือก กรุณาเปลี่ยนวัน'
-      : 'ยังเช็กคิวของ ' + vehicle.shortName + ' ไม่ได้ กรุณาลองใหม่หรือทัก LINE @safeway789';
+      : 'ยังเช็กคิวของ ' + vehicle.shortName + ' ไม่ได้ กรุณาลองใหม่หรือทัก LINE ' + shopLineId();
   }
 
   function validateVehicleSelection(showMessage = true, options) {
@@ -626,13 +633,6 @@
     setSummaryValue(summary.province, selectedProvince().name, false);
     const vehicle = selectedVehicle();
     setSummaryValue(summary.model, vehicle ? vehicle.name : 'ยังไม่เลือกรถ', !vehicle);
-    if (fullDemoLink) {
-      const demoParams = new URLSearchParams({
-        vehicle: selectedVehicleId, pickup: pickup.value, return: returnDate.value,
-        pickupTime: pickupTime.value, returnTime: returnTime.value, type: selectedRentalType(),
-      });
-      fullDemoLink.href = 'booking-demo.html?' + demoParams.toString();
-    }
     if (selectedVehicleInput) selectedVehicleInput.value = selectedVehicleId;
     if (preferredModelNote) preferredModelNote.hidden = Boolean(vehicle) || !requestedModel;
     renderVehiclePicker();
@@ -667,7 +667,7 @@
   function hidePreview() {
     preview.hidden = true;
     previewSnapshot = '';
-    lineLink.href = shopLine;
+    lineLink.href = shopLineUrl();
     message.value = '';
     if (adminSaveNote) {
       adminSaveNote.hidden = true;
@@ -732,7 +732,7 @@
     // captured customer profile / saved contact details so the first message is complete.
     if (!preview.hidden) {
       message.value = buildMessage();
-      lineLink.href = shopLine + '/?' + encodeURIComponent(message.value);
+      lineLink.href = shopLineUrl() + '/?' + encodeURIComponent(message.value);
       updatePreviewContactWarning();
       previewSnapshot = currentFormSnapshot();
       fitMessageHeight();
@@ -1196,7 +1196,7 @@
     }
 
     message.value = buildMessage();
-    lineLink.href = shopLine + '/?' + encodeURIComponent(message.value);
+    lineLink.href = shopLineUrl() + '/?' + encodeURIComponent(message.value);
     updatePreviewContactWarning();
     if (submitDemoButton) submitDemoButton.hidden = !selectedVehicle()?.live;
     preview.hidden = false;
@@ -1319,7 +1319,7 @@
   if (preferredModelNote && requestedModel) {
     document.querySelector('#preferred-model-name').textContent = requestedModel;
     const question = 'สวัสดีครับ สนใจสอบถามคิวรถ ' + requestedModel;
-    document.querySelector('#preferred-model-line').href = shopLine + '/?' + encodeURIComponent(question);
+    document.querySelector('#preferred-model-line').href = shopLineUrl() + '/?' + encodeURIComponent(question);
   }
   let prefilled = false;
 

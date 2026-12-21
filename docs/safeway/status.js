@@ -244,7 +244,7 @@
       settings: {
         shopName: 'Safeway Car Rentals',
         phone: '081 619 9245',
-        lineId: '@safeway789',
+        lineId: '@603cjcmq',
         lineBasicId: '@603cjcmq',
         address: 'กรุงเทพมหานคร (ตัวอย่าง)',
         facebook: 'https://www.facebook.com/SafewayCarRentals/',
@@ -1654,7 +1654,7 @@
     if (!node) return;
     const phone = clean(s.phone, '081 619 9245');
     const phoneDigits = phone.replace(/[^\d+]/g, '');
-    const lineBasic = clean(s.lineBasicId || s.lineId, '@safeway789');
+    const lineBasic = clean(s.lineBasicId || s.lineId, '@603cjcmq');
     const emergency = clean(s.emergencyPhone || phone, phone);
     const address = clean(s.address, '');
     node.innerHTML = `<div class="portal-contact-grid">
