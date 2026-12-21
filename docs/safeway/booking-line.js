@@ -7,19 +7,16 @@
   const login = document.querySelector('#btn-line-login');
   const addFriend = document.querySelector('#btn-line-add-oa');
   const note = document.querySelector('#line-gate-note');
-  const continueLink = document.querySelector('#line-message');
-  const required = document.querySelector('#line-booking-required');
   let checking = null;
 
-  function lock() {
-    continueLink.hidden = true;
-    required.hidden = false;
+  async function canSendBooking() {
+    return await check() === true;
   }
+  window.SafewayBookingLine = { canSendBooking };
 
   async function refresh() {
     await bridge?.ready;
     const liff = window.liff;
-    lock();
     if (!bridge?.getConfig()?.liffId || !liff || typeof liff.isLoggedIn !== 'function') {
       note.textContent = 'เชื่อมต่อ LINE ไม่สำเร็จ กรุณาโหลดหน้าใหม่เพื่อลองอีกครั้ง';
       return;
@@ -39,11 +36,9 @@
     try {
       const { friendFlag } = await liff.getFriendship();
       if (friendFlag === true) {
-        continueLink.hidden = false;
-        required.hidden = true;
         addFriend.hidden = true;
         note.textContent = 'ยืนยันบัญชีและตรวจสถานะเพื่อน @safeway789 แล้ว';
-        return;
+        return true;
       }
       note.textContent = 'เพิ่มเพื่อน @safeway789 แล้วกลับมาหน้านี้ ระบบจะตรวจให้อีกครั้ง';
     } catch {
@@ -53,19 +48,21 @@
 
   function check() {
     if (!checking) checking = refresh().finally(() => { checking = null; });
+    return checking;
   }
 
   login.addEventListener('click', () => {
     login.disabled = true;
     try {
+      document.dispatchEvent(new Event('safeway:save-booking-draft'));
       window.liff.login({ redirectUri: window.location.href });
     } catch {
       login.disabled = false;
       note.textContent = 'เปิดหน้าเข้าสู่ระบบ LINE ไม่สำเร็จ กรุณาลองอีกครั้ง';
     }
   });
-  continueLink.addEventListener('click', (event) => {
-    if (continueLink.hidden || !bridge?.liffSessionVerified) event.preventDefault();
+  addFriend.addEventListener('click', () => {
+    document.dispatchEvent(new Event('safeway:save-booking-draft'));
   });
   window.addEventListener('focus', check);
   document.addEventListener('visibilitychange', () => {

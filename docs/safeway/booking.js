@@ -150,8 +150,11 @@
   const LineBridge = window.SafewayLine || null;
   const LINE_FALLBACK_AVATAR = 'assets/safeway-profile.jpg';
   const submissionKeyPrefix = 'safeway-booking-demo-request-v1:';
+  const liveSubmit = document.querySelector('#send-request');
+  const draftKey = 'safeway-line-booking-draft';
+  let sending = false;
+  let submissionLocked = false;
   let savingDemoRequest = false;
-  let pendingLineSync = null;
   let previewSnapshot = '';
   let selectedVehicleId = '';
   let selectedVehicleNotice = '';
@@ -604,6 +607,8 @@
   }
 
   function updateSummary() {
+    const needsInquiry = selectedVehicle()?.live === false;
+    liveSubmit.querySelector('span').textContent = needsInquiry ? 'เตรียมข้อความสอบถามคิว' : 'ส่งคำขอให้ร้าน';
     setSummaryValue(summary.type, rentalLabel(selectedRentalType()), false);
     setSummaryValue(summary.pickup, pickup.value ? (thaiShortDate(pickup.value) + (pickupTime.value ? ' · ' + pickupTime.value + ' น.' : '')) : 'ยังไม่เลือก', !pickup.value);
     setSummaryValue(summary.returnDate, returnDate.value ? (thaiShortDate(returnDate.value) + (returnTime.value ? ' · ' + returnTime.value + ' น.' : '')) : 'ยังไม่เลือก', !returnDate.value);
@@ -650,12 +655,6 @@
       adminSaveNote.hidden = true;
       adminSaveNote.classList.remove('is-error');
     }
-    if (lineSyncResult) {
-      lineSyncResult.hidden = true;
-      lineSyncResult.className = 'line-sync-result';
-      lineSyncResult.replaceChildren();
-    }
-    pendingLineSync = null;
     if (submitDemoButton) {
       submitDemoButton.disabled = false;
       submitDemoButton.textContent = 'ส่งคำขอทดลองเข้า Admin';
@@ -672,8 +671,7 @@
     const params = new URLSearchParams();
     if (ref) params.set('ref', ref);
     if (token) params.set('t', token);
-    const pageApi = new URLSearchParams(location.search).get('api');
-    if (pageApi) params.set('api', pageApi);
+    if (LineBridge.DEFAULT_API) params.set('api', LineBridge.DEFAULT_API);
     return 'status.html?' + params.toString();
   }
 
@@ -723,162 +721,184 @@
     }
   }
 
-  function liveLineFriendInfo() {
-    if (!LineBridge || !LineBridge.enabled || !LineBridge.online) return null;
-    const config = typeof LineBridge.getConfig === 'function' ? LineBridge.getConfig() : null;
-    const basicId = config && config.lineBasicId ? String(config.lineBasicId).trim() : '';
-    if (!basicId) return null;
-    const session = typeof LineBridge.getSession === 'function' ? LineBridge.getSession() : null;
-    if (session) return null;
-    return { basicId, url: 'https://line.me/R/ti/p/' + encodeURIComponent(basicId) };
-  }
-
-  function showLineSyncResult(kind, info) {
-    if (!lineSyncResult) return;
-    const data = info || {};
+  function showLiveResult(kind, title, detail, statusUrl = '') {
     lineSyncResult.hidden = false;
     lineSyncResult.className = 'line-sync-result is-' + kind;
-    lineSyncResult.replaceChildren();
-
-    const title = document.createElement('strong');
+    const heading = document.createElement('strong');
+    heading.textContent = title;
     const text = document.createElement('p');
-    if (kind === 'loading') {
-      title.textContent = 'กำลังส่งคำขอขึ้นระบบ LINE OA…';
-      text.textContent = 'บันทึกคำขอในเบราว์เซอร์นี้แล้ว กำลังแจ้งแอดมินและเตรียมลิงก์ติดตามสถานะ';
-      lineSyncResult.append(title, text);
-      return;
-    }
-    if (kind === 'error') {
-      title.textContent = 'ยังส่งขึ้นระบบ LINE OA ไม่สำเร็จ';
-      const offline = Boolean(data.offline);
-      text.textContent = (data.error || 'เชื่อมต่อเซิร์ฟเวอร์ LINE ไม่ได้ในขณะนี้')
-        + (offline ? ' — คำขอถูกบันทึกไว้ในเบราว์เซอร์นี้แล้ว' : ' · คำขอในเบราว์เซอร์นี้ยังอยู่ครบ');
-      lineSyncResult.append(title, text);
-      if (pendingLineSync && (!data.code || data.code === 'NETWORK_ERROR' || data.code === 'TIMEOUT')) {
-        const retry = document.createElement('button');
-        retry.type = 'button';
-        retry.className = 'btn btn-outline-navy btn-sm line-sync-retry';
-        retry.textContent = 'ลองส่งขึ้น LINE อีกครั้ง';
-        retry.addEventListener('click', () => {
-          if (pendingLineSync) void syncBookingToLine(pendingLineSync.ref, pendingLineSync.payload);
-        });
-        lineSyncResult.append(retry);
-      }
-      return;
-    }
-    const serverRef = data.serverRef || '';
-    const notifications = Array.isArray(data.notifications) ? data.notifications : [];
-    const sentCount = notifications.filter((n) => n && n.ok !== false && !n.skipped).length;
-    title.textContent = 'ส่งคำขอขึ้นระบบ LINE OA แล้ว' + (serverRef ? ' · ' + serverRef : '');
-    text.textContent = sentCount > 0
-      ? 'ส่ง Flex แจ้งเตือนแล้ว ' + sentCount + ' รายการ (แอดมิน/ลูกค้า) — เก็บลิงก์ติดตามสถานะด้านล่างไว้ใช้แจ้งโอนและเซ็นสัญญา'
-      : 'บันทึกคำขอในระบบกลางแล้ว — เมื่อเชื่อมบัญชี LINE ระบบจะส่ง Flex แจ้งเตือนทุกขั้นตอนให้อัตโนมัติ';
-    lineSyncResult.append(title, text);
-    const actions = document.createElement('div');
-    actions.className = 'line-sync-actions';
-    if (data.statusUrl) {
+    text.textContent = detail;
+    lineSyncResult.replaceChildren(heading, text);
+    if (statusUrl) {
       const link = document.createElement('a');
       link.className = 'btn btn-gold btn-sm line-status-link';
-      link.setAttribute('data-line-status-link', '');
-      link.href = data.statusUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = 'เปิดหน้าติดตามสถานะ →';
-      actions.append(link);
+      link.href = statusUrl;
+      link.textContent = 'เปิดหน้าติดตามสถานะ';
+      lineSyncResult.append(link);
     }
-    const friend = liveLineFriendInfo();
-    if (friend) {
-      const addFriend = document.createElement('a');
-      addFriend.className = 'btn btn-outline-navy btn-sm line-friend-link';
-      addFriend.setAttribute('data-line-friend-link', '');
-      addFriend.href = friend.url;
-      addFriend.target = '_blank';
-      addFriend.rel = 'noopener noreferrer';
-      addFriend.textContent = 'เพิ่มเพื่อน LINE OA (' + friend.basicId + ') รับแจ้งเตือน';
-      actions.append(addFriend);
-    }
-    if (actions.childElementCount) lineSyncResult.append(actions);
+    if (kind !== 'loading') lineSyncResult.focus();
   }
 
-  function buildLineBookingPayload(payload, config) {
-    const session = LineBridge && typeof LineBridge.getSession === 'function' ? LineBridge.getSession() : null;
-    const vehicles = config && Array.isArray(config.vehicles) ? config.vehicles.filter((v) => v && v.status === 'ready') : [];
-    const chosenFromState = selectedVehicle();
-    const wantedId = String(payload.vehicleId || selectedVehicleId || (chosenFromState && chosenFromState.id) || '').trim();
-    const chosen = wantedId
-      ? (vehicles.find((v) => v.id === wantedId) || findVehicleById(wantedId) || chosenFromState)
-      : chosenFromState;
-    const vehicleId = wantedId || (chosen && chosen.id) || '';
-    const vehicleName = String((chosen && chosen.name) || payload.preferredModel || '').trim();
-    const noteBits = [payload.customerNote || ''];
-    if (payload.message) noteBits.push(payload.message);
-    const province = selectedProvince();
-    const body = {
-      pickup: payload.pickup,
-      return: payload.return,
-      type: payload.type,
-      pickupTime: payload.pickupTime || defaultTime,
-      returnTime: payload.returnTime || defaultTime,
-      destinationProvince: payload.destinationProvince || province.code,
-      destinationProvinceName: payload.destinationProvinceName || province.name,
-      customer: {
-        ...(payload.customer || {}),
-        name: String((payload.customer && payload.customer.name) || '').trim(),
-        phone: String((payload.customer && payload.customer.phone) || '').trim(),
-        email: String((payload.customer && payload.customer.email) || contactEmail()).trim().slice(0, 120),
-        lineId: String((payload.customer && payload.customer.lineId) || '').trim().slice(0, 60),
-      },
-      customerNote: noteBits.filter(Boolean).join('\n').slice(0, 800),
-      notifyLine: true,
-    };
-    if (vehicleId) {
-      body.vehicleId = vehicleId;
-      if (vehicleName) {
-        body.model = vehicleName;
-        body.preferredModel = vehicleName;
-      }
-    }
-    if (session && session.sessionToken) body.lineSessionToken = session.sessionToken;
-    return body;
+  function showReceipt(receipt) {
+    submissionLocked = true;
+    const nextStep = receipt.confirmed
+      ? 'ร้านยืนยันแล้ว เปิดลิงก์เพื่อตรวจขั้นตอนถัดไป'
+      : 'รอร้านยืนยันคิวและราคา';
+    const lineNotice = receipt.lineSent
+      ? 'ระบบแจ้งผลผ่าน LINE แล้ว'
+      : 'ยังยืนยันการแจ้งผ่าน LINE ไม่ได้ ใช้ลิงก์นี้ติดตามได้เลย';
+    showLiveResult('success', 'รับคำขอแล้ว · ' + receipt.ref,
+      nextStep + ' · ' + lineNotice, relativeStatusLink(receipt.ref, receipt.token));
   }
 
-  async function syncBookingToLine(localRef, payload) {
-    if (!LineBridge || !LineBridge.enabled || !payload) return;
-    const alreadyLinked = typeof LineBridge.getLinkedBooking === 'function' ? LineBridge.getLinkedBooking(localRef) : null;
-    if (alreadyLinked && alreadyLinked.statusUrl) {
-      showLineSyncResult('success', { serverRef: alreadyLinked.serverRef, statusUrl: alreadyLinked.statusUrl, notifications: [] });
-      return;
-    }
-    pendingLineSync = { ref: localRef, payload };
-    showLineSyncResult('loading', {});
-    let config = typeof LineBridge.getConfig === 'function' ? LineBridge.getConfig() : null;
-    if (!config || config.ok === false) {
-      const loaded = await LineBridge.loadConfig(false);
-      if (loaded && loaded.ok) config = loaded;
-    }
-    const body = buildLineBookingPayload(payload, config && config.ok !== false ? config : null);
-    const res = await LineBridge.createBooking(body);
-    if (!res || !res.ok) {
-      showLineSyncResult('error', {
-        error: (res && res.error) || '',
-        code: res && res.code,
-        offline: Boolean(res && res.offline),
-      });
-      return;
-    }
-    const serverRef = (res.booking && res.booking.ref) || '';
-    const statusToken = res.statusToken || '';
-    const info = {
-      serverRef,
-      statusToken,
-      statusUrl: res.statusUrl || (serverRef && statusToken ? relativeStatusLink(serverRef, statusToken) : ''),
-      notifications: Array.isArray(res.notifications) ? res.notifications : [],
-    };
+  function showUncertainResult() {
+    submissionLocked = true;
+    showLiveResult('error', 'ยังตรวจสอบผลการส่งไม่ได้',
+      'ระบบอาจได้รับคำขอแล้ว กรุณาตรวจข้อความใน LINE หรือติดต่อร้านก่อนส่งอีกครั้ง');
+  }
+
+  async function postLiveBooking(markerKey, body) {
     try {
-      if (typeof LineBridge.linkBooking === 'function') LineBridge.linkBooking(localRef, info);
-    } catch (error) { /* storage can be unavailable in private mode; the status link is still shown */ }
-    pendingLineSync = null;
-    showLineSyncResult('success', info);
+      if (window.localStorage.getItem(markerKey)) {
+        const saved = window.sessionStorage.getItem(markerKey);
+        if (saved) showReceipt(JSON.parse(saved));
+        else showUncertainResult();
+        return;
+      }
+      saveSubmissionMarker(markerKey, { state: 'pending' });
+    } catch {
+      showLiveResult('error', 'ยังส่งคำขอไม่ได้', 'กรุณาอนุญาตพื้นที่จัดเก็บของเว็บ แล้วลองอีกครั้ง');
+      return;
+    }
+
+    showLiveResult('loading', 'กำลังส่งคำขอให้ร้าน…', 'รอระบบออกเลขรับเรื่อง');
+    let response;
+    try {
+      response = await LineBridge.createBooking(body);
+    } catch {
+      showUncertainResult();
+      return;
+    }
+    const ref = response?.booking?.ref;
+    const token = response?.statusToken;
+    if (response?.ok && ref && token) {
+      const receipt = {
+        ref, token,
+        confirmed: response.booking.status === 'confirmed',
+        lineSent: Array.isArray(response.notifications) && response.notifications.some(
+          (item) => item?.recipientType === 'customer' && item.ok === true && !item.skipped
+        ),
+      };
+      try {
+        window.sessionStorage.setItem(markerKey, JSON.stringify(receipt));
+      } catch { /* The receipt can still be shown on this page. */ }
+      showReceipt(receipt);
+      return;
+    }
+    if (response?.ok || ![400, 401, 403, 404, 409, 422, 429].includes(response?.status)) {
+      showUncertainResult();
+      return;
+    }
+    removeSubmissionMarker(markerKey);
+    showLiveResult('error', 'ยังไม่ได้รับคำขอ', response.error || 'กรุณาตรวจข้อมูลแล้วลองใหม่');
+    if (response.code === 'BOOKING_CONFLICT' || response.code === 'VEHICLE_UNAVAILABLE') {
+      void refreshAvailability();
+    }
+  }
+
+  async function submitLiveBooking() {
+    if (sending || submissionLocked) return;
+    sending = true;
+    liveSubmit.disabled = true;
+    liveSubmit.setAttribute('aria-busy', 'true');
+    try {
+      if (availabilityPromise) await availabilityPromise;
+      syncDateLimits(form);
+      validateContactFields();
+      if (!form.reportValidity() || !validateVehicleSelection(true, { allowInquiry: false })) return;
+      const snapshot = currentFormSnapshot();
+      if (!(await window.SafewayBookingLine?.canSendBooking())) {
+        if (!window.SafewayBookingLine) {
+          showLiveResult('error', 'ยังเชื่อมต่อ LINE ไม่ได้', 'กรุณาโหลดหน้าใหม่เพื่อลองอีกครั้ง');
+          return;
+        }
+        const gate = document.querySelector('#line-login-gate');
+        gate.focus();
+        return;
+      }
+      if (snapshot !== currentFormSnapshot() || !validateVehicleSelection(true, { allowInquiry: false })) return;
+
+      const session = LineBridge.getSession();
+      if (!session?.sessionToken || !session.customer?.lineUserId) {
+        showLiveResult('error', 'ยังยืนยันบัญชี LINE ไม่ได้', 'กรุณาเชื่อมต่อ LINE อีกครั้ง');
+        return;
+      }
+      const payload = buildStorePayload(buildDemoRequestPayload());
+      const vehicle = selectedVehicle();
+      const body = {
+        pickup: payload.pickup,
+        return: payload.return,
+        pickupTime: payload.pickupTime,
+        returnTime: payload.returnTime,
+        type: payload.type,
+        destinationProvince: payload.destinationProvince,
+        customer: payload.customer,
+        customerNote: payload.customerNote,
+        vehicleId: vehicle.id,
+        model: vehicle.name,
+        notifyLine: true,
+        lineSessionToken: session.sessionToken,
+      };
+      const fingerprint = await fingerprintRequest([session.customer.lineUserId, vehicle.id,
+        body.pickup, body.pickupTime, body.return, body.returnTime]);
+      const markerKey = 'safeway-booking-line-request-v1:' + fingerprint;
+      if (snapshot !== currentFormSnapshot() || !validateVehicleSelection(true, { allowInquiry: false })) return;
+      if (navigator.locks) {
+        await navigator.locks.request(markerKey, () => postLiveBooking(markerKey, body));
+      } else {
+        await postLiveBooking(markerKey, body);
+      }
+    } catch {
+      showLiveResult('error', 'ยังเตรียมคำขอไม่ได้', 'กรุณาโหลดหน้าใหม่เพื่อลองอีกครั้ง');
+    } finally {
+      sending = false;
+      liveSubmit.removeAttribute('aria-busy');
+      liveSubmit.disabled = submissionLocked;
+    }
+  }
+
+  function draftFields() {
+    return [pickup, returnDate, pickupTime, returnTime, destinationSelect,
+      tripNoteInput, customerName, customerPhone, customerEmail, customerLine];
+  }
+
+  function saveBookingDraft() {
+    const fields = Object.fromEntries(draftFields().map((field) => [field.id, field.value]));
+    try {
+      window.sessionStorage.setItem(draftKey, JSON.stringify({ fields,
+        vehicleId: selectedVehicleId, type: selectedRentalType(), savedAt: Date.now() }));
+    } catch { /* Private browsing may block storage. */ }
+  }
+
+  function restoreBookingDraft() {
+    try {
+      const raw = window.sessionStorage.getItem(draftKey);
+      if (!raw) return;
+      window.sessionStorage.removeItem(draftKey);
+      const draft = JSON.parse(raw);
+      if (Date.now() - draft.savedAt > 30 * 60 * 1000) return;
+      draftFields().forEach((field) => {
+        if (typeof draft.fields?.[field.id] === 'string') field.value = draft.fields[field.id];
+      });
+      if (findVehicleById(draft.vehicleId)) selectedVehicleId = draft.vehicleId;
+      const radios = form.querySelectorAll('input[name="rental-type"]');
+      const radio = Array.from(radios).find((item) => item.value === draft.type);
+      if (radio) {
+        radio.checked = true;
+        paintSegmented(radio.closest('.segmented'));
+      }
+      returnTimeEdited = pickupTime.value !== returnTime.value;
+    } catch { /* Keep the normal form defaults if the draft cannot be restored. */ }
   }
 
   function buildMessage() {
@@ -946,7 +966,7 @@
       && String(record.customer && record.customer.lineId || '') === payload.customer.lineId;
   }
 
-  async function fingerprintDemoRequest(payload) {
+  async function fingerprintRequest(payload) {
     if (!window.crypto || !window.crypto.subtle || typeof window.TextEncoder !== 'function') {
       throw new Error('fingerprint-unavailable');
     }
@@ -1043,7 +1063,7 @@
       if (!Store || typeof Store.addWebsiteRequest !== 'function') throw new Error('store-unavailable');
       const payload = buildDemoRequestPayload();
       const storePayload = buildStorePayload(payload);
-      const fingerprint = await fingerprintDemoRequest(payload);
+      const fingerprint = await fingerprintRequest(payload);
       markerKey = submissionKeyPrefix + fingerprint;
       const rows = readRequestStore(Store);
       let marker = null;
@@ -1105,7 +1125,7 @@
         if (committed && stillReadable && matchesDemoRequest(committed, storePayload) && matchesDemoRequest(currentCommitted, storePayload)) {
           saveSubmissionMarker(markerKey, { state: 'saved', id: committed.id, ref: committed.ref });
           confirmDemoRequest(committed.ref);
-          void syncBookingToLine(committed.ref, storePayload);
+
           keepButtonDisabled = true;
           return;
         }
@@ -1126,7 +1146,7 @@
 
       try { saveSubmissionMarker(markerKey, { state: 'saved', id: stored.id, ref: stored.ref }); } catch (error) {}
       confirmDemoRequest(stored.ref);
-      void syncBookingToLine(stored.ref, storePayload);
+
       keepButtonDisabled = true;
     } catch (error) {
       setDemoRequestStatus('บันทึกคำขอทดลองไม่สำเร็จ ยังไม่มีเลขรับเรื่องแสดง กรุณาตรวจข้อมูลแล้วลองใหม่', true);
@@ -1214,6 +1234,10 @@
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (!demoMode && selectedVehicle()?.live !== false) {
+      void submitLiveBooking();
+      return;
+    }
     void (async () => {
       if (availabilityPromise) {
         try { await availabilityPromise; } catch (error) { /* show validation message below */ }
@@ -1358,6 +1382,8 @@
   document.addEventListener('safeway:line-connected', (event) => {
     applyLineSession(event.detail);
   });
+  document.addEventListener('safeway:save-booking-draft', saveBookingDraft);
+  restoreBookingDraft();
   const restoredLineSession = LineBridge && typeof LineBridge.getSession === 'function' ? LineBridge.getSession() : null;
   if (restoredLineSession) applyLineSession(restoredLineSession);
 
@@ -1371,7 +1397,7 @@
     const waitForAvailability = availabilityPromise || Promise.resolve();
     void waitForAvailability.then(() => {
       if (!pickup.value || !returnDate.value || returnDate.value <= pickup.value) return;
-      showPreview(null, { auto: true });
+      if (demoMode || selectedVehicle()?.live === false) showPreview(null, { auto: true });
     });
   }
 })();

@@ -60,8 +60,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Safeway">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="ระบุวันรับ–คืนและรถที่สนใจ ตรวจข้อความก่อนเปิด LINE เพื่อสอบถามคิวรถกับ Safeway">
-  <title>สอบถามคิวรถเช่า | Safeway Car Rentals</title>
+  <meta name="description" content="เลือกรถและวันรับ–คืน ส่งคำขอจองกับ Safeway แล้วรับแจ้งสถานะผ่าน LINE">
+  <title>จองรถเช่า | Safeway Car Rentals</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
@@ -71,9 +71,9 @@
   <link rel="stylesheet" href="edition.css?v=6">
   <script src="site.js?v=ui-1" defer></script>
   <script src="showroom.js?v=1" defer></script>
-  <script src="line-sync.js?v=line-booking-1" defer></script>
-  <script src="booking.js?v=showroom-3" defer></script>
-  <script src="booking-line.js?v=1" defer></script>
+  <script src="line-sync.js?v=line-booking-2" data-fixed-api defer></script>
+  <script src="booking.js?v=line-request-1" defer></script>
+  <script src="booking-line.js?v=2" defer></script>
 </head>
 <body class="showroom" data-page="booking">
   <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
@@ -95,8 +95,8 @@
 
   <main id="main">
     <div class="show-shell show-page-intro show-page-intro--booking">
-      <h1 id="booking-title">สอบถามคิวรถเช่า</h1>
-      <p>เลือกวันรับ–คืนแล้วตรวจข้อความก่อนเปิด LINE</p>
+      <h1 id="booking-title">จองรถเช่า</h1>
+      <p>เลือกรถและวันรับ–คืน แล้วตรวจรายละเอียดก่อนส่งคำขอให้ร้าน</p>
     </div>
     <div class="booking-wrap">
       <div class="shell">
@@ -107,7 +107,7 @@
                 <h2>วันเดินทางและรถที่สนใจ</h2>
               </div>
 
-              <div class="show-line-gate" id="line-login-gate" role="region" aria-label="เชื่อมต่อ LINE และแอด LINE OA">
+              <div class="show-line-gate" id="line-login-gate" tabindex="-1" role="region" aria-label="เชื่อมต่อ LINE และแอด LINE OA">
                 <div class="show-line-gate-head">
                   <strong>เชื่อมต่อ LINE เพื่อยืนยันการจอง</strong>
                   <span>จำเป็นสำหรับการรับใบจอง เลขคิว และการแจ้งเตือนรับ–คืนรถ</span>
@@ -140,8 +140,8 @@
                 หากรุ่นนี้ไม่อยู่ในรายการด้านล่าง ให้ร้านตรวจคิวตามวันที่ต้องการ
                 <a class="show-text-link" id="preferred-model-line" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">สอบถามคิวรุ่นนี้ทาง LINE</a>
               </p>
-              <noscript><p>เปิดใช้ JavaScript เพื่อเตรียมข้อความ หรือ <a href="https://line.me/R/oaMessage/%40safeway789">ติดต่อร้านทาง LINE</a></p></noscript>
-              <form id="inquiry" class="js-booking-dates" action="booking.html" method="post" aria-label="แบบฟอร์มเตรียมข้อความสอบถามรถว่าง">
+              <noscript><p>เปิดใช้ JavaScript เพื่อส่งคำขอจอง หรือ <a href="https://line.me/R/oaMessage/%40safeway789">ติดต่อร้านทาง LINE</a></p></noscript>
+              <form id="inquiry" class="js-booking-dates" action="booking.html" method="post" aria-label="แบบฟอร์มส่งคำขอจองรถ">
                 <div class="form-grid">
                   <fieldset class="field field--full">
                     <legend class="field-label">ระยะเวลาเช่า</legend>
@@ -297,7 +297,7 @@
                   <div class="field field--full">
                     <label class="field-label" for="customer-line">LINE ID <span>(ไม่บังคับ)</span></label>
                     <input id="customer-line" name="customer-line" type="text" maxlength="60" placeholder="เช่น @yourline" autocomplete="off">
-                    <p class="field-hint">ไม่บังคับ — หากเปิดจองผ่านเมนู “จองรถ” ใน LINE OA ระบบจะผูกบัญชี LINE ของคุณกับการจองนี้ให้อัตโนมัติ (แอดมินเห็นว่าใครเป็นผู้จอง) ส่วนการเปิดเว็บตรงสามารถเว้นว่างได้</p>
+                    <p class="field-hint">เว้นว่างได้ ระบบใช้บัญชี LINE ที่คุณเชื่อมไว้เพื่อแจ้งสถานะการจอง</p>
                   </div>
                 </div>
             <section class="summary-card" aria-labelledby="summary-title">
@@ -312,26 +312,26 @@
                 <div class="summary-row"><dt>จังหวัดปลายทาง</dt><dd id="summary-province">กรุงเทพมหานคร</dd></div>
                 <div class="summary-row"><dt>รถที่เลือก</dt><dd id="summary-model" class="is-empty">ยังไม่เลือกรถ</dd></div>
               </dl>
-              <p class="summary-note">ตรวจรายละเอียดก่อนเตรียมข้อความสอบถาม</p>
+              <p class="summary-note">ตรวจรถ วัน และเวลาให้ครบก่อนส่งคำขอ</p>
             </section>
-                <button class="btn btn-navy btn-lg btn-block form-submit" type="submit">เตรียมข้อความสอบถาม
+                <button class="btn btn-navy btn-lg btn-block form-submit" type="submit" id="send-request"><span>ส่งคำขอให้ร้าน</span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                 </button>
               </form>
+              <div class="line-sync-result" id="line-sync-result" role="status" aria-live="polite" tabindex="-1" hidden></div>
 
               <section id="message-preview" class="message-preview" aria-labelledby="message-title" hidden>
                 <h3 id="message-title" tabindex="-1">ตรวจข้อความถึงร้าน</h3>
-                <p>เมื่อเปิด LINE ให้ตรวจข้อความแล้วกดส่ง ร้านจะยืนยันคิวและราคาก่อนจอง</p>
+                <p>รถที่ยังเช็กคิวผ่านเว็บไม่ได้ ให้สอบถามคิวกับร้านผ่าน LINE</p>
                 <p class="copy-status is-error" id="preview-contact-warning" role="alert" hidden>กรุณากรอกชื่อผู้จอง เบอร์โทรติดต่อ และอีเมลให้ครบก่อนส่งคำขอจอง (LINE ID ไม่บังคับ)</p>
                 <div class="preview-box">
                   <label for="message">ข้อความถึงร้าน</label>
                   <textarea id="message" rows="6" readonly></textarea>
                 </div>
                 <p id="demo-request-notice" hidden>โหมดทดลอง ใช้ข้อมูลสมมติเท่านั้น</p>
-                <p id="line-booking-required">เข้าสู่ระบบด้วย LINE และเพิ่มเพื่อน @safeway789 เพื่อส่งคำขอจากหน้านี้</p>
                 <div class="preview-actions">
                   <button class="btn btn-navy btn-lg" id="submit-demo-request" type="button" aria-describedby="demo-request-notice admin-save-note" hidden>ส่งคำขอทดลองเข้า Admin</button>
-                  <a class="btn btn-gold btn-lg" id="line-message" hidden href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">
+                  <a class="btn btn-gold btn-lg" id="line-message" href="https://line.me/R/oaMessage/%40safeway789" target="_blank" rel="noopener noreferrer">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
                     เปิด LINE เพื่อสอบถามคิว
                   </a>
@@ -342,7 +342,6 @@
                 </div>
                 <p class="copy-status" id="copy-status" role="status" aria-live="polite"></p>
                 <p class="copy-status admin-save-note" id="admin-save-note" role="status" aria-live="polite" hidden></p>
-                <div class="line-sync-result" id="line-sync-result" role="status" aria-live="polite" hidden></div>
               </section>
             </div>
 
@@ -351,11 +350,11 @@
           <aside class="side-stack" aria-label="สรุปคำขอและขั้นตอนถัดไป">
 
             <section class="side-card" aria-labelledby="next-title">
-              <h3 id="next-title">หลังกดเปิด LINE</h3>
+              <h3 id="next-title">หลังส่งคำขอจอง</h3>
               <ol class="mini-steps">
-                <li><strong>ตรวจข้อความใน LINE</strong>ข้อความที่เตรียมไว้จะถูกใส่ให้ ตรวจแล้วกดส่งถึงร้าน</li>
+                <li><strong>รับเลขคำขอและลิงก์ติดตาม</strong>ระบบแสดงผลในหน้านี้และแจ้งผ่าน LINE ที่เชื่อมไว้</li>
                 <li><strong>รอร้านเช็กคิว</strong>ร้านตรวจรถว่างตามวันและรุ่น แล้วแจ้งค่าเช่า ค่ารับ–ส่ง และเงินประกัน</li>
-                <li><strong>ยืนยันก่อนจอง</strong>เมื่อตกลงเงื่อนไขและค่าใช้จ่ายกับร้านแล้ว จึงดำเนินการจองและชำระเงิน</li>
+                <li><strong>ทำขั้นตอนต่อจาก LINE</strong>เมื่อร้านยืนยัน ให้เปิดลิงก์สำหรับมัดจำและเอกสาร แล้วติดตามจนถึงรับ–คืนรถ</li>
               </ol>
             </section>
 

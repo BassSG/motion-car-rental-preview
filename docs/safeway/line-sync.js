@@ -18,6 +18,7 @@
   const VERSION = '8.0.0';
   const DEFAULT_TIMEOUT_MS = 12000;
   const publicOnly = document.currentScript?.hasAttribute('data-public-only');
+  const fixedApi = document.currentScript?.hasAttribute('data-fixed-api');
 
   const KEYS = Object.freeze({
     apiBase: 'safeway-line-api',
@@ -60,10 +61,10 @@
   }
 
   const initialQuery = parseQuery();
-  const queryApiBase = normalizeBase(initialQuery.get('api'));
-  const storedApiBase = normalizeBase(storage.get(window.localStorage, KEYS.apiBase));
+  const queryApiBase = fixedApi ? '' : normalizeBase(initialQuery.get('api'));
+  const storedApiBase = fixedApi ? '' : normalizeBase(storage.get(window.localStorage, KEYS.apiBase));
   const initialLinkToken = publicOnly ? '' : cleanText(initialQuery.get('lt'));
-  const initialAdminToken = publicOnly ? '' : cleanText(initialQuery.get('ak'));
+  const initialAdminToken = (publicOnly || fixedApi) ? '' : cleanText(initialQuery.get('ak'));
 
   let apiBase = queryApiBase || storedApiBase || DEFAULT_API;
   // Only explicit user intent or a real HTTPS deployment may talk to the remote Worker on load.
@@ -377,7 +378,7 @@
 
   // Manual user action: connects the local preview to the Worker (or a new base URL).
   async function connect(options = {}) {
-    const nextBase = normalizeBase(options.apiBase);
+    const nextBase = fixedApi ? '' : normalizeBase(options.apiBase);
     if (nextBase) {
       apiBase = nextBase;
       storage.set(window.localStorage, KEYS.apiBase, nextBase);
