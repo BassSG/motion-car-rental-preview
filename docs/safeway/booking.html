@@ -72,7 +72,7 @@
   <script src="site.js?v=ui-3" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=line-booking-6" data-fixed-api defer></script>
-  <script src="booking.js?v=line-request-7" defer></script>
+  <script src="booking.js?v=booking-trial-2" defer></script>
   <script src="booking-line.js?v=5" defer></script>
 </head>
 <body class="showroom" data-page="booking">
@@ -88,7 +88,7 @@
           <a href="cars.html">ดูรถเช่า</a>
           <a href="about.html">รู้จักร้าน</a>
           <a href="status.html">เช็กสถานะ</a>
-          <a href="booking.html" aria-current="page" class="show-nav-book">สอบถามคิว ↗</a>
+          <a href="booking.html" aria-current="page" class="show-nav-book">จองรถ ↗</a>
       </nav>
     </div>
   </header>
@@ -96,7 +96,7 @@
   <main id="main">
     <div class="show-shell show-page-intro show-page-intro--booking">
       <h1 id="booking-title">จองรถเช่า</h1>
-      <p>เลือกรถและวันรับ–คืน แล้วตรวจรายละเอียดก่อนส่งคำขอให้ร้าน</p>
+      <p>เลือกรถ → เลือกวันรับ–คืน → กรอกข้อมูล → ส่งคำขอให้ร้าน</p>
     </div>
     <div class="booking-wrap">
       <div class="shell">
@@ -105,7 +105,7 @@
             <div class="form-card">
               <div class="show-line-gate" id="line-login-gate" tabindex="-1" role="region" aria-label="เชื่อมต่อ LINE และแอด LINE OA" hidden>
                 <div class="show-line-gate-head">
-                  <strong>เชื่อมต่อ LINE เพื่อยืนยันการจอง</strong>
+                  <strong>เชื่อมต่อ LINE เพื่อส่งคำขอและรับผล</strong>
                   <span>จำเป็นสำหรับการรับใบจอง เลขคิว และการแจ้งเตือนรับ–คืนรถ</span>
                 </div>
                 <div class="show-line-gate-actions">
@@ -187,6 +187,7 @@
                         </div>
                       </div>
                       <p class="bcal-step-hint" data-bcal-step>เลือกรถที่ต้องการ หรือแตะวันสีเขียวเพื่อเลือกวันรับรถ</p>
+                      <button type="button" class="bcal-retry-btn" data-bcal-all-cars hidden>ดูวันว่างทุกรุ่น</button>
                       <div class="bcal-month-bar">
                         <button type="button" class="bcal-nav-btn" data-bcal-prev aria-label="เดือนก่อนหน้า">‹</button>
                         <strong class="bcal-period" data-bcal-period></strong>
@@ -205,6 +206,10 @@
                       </div>
                       <p class="bcal-status" data-bcal-status role="status" aria-live="polite"></p>
                       <button type="button" class="bcal-retry-btn" data-bcal-retry hidden>ลองเช็กคิวอีกครั้ง</button>
+                      <div id="range-options" hidden>
+                        <p class="bcal-step-hint" id="range-options-title" role="status"></p>
+                        <div id="range-options-cars" role="group" aria-labelledby="range-options-title"></div>
+                      </div>
                     </section>
                   </div>
                 </div>
@@ -324,7 +329,6 @@
                       </optgroup>
                     </select>
                     <p class="field-hint" id="destination-province-hint">กรุงเทพฯ และปริมณฑลราคาเดียวกัน · ต่างจังหวัดคิดราคาตามจังหวัดที่เลือก (ราคาจริงร้านยืนยันอีกครั้ง)</p>
-                    <p class="price-estimate" id="price-estimate" aria-live="polite" hidden></p>
                   </div>
                   <div class="field">
                     <label class="field-label" for="customer-name">ชื่อผู้จอง <span>(จำเป็น)</span></label>
@@ -363,7 +367,9 @@
                 <div class="summary-row"><dt>จังหวัดปลายทาง</dt><dd id="summary-province">กรุงเทพมหานคร</dd></div>
                 <div class="summary-row"><dt>รถที่เลือก</dt><dd id="summary-model" class="is-empty">ยังไม่เลือกรถ</dd></div>
               </dl>
-              <p class="summary-note">ตรวจรถ วัน และเวลาให้ครบก่อนส่งคำขอ</p>
+              <p class="price-estimate" id="price-estimate" aria-live="polite" hidden></p>
+              <p class="summary-note" id="quote-note" hidden>เงินประกันและค่ารับ–ส่ง (ถ้ามี) รอร้านแจ้งแยก ค่าเช่าและคิวมีผลเมื่อร้านยืนยันทาง LINE</p>
+              <p class="summary-note">ตรวจรถ วัน และเวลาก่อนส่งคำขอให้ร้าน</p>
             </section>
                 <button class="btn btn-navy btn-lg btn-block form-submit" type="submit" id="send-request"><span>ส่งคำขอให้ร้าน</span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>

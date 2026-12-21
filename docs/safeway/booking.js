@@ -178,6 +178,10 @@
   let returnTimeEdited = false;
   const destinationSelect = form.querySelector('#destination-province');
   const priceEstimate = document.querySelector('#price-estimate');
+  const quoteNote = document.querySelector('#quote-note');
+  const rangeOptions = document.querySelector('#range-options');
+  const rangeOptionsTitle = document.querySelector('#range-options-title');
+  const rangeOptionsCars = document.querySelector('#range-options-cars');
   const tripNoteInput = form.querySelector('#trip-note');
   const vehicleGrid = document.querySelector('#vehicle-grid');
   const vehicleStatus = document.querySelector('#vehicle-availability-status');
@@ -698,6 +702,41 @@
     updateSummary();
   }
 
+  function renderRangeOptions() {
+    const range = currentRange();
+    const chosen = selectedVehicle();
+    rangeOptions.hidden = !range.valid || Boolean(chosen && chosen.queueLabel !== 'ไม่ว่าง');
+    if (rangeOptions.hidden) return;
+
+    const cars = availabilityState === 'ready'
+      ? availabilityList.filter((vehicle) => vehicle.available)
+      : [];
+    let title = 'ยังตรวจคิวไม่ได้ ลองเช็กอีกครั้งหรือติดต่อร้าน';
+    if (availabilityState === 'loading') {
+      title = 'กำลังเช็กคิวตลอดช่วงที่เลือก…';
+    } else if (cars.length) {
+      title = chosen ? 'รถคันอื่นที่ว่างตลอดช่วงที่เลือก' : 'รถที่ว่างตลอดช่วงที่เลือก';
+    } else if (availabilityState === 'ready' && availabilityList.length) {
+      title = 'ไม่มีรถว่างตลอดช่วงที่เลือก ลองเปลี่ยนวันหรือติดต่อร้าน';
+    }
+    if (rangeOptionsTitle.textContent !== title) rangeOptionsTitle.textContent = title;
+
+    const signature = cars.map((vehicle) => vehicle.id).join('|');
+    if (rangeOptionsCars.dataset.signature === signature) return;
+    rangeOptionsCars.dataset.signature = signature;
+    rangeOptionsCars.replaceChildren(...cars.map((vehicle) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'bcal-change-car-btn';
+      button.textContent = vehicle.shortName;
+      button.addEventListener('click', () => {
+        chooseVehicle(vehicle.id);
+        bookingCal.focus({ preventScroll: true });
+      });
+      return button;
+    }));
+  }
+
   function renderPriceEstimate() {
     if (!priceEstimate) return;
     const Store = window.SafewayStore;
@@ -707,7 +746,7 @@
     const multiplier = Number(pricing[provinceInfo.code]) > 0 ? Number(pricing[provinceInfo.code]) : 1;
     const vehicle = selectedVehicle();
     const range = currentRange();
-    const zoneNote = provinceInfo.zone === 'bangkok_vicinity' ? 'กรุงเทพฯ และปริมณฑลราคาเดียวกัน' : 'ต่างจังหวัด · ราคาตามจังหวัด';
+    quoteNote.hidden = !vehicle || !range.valid || !vehicle.live || !vehicle.dailyRate;
     let text = '';
     if (!vehicle) {
       if (range.valid && availabilityState === 'ready' && availabilityList.length && !availabilityList.some((v) => v.available)) {
@@ -728,15 +767,14 @@
       priceEstimate.hidden = false;
       return;
     }
-    const multiplierText = multiplier.toFixed(2);
     if (range.valid) {
       const rate = vehicleEffectiveRate(vehicle);
       const units = rentalUnitsFor(type, range);
       const total = Store.round2(rate * units);
-      text = 'ประเมินราคาเบื้องต้น: ' + vehicle.name + ' · ' + units + ' ' + unitLabel + ' × ' + Store.money(rate) + ' บาท = ' + Store.money(total) + ' บาท (' + provinceInfo.name + ' · ' + zoneNote + ' · ตัวคูณ ' + multiplierText + ') — ยังไม่รวมค่าบริการรับ–ส่งและส่วนลด';
+      text = 'ค่าเช่าประมาณการ ' + Store.money(total) + ' บาท (' + units + ' ' + unitLabel + ' × ' + Store.money(rate) + ' บาท)';
     } else {
       const daily = vehicleDailyAdjusted(vehicle);
-      text = 'อัตราตามจังหวัด (' + provinceInfo.name + '): ' + vehicle.name + ' ' + Store.money(daily) + ' บาท/วัน · ตัวคูณ ' + multiplierText + ' (' + zoneNote + ')';
+      text = 'ค่าเช่าตามจังหวัดที่เลือก ' + Store.money(daily) + ' บาท/วัน';
     }
     priceEstimate.textContent = text;
     priceEstimate.hidden = false;
@@ -816,6 +854,7 @@
     if (selectedVehicleInput) selectedVehicleInput.value = selectedVehicleId;
     if (preferredModelNote) preferredModelNote.hidden = Boolean(vehicle) || !requestedModel;
     renderVehiclePicker();
+    renderRangeOptions();
     renderPriceEstimate();
   }
 
@@ -931,7 +970,7 @@
       const link = document.createElement('a');
       link.className = 'btn btn-gold btn-sm line-status-link';
       link.href = statusUrl;
-      link.textContent = 'เปิดหน้าติดตามสถานะ';
+      link.textContent = 'ดูการจองของฉัน';
       lineSyncResult.append(link);
     }
     if (kind !== 'loading') lineSyncResult.focus();
@@ -941,11 +980,11 @@
     submissionLocked = true;
     const nextStep = receipt.confirmed
       ? 'ร้านยืนยันแล้ว เปิดลิงก์เพื่อตรวจขั้นตอนถัดไป'
-      : 'รอร้านยืนยันคิวและราคา';
+      : 'สถานะ: รอร้านยืนยันคิวและราคา';
     const lineNotice = receipt.lineSent
       ? 'ระบบแจ้งผลผ่าน LINE แล้ว'
       : 'ยังยืนยันการแจ้งผ่าน LINE ไม่ได้ ใช้ลิงก์นี้ติดตามได้เลย';
-    showLiveResult('success', 'รับคำขอแล้ว · ' + receipt.ref,
+    showLiveResult('success', 'รับคำขอแล้ว · เลขอ้างอิง ' + receipt.ref,
       nextStep + ' · ' + lineNotice, relativeStatusLink(receipt.ref, receipt.token));
   }
 
@@ -1475,6 +1514,7 @@
   const bcalDays = bookingCal?.querySelector('[data-bcal-days]');
   const bcalStatus = bookingCal?.querySelector('[data-bcal-status]');
   const bcalRetry = bookingCal?.querySelector('[data-bcal-retry]');
+  const bcalAllCars = bookingCal?.querySelector('[data-bcal-all-cars]');
 
   const calendarSlotCache = new Map();
   const calendarPendingCache = new Map();
@@ -1659,6 +1699,7 @@
     bookingCal.classList.remove('is-attention');
 
     if (bcalTarget) bcalTarget.textContent = car ? car.shortName : 'ทุกรุ่น (6 คัน)';
+    if (bcalAllCars) bcalAllCars.hidden = !car;
     if (bcalReset) bcalReset.hidden = !pVal;
     if (bcalRetry) bcalRetry.hidden = true;
     if (bcalStatus) {
@@ -1864,7 +1905,7 @@
         bcalStatus.textContent = 'เช็กคิวได้ไม่ครบ กรุณากดลองเช็กคิวอีกครั้ง';
       } else if (!anyFree && checkable.length) {
         bcalStatus.textContent = car
-          ? car.shortName + ' ไม่ว่างทั้งเดือนนี้ ลองเปลี่ยนเดือนหรือเลือกรุ่นอื่น'
+          ? car.shortName + ' ไม่ว่างในวันที่เหลือของเดือนนี้ ลองกด «ดูวันว่างทุกรุ่น» หรือเปลี่ยนเดือน'
           : 'เดือนนี้รถเต็มทั้งหมด ลองเลือกเดือนอื่นด้านบน';
       } else {
         bcalStatus.textContent = '';
@@ -1930,6 +1971,13 @@
   if (bcalRetry) {
     bcalRetry.addEventListener('click', () => {
       calendarSlotCache.clear();
+      void renderBookingCalendar();
+    });
+  }
+  if (bcalAllCars) {
+    bcalAllCars.addEventListener('click', () => {
+      calendarViewAll = true;
+      bookingCal.focus({ preventScroll: true });
       void renderBookingCalendar();
     });
   }
