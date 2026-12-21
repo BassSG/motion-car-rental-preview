@@ -78,7 +78,9 @@
   }
 
   function thaiMonthChipLabel(year, monthIndex) {
-    return thaiShortMonthCalendar.format(new Date(Date.UTC(year, monthIndex, 1)));
+    const shortMonth = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'short' })
+      .format(new Date(Date.UTC(year, monthIndex, 1)));
+    return shortMonth + ' ' + String(year + 543).slice(-2);
   }
 
   function todayInBangkok() {
@@ -507,13 +509,32 @@
       : 'ยังเช็กคิวของ ' + vehicle.shortName + ' ไม่ได้ กรุณาลองใหม่หรือทัก LINE ' + shopLineId();
   }
 
+  function focusBookingCalendar(messageText) {
+    const cal = document.querySelector('#booking-calendar');
+    if (!cal) return;
+    cal.classList.remove('is-attention');
+    void cal.offsetWidth;
+    cal.classList.add('is-attention');
+    try { cal.scrollIntoView({ block: 'center', behavior: reduceMotion.matches ? 'auto' : 'smooth' }); } catch {}
+    try { cal.focus({ preventScroll: true }); } catch {}
+    const statusEl = cal.querySelector('[data-bcal-status]');
+    if (statusEl && messageText) {
+      statusEl.textContent = messageText;
+      statusEl.classList.add('is-conflict');
+    }
+  }
+
   function validateVehicleSelection(showMessage = true, options) {
     const error = vehicleSelectionError(options);
     if (!error) return true;
     if (showMessage) {
       setVehicleNotice(error, 'error');
       renderVehicleMessage();
-      if (vehicleMsg) {
+      const range = currentRange();
+      const vehicle = selectedVehicle();
+      if (!range.valid || vehicle?.queueLabel === 'ไม่ว่าง') {
+        focusBookingCalendar(error);
+      } else if (vehicleMsg) {
         try { vehicleMsg.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch (errorScroll) {}
       }
     }
@@ -884,6 +905,10 @@
     try {
       if (availabilityPromise) await availabilityPromise;
       syncDateLimits(form);
+      if (!currentRange().valid) {
+        validateVehicleSelection(true, { allowInquiry: false });
+        return;
+      }
       validateContactFields();
       if (!form.reportValidity() || !validateVehicleSelection(true, { allowInquiry: false })) return;
       const snapshot = currentFormSnapshot();
@@ -1254,6 +1279,10 @@
       if (!scheduleFieldsValid()) return;
       if (vehicleSelectionError()) return;
     } else {
+      if (!currentRange().valid) {
+        validateVehicleSelection(true);
+        return;
+      }
       validateContactFields();
       if (!form.reportValidity()) return;
       if (!validateVehicleSelection(true)) return;
@@ -1307,6 +1336,12 @@
   const bcalTarget = bookingCal?.querySelector('[data-bcal-target]');
   const bcalStep = bookingCal?.querySelector('[data-bcal-step]');
   const bcalReset = bookingCal?.querySelector('[data-bcal-reset]');
+  const bcalRangeBar = bookingCal?.querySelector('[data-bcal-range-bar]');
+  const bcalPickupSlot = bookingCal?.querySelector('[data-bcal-slot="pickup"]');
+  const bcalReturnSlot = bookingCal?.querySelector('[data-bcal-slot="return"]');
+  const bcalPickupDisplay = bookingCal?.querySelector('[data-bcal-pickup-display]');
+  const bcalReturnDisplay = bookingCal?.querySelector('[data-bcal-return-display]');
+  const bcalDuration = bookingCal?.querySelector('[data-bcal-duration]');
   const bcalCars = bookingCal?.querySelector('[data-bcal-cars]');
   const bcalMonths = bookingCal?.querySelector('[data-bcal-months]');
   const bcalPrev = bookingCal?.querySelector('[data-bcal-prev]');
@@ -1323,16 +1358,48 @@
   let calMonth = 0;
   let calRenderSeq = 0;
   let calLoading = false;
+  let calHasConflict = false;
 
   function activeCalendarVehicle() {
     if (calendarViewAll || !selectedVehicleId) return null;
     return FLEET_MODELS.find((m) => m.id === selectedVehicleId) || null;
   }
 
+  function diffCalendarDays(startIso, endIso) {
+    const startMs = Date.parse(startIso + 'T00:00:00Z');
+    const endMs = Date.parse(endIso + 'T00:00:00Z');
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return 0;
+    return Math.round((endMs - startMs) / 86400000);
+  }
+
+  function syncBookingCalRangeBar({ pVal, rVal, hasConflict }) {
+    if (bcalRangeBar) bcalRangeBar.dataset.conflict = hasConflict ? 'true' : 'false';
+    if (bcalPickupDisplay) {
+      bcalPickupDisplay.textContent = pVal ? thaiShortDate(pVal) : 'แตะเลือกในปฏิทิน';
+      bcalPickupDisplay.classList.toggle('is-placeholder', !pVal);
+    }
+    if (bcalReturnDisplay) {
+      bcalReturnDisplay.textContent = rVal
+        ? thaiShortDate(rVal)
+        : (pVal && !hasConflict ? 'แตะเลือกวันคืน' : 'ยังไม่เลือก');
+      bcalReturnDisplay.classList.toggle('is-placeholder', !rVal);
+    }
+    const days = pVal && rVal && !hasConflict ? diffCalendarDays(pVal, rVal) : 0;
+    if (bcalDuration) {
+      bcalDuration.hidden = days <= 0;
+      bcalDuration.textContent = days > 0 ? days + ' วัน' : '';
+    }
+    const waitingPickup = !pVal || hasConflict;
+    const waitingReturn = Boolean(pVal && !rVal && !hasConflict);
+    if (bcalPickupSlot) bcalPickupSlot.dataset.active = waitingPickup ? 'true' : 'false';
+    if (bcalReturnSlot) bcalReturnSlot.dataset.active = waitingReturn ? 'true' : 'false';
+  }
+
   function renderBookingCalCarChips() {
     if (!bcalCars) return;
     const active = activeCalendarVehicle();
     const items = [{ id: '', label: 'ทุกรุ่น' }, ...FLEET_MODELS.map((m) => ({ id: m.id, label: m.shortName }))];
+    let activeBtn = null;
     bcalCars.replaceChildren(...items.map((item) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1341,6 +1408,7 @@
       const pressed = item.id ? active?.id === item.id : !active;
       btn.setAttribute('aria-pressed', String(pressed));
       btn.textContent = item.label;
+      if (pressed) activeBtn = btn;
       btn.addEventListener('click', () => {
         if (item.id) {
           calendarViewAll = false;
@@ -1356,6 +1424,9 @@
       });
       return btn;
     }));
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      try { activeBtn.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch {}
+    }
   }
 
   function renderBookingCalMonthChips(minDate) {
@@ -1365,17 +1436,19 @@
     const viewTotal = calYear * 12 + calMonth;
     const baseTotal = Math.min(minTotal, viewTotal);
     const count = Math.min(12, Math.max(6, viewTotal - baseTotal + 3));
+    let activeChip = null;
     bcalMonths.replaceChildren();
     for (let i = 0; i < count; i += 1) {
       const total = baseTotal + i;
       const target = { year: Math.floor(total / 12), monthIndex: ((total % 12) + 12) % 12 };
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = 'show-cal-month-chip';
+      chip.className = 'bcal-month-chip';
       const active = target.year === calYear && target.monthIndex === calMonth;
       chip.setAttribute('aria-pressed', String(active));
       chip.setAttribute('aria-label', 'ดูเดือน' + thaiMonthLabel(target.year, target.monthIndex));
       chip.textContent = thaiMonthChipLabel(target.year, target.monthIndex);
+      if (active) activeChip = chip;
       chip.addEventListener('click', () => {
         if (active) return;
         calYear = target.year;
@@ -1383,6 +1456,9 @@
         void renderBookingCalendar();
       });
       bcalMonths.append(chip);
+    }
+    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+      try { activeChip.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch {}
     }
   }
 
@@ -1416,12 +1492,12 @@
   }
 
   function evaluateSlotForTarget(slotMap, car) {
-    if (!slotMap) return { state: 'unknown', label: 'เช็กไม่ได้' };
+    if (!slotMap) return { state: 'unknown', label: '—', ariaLabel: 'เช็กคิวไม่ได้' };
     if (car) {
-      if (!slotMap.has(car.id)) return { state: 'unknown', label: 'เช็กไม่ได้' };
+      if (!slotMap.has(car.id)) return { state: 'unknown', label: '—', ariaLabel: 'เช็กคิวไม่ได้' };
       return slotMap.get(car.id)
-        ? { state: 'free', label: 'ว่าง' }
-        : { state: 'busy', label: 'ไม่ว่าง' };
+        ? { state: 'free', label: 'ว่าง', ariaLabel: 'ว่าง' }
+        : { state: 'busy', label: 'ไม่ว่าง', ariaLabel: 'ไม่ว่าง' };
     }
     let freeCount = 0;
     let totalCount = 0;
@@ -1431,9 +1507,9 @@
         if (slotMap.get(model.id) === true) freeCount += 1;
       }
     }
-    if (!totalCount) return { state: 'unknown', label: 'เช็กไม่ได้' };
-    if (freeCount > 0) return { state: 'free', label: 'ว่าง ' + freeCount + ' คัน' };
-    return { state: 'busy', label: 'เต็ม' };
+    if (!totalCount) return { state: 'unknown', label: '—', ariaLabel: 'เช็กคิวไม่ได้' };
+    if (freeCount > 0) return { state: 'free', label: freeCount + ' คัน', ariaLabel: 'ว่าง ' + freeCount + ' คัน' };
+    return { state: 'busy', label: 'เต็ม', ariaLabel: 'รถเต็มทั้งหมด' };
   }
 
   async function renderBookingCalendar() {
@@ -1441,40 +1517,74 @@
     const today = todayInBangkok();
     const pVal = isIsoDate(pickup.value) && pickup.value >= today ? pickup.value : '';
     const rVal = pVal && isIsoDate(returnDate.value) && returnDate.value > pVal ? returnDate.value : '';
-    const choosingReturn = Boolean(pVal && !rVal);
-    const minDate = choosingReturn ? addDaysIso(pVal, 1) : today;
-    const minParts = parseIsoDate(minDate);
+    const car = activeCalendarVehicle();
+    const pTime = pickupTime.value || defaultTime;
+    const rTime = returnTime.value || defaultTime;
 
     if (!calYear) {
       const seed = parseIsoDate(pVal || today);
       calYear = seed.year;
       calMonth = seed.monthIndex;
     }
+
+    const seq = ++calRenderSeq;
+    calLoading = true;
+    calHasConflict = false;
+    bookingCal.classList.remove('is-attention');
+
+    if (bcalTarget) bcalTarget.textContent = car ? car.shortName : 'ทุกรุ่น (6 คัน)';
+    if (bcalReset) bcalReset.hidden = !pVal;
+    if (bcalRetry) bcalRetry.hidden = true;
+    if (bcalStatus) {
+      bcalStatus.classList.remove('is-conflict');
+      bcalStatus.textContent = 'กำลังเช็กคิวเดือน' + thaiMonthLabel(calYear, calMonth) + '…';
+    }
+    syncBookingCalRangeBar({ pVal, rVal, hasConflict: false });
+    renderBookingCalCarChips();
+
+    // Verify selected pickup day (and full range if both dates set) first so we never
+    // mask a busy date under gold "วันรับ/วันคืน" or lock return selection on a busy pickup.
+    let pickupBusy = false;
+    let rangeBusy = false;
+    if (pVal) {
+      const [pickupMap, fullRangeMap] = await Promise.all([
+        fetchSlotAvailability(pVal, addDaysIso(pVal, 1), pTime, rTime),
+        rVal ? fetchSlotAvailability(pVal, rVal, pTime, rTime) : Promise.resolve(null),
+      ]);
+      if (seq !== calRenderSeq) return;
+      pickupBusy = evaluateSlotForTarget(pickupMap, car).state === 'busy';
+      if (rVal) {
+        rangeBusy = pickupBusy || evaluateSlotForTarget(fullRangeMap, car).state === 'busy';
+      }
+    }
+
+    const hasConflict = Boolean(pickupBusy || rangeBusy);
+    calHasConflict = hasConflict;
+    const choosingReturn = Boolean(pVal && !rVal && !pickupBusy);
+    const minDate = choosingReturn ? addDaysIso(pVal, 1) : today;
+    const minParts = parseIsoDate(minDate);
+
     if (calYear * 12 + calMonth < minParts.year * 12 + minParts.monthIndex) {
       calYear = minParts.year;
       calMonth = minParts.monthIndex;
     }
 
-    const car = activeCalendarVehicle();
-    if (bcalTarget) bcalTarget.textContent = car ? car.shortName : 'ทุกรุ่น (6 คัน)';
+    syncBookingCalRangeBar({ pVal, rVal, hasConflict });
     if (bcalStep) {
-      if (choosingReturn) {
-        bcalStep.textContent = 'รับรถ ' + thaiShortDate(pVal) + ' · กดเลือกวันคืนรถในปฏิทิน';
+      if (hasConflict) {
+        bcalStep.textContent = 'แตะวันสีเขียวเพื่อเลือกวันรับรถใหม่ได้เลย';
+      } else if (choosingReturn) {
+        bcalStep.textContent = 'เลือกวันรับรถแล้ว · แตะวันสีเขียวเพื่อเลือกวันคืนรถ';
       } else if (pVal && rVal) {
-        bcalStep.textContent = 'ช่วงที่เลือก: ' + thaiShortDate(pVal) + ' ถึง ' + thaiShortDate(rVal) + ' (กดวันใหม่เพื่อเปลี่ยนวันรับรถ)';
+        bcalStep.textContent = 'เลือกช่วงวันเรียบร้อย · แตะวันใหม่หากต้องการเปลี่ยน';
       } else {
-        bcalStep.textContent = 'กดเลือกวันรับรถในปฏิทิน (สีเขียว = ว่าง · สีแดง = ไม่ว่าง)';
+        bcalStep.textContent = 'แตะวันสีเขียวเพื่อเลือกวันรับรถ';
       }
     }
-    if (bcalReset) bcalReset.hidden = !pVal;
     if (bcalPrev) bcalPrev.disabled = calYear * 12 + calMonth <= minParts.year * 12 + minParts.monthIndex;
     if (bcalPeriod) bcalPeriod.textContent = thaiMonthLabel(calYear, calMonth);
-    if (bcalRetry) bcalRetry.hidden = true;
-
-    renderBookingCalCarChips();
     renderBookingCalMonthChips(minDate);
 
-    const seq = ++calRenderSeq;
     const totalDays = daysInMonthUtc(calYear, calMonth);
     const offset = mondayOffsetUtc(calYear, calMonth);
     const dayList = [];
@@ -1482,12 +1592,11 @@
       dayList.push(formatIsoDate(calYear, calMonth, d));
     }
 
-    calLoading = true;
     bcalDays.setAttribute('aria-busy', 'true');
     bcalDays.replaceChildren();
     for (let i = 0; i < offset; i += 1) {
       const blank = document.createElement('span');
-      blank.className = 'show-cal-blank';
+      blank.className = 'show-cal-blank bcal-blank';
       blank.setAttribute('aria-hidden', 'true');
       bcalDays.append(blank);
     }
@@ -1496,17 +1605,17 @@
     for (const date of dayList) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'show-calendar-day show-cal-cell';
+      btn.className = 'show-calendar-day show-cal-cell bcal-cell';
       btn.dataset.date = date;
       if (date === today) btn.dataset.today = 'true';
       const isPickup = Boolean(pVal && date === pVal);
       const isReturn = Boolean(rVal && date === rVal);
       const isPast = choosingReturn ? (date < minDate && !isPickup) : date < today;
       btn.disabled = true;
-      if (isPickup) {
+      if (isPickup && !hasConflict) {
         btn.dataset.state = 'pickup';
         btn.setAttribute('aria-pressed', 'true');
-      } else if (isReturn) {
+      } else if (isReturn && !hasConflict) {
         btn.dataset.state = 'return';
         btn.setAttribute('aria-pressed', 'true');
       } else if (isPast) {
@@ -1517,25 +1626,25 @@
       const num = document.createElement('strong');
       num.textContent = String(Number(date.slice(-2)));
       const detail = document.createElement('small');
-      detail.textContent = isPickup ? 'วันรับ' : isReturn ? 'วันคืน' : isPast ? '' : '…';
+      detail.textContent = (isPickup && !hasConflict) ? 'วันรับ' : (isReturn && !hasConflict) ? 'วันคืน' : isPast ? '' : '…';
       btn.append(num, detail);
       bcalDays.append(btn);
       buttonMap.set(date, { btn, detail });
     }
 
-    if (bcalStatus) bcalStatus.textContent = 'กำลังเช็กคิวเดือน' + thaiMonthLabel(calYear, calMonth) + '…';
-
-    const pTime = pickupTime.value || defaultTime;
-    const rTime = returnTime.value || defaultTime;
-    const checkable = dayList.filter((date) => (choosingReturn ? date >= minDate : date >= today));
+    const checkable = dayList.filter((date) => {
+      if (choosingReturn) return date >= minDate || date === pVal;
+      return date >= today;
+    });
     const results = new Array(checkable.length);
     const batchSize = 8;
     for (let i = 0; i < checkable.length; i += batchSize) {
       if (seq !== calRenderSeq) return;
       const slice = checkable.slice(i, i + batchSize);
       const batch = await Promise.all(slice.map((date) => {
-        const slotStart = choosingReturn ? pVal : date;
-        const slotEnd = choosingReturn ? date : addDaysIso(date, 1);
+        const useRangeQuery = choosingReturn && date >= minDate;
+        const slotStart = useRangeQuery ? pVal : date;
+        const slotEnd = useRangeQuery ? date : addDaysIso(date, 1);
         return fetchSlotAvailability(slotStart, slotEnd, pTime, rTime);
       }));
       for (let j = 0; j < batch.length; j += 1) results[i + j] = batch[j];
@@ -1544,6 +1653,19 @@
 
     let anyUnknown = false;
     let anyFree = false;
+    let conflictInVisibleRange = hasConflict;
+    for (let i = 0; i < checkable.length; i += 1) {
+      const date = checkable[i];
+      const evalRes = evaluateSlotForTarget(results[i], car);
+      const inRange = Boolean(pVal && rVal && date >= pVal && date < rVal);
+      if (inRange && evalRes.state === 'busy') conflictInVisibleRange = true;
+    }
+    if (conflictInVisibleRange && !hasConflict) {
+      calHasConflict = true;
+      syncBookingCalRangeBar({ pVal, rVal, hasConflict: true });
+    }
+
+    const effectiveConflict = Boolean(hasConflict || conflictInVisibleRange);
     for (let i = 0; i < checkable.length; i += 1) {
       const date = checkable[i];
       const entry = buttonMap.get(date);
@@ -1555,29 +1677,50 @@
       const inRange = Boolean(pVal && rVal && date > pVal && date < rVal);
       if (evalRes.state === 'unknown') anyUnknown = true;
       if (evalRes.state === 'free') anyFree = true;
-      const selectable = evalRes.state === 'free' && !(choosingReturn && isPickup);
+
+      // Never mask a busy day under pickup/return/in-range gold styling!
+      if (evalRes.state === 'busy') {
+        btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
+        btn.dataset.state = 'busy';
+        btn.removeAttribute('aria-pressed');
+        btn.removeAttribute('data-in-range');
+        if (isPickup || isReturn || inRange) btn.dataset.conflict = 'true';
+        else btn.removeAttribute('data-conflict');
+        detail.textContent = evalRes.label;
+        btn.setAttribute('aria-label', thaiShortDate(date) + ' ' + evalRes.ariaLabel);
+        continue;
+      }
+
+      btn.removeAttribute('data-conflict');
+      const isValidSelection = !effectiveConflict;
+      const isSelectedReturn = isValidSelection && isReturn;
+      const isSelectedPickup = isValidSelection && isPickup;
+      const selectable = (evalRes.state === 'free' || isSelectedReturn) && !(choosingReturn && isPickup);
 
       btn.disabled = !selectable;
       if (!selectable) btn.setAttribute('aria-disabled', 'true');
       else btn.removeAttribute('aria-disabled');
 
-      if (isPickup) {
+      if (isSelectedPickup) {
         btn.dataset.state = 'pickup';
         btn.setAttribute('aria-pressed', 'true');
+        btn.removeAttribute('data-in-range');
         detail.textContent = 'วันรับ';
         btn.setAttribute('aria-label', thaiShortDate(date) + ' วันที่รับรถที่เลือก');
-      } else if (isReturn) {
+      } else if (isSelectedReturn) {
         btn.dataset.state = 'return';
         btn.setAttribute('aria-pressed', 'true');
+        btn.removeAttribute('data-in-range');
         detail.textContent = 'วันคืน';
         btn.setAttribute('aria-label', thaiShortDate(date) + ' วันที่คืนรถที่เลือก');
       } else {
         btn.dataset.state = evalRes.state;
         btn.removeAttribute('aria-pressed');
-        if (inRange) btn.dataset.inRange = 'true';
+        if (isValidSelection && inRange) btn.dataset.inRange = 'true';
         else btn.removeAttribute('data-in-range');
         detail.textContent = evalRes.label;
-        btn.setAttribute('aria-label', thaiShortDate(date) + ' ' + evalRes.label);
+        btn.setAttribute('aria-label', thaiShortDate(date) + ' ' + evalRes.ariaLabel);
       }
     }
 
@@ -1585,8 +1728,12 @@
     bcalDays.setAttribute('aria-busy', 'false');
     if (bcalRetry) bcalRetry.hidden = !anyUnknown;
     if (bcalStatus) {
-      if (anyUnknown) {
-        bcalStatus.textContent = 'เช็กคิวได้ไม่ครบ กรุณากดลองเช็กคิวอีกครั้ง หรือเลือกวันจากช่องด้านบน';
+      bcalStatus.classList.toggle('is-conflict', effectiveConflict);
+      if (effectiveConflict) {
+        const targetName = car ? car.shortName : 'รถที่เลือก';
+        bcalStatus.textContent = 'ช่วงวันที่เลือกมีวันไม่ว่างสำหรับ ' + targetName + ' · แตะวันสีเขียวในปฏิทินเพื่อเลือกวันใหม่ได้เลย';
+      } else if (anyUnknown) {
+        bcalStatus.textContent = 'เช็กคิวได้ไม่ครบ กรุณากดลองเช็กคิวอีกครั้ง';
       } else if (!anyFree && checkable.length) {
         bcalStatus.textContent = car
           ? car.shortName + ' ไม่ว่างทั้งเดือนนี้ ลองเปลี่ยนเดือนหรือเลือกรุ่นอื่น'
@@ -1606,7 +1753,7 @@
       const today = todayInBangkok();
       const hasPickup = isIsoDate(pickup.value) && pickup.value >= today;
       const hasReturn = hasPickup && isIsoDate(returnDate.value) && returnDate.value > pickup.value;
-      if (!hasPickup || hasReturn || chosen <= pickup.value) {
+      if (calHasConflict || !hasPickup || hasReturn || chosen <= pickup.value) {
         pickup.value = chosen;
         returnDate.value = '';
         syncDateLimits(form);
@@ -1617,6 +1764,7 @@
         returnDate.value = chosen;
         syncDateLimits(form);
       }
+      setVehicleNotice('');
       updateSummary();
       void refreshAvailability();
       void renderBookingCalendar();

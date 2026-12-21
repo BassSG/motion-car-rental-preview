@@ -68,11 +68,11 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css?v=showroom-1">
   <link rel="stylesheet" href="showroom.css?v=8">
-  <link rel="stylesheet" href="edition.css?v=7">
+  <link rel="stylesheet" href="edition.css?v=8">
   <script src="site.js?v=ui-2" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=line-booking-3" data-fixed-api defer></script>
-  <script src="booking.js?v=line-request-4" defer></script>
+  <script src="booking.js?v=line-request-5" defer></script>
   <script src="booking-line.js?v=4" defer></script>
 </head>
 <body class="showroom" data-page="booking">
@@ -150,42 +150,51 @@
                       <label><input type="radio" name="rental-type" value="monthly"><span>รายเดือน</span></label>
                     </div>
                   </fieldset>
-                  <div class="field">
-                    <label class="field-label" for="pickup">วันที่รับรถ</label>
-                    <input id="pickup" name="pickup" type="date" required>
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="return">วันที่คืนรถ</label>
-                    <input id="return" name="return" type="date" required>
-                  </div>
+                  <input id="pickup" name="pickup" type="hidden" value="">
+                  <input id="return" name="return" type="hidden" value="">
                   <div class="field field--full">
-                    <section class="show-calendar booking-calendar" id="booking-calendar" aria-labelledby="booking-cal-title">
-                      <div class="booking-cal-head">
-                        <div>
-                          <h3 id="booking-cal-title">ปฏิทินวันว่างรถ <span class="booking-cal-target" data-bcal-target>ทุกรุ่น</span></h3>
-                          <p class="show-calendar-step" data-bcal-step>กดเลือกวันรับรถในปฏิทิน (สีเขียว = ว่าง · สีแดง = ไม่ว่าง)</p>
+                    <section class="show-calendar booking-calendar" id="booking-calendar" tabindex="-1" aria-labelledby="booking-cal-title">
+                      <div class="bcal-head">
+                        <div class="bcal-head-title">
+                          <h3 id="booking-cal-title">เลือกวันรับ–คืนรถ</h3>
+                          <span class="booking-cal-target" data-bcal-target>ทุกรุ่น</span>
                         </div>
-                        <button type="button" class="show-calendar-change" data-bcal-reset hidden>ล้างวันที่เลือก</button>
+                        <button type="button" class="bcal-clear-btn" data-bcal-reset hidden>ล้างวัน</button>
                       </div>
+                      <div class="bcal-range-bar" data-bcal-range-bar>
+                        <div class="bcal-range-slot" data-bcal-slot="pickup" data-active="true">
+                          <span class="bcal-range-label">วันรับรถ</span>
+                          <strong class="bcal-range-value is-placeholder" data-bcal-pickup-display>แตะเลือกในปฏิทิน</strong>
+                        </div>
+                        <div class="bcal-range-mid" aria-hidden="true">
+                          <span class="bcal-range-arrow">→</span>
+                          <span class="bcal-range-days" data-bcal-duration hidden></span>
+                        </div>
+                        <div class="bcal-range-slot" data-bcal-slot="return">
+                          <span class="bcal-range-label">วันคืนรถ</span>
+                          <strong class="bcal-range-value is-placeholder" data-bcal-return-display>ยังไม่เลือก</strong>
+                        </div>
+                      </div>
+                      <p class="bcal-step-hint" data-bcal-step>แตะวันสีเขียวเพื่อเลือกวันรับรถ</p>
                       <div class="booking-cal-cars" data-bcal-cars role="group" aria-label="ดูวันว่างตามรุ่นรถ"></div>
-                      <div class="show-cal-months" data-bcal-months role="group" aria-label="เลือกเดือนล่วงหน้า"></div>
-                      <div class="show-calendar-nav">
-                        <button type="button" data-bcal-prev aria-label="เดือนก่อนหน้า">‹ เดือนก่อน</button>
-                        <strong data-bcal-period></strong>
-                        <button type="button" data-bcal-next aria-label="เดือนถัดไป">เดือนถัดไป ›</button>
+                      <div class="bcal-month-bar">
+                        <button type="button" class="bcal-nav-btn" data-bcal-prev aria-label="เดือนก่อนหน้า">‹</button>
+                        <strong class="bcal-period" data-bcal-period></strong>
+                        <button type="button" class="bcal-nav-btn" data-bcal-next aria-label="เดือนถัดไป">›</button>
                       </div>
-                      <div class="show-cal-weekdays" aria-hidden="true">
+                      <div class="bcal-months-strip" data-bcal-months role="group" aria-label="เลือกเดือนล่วงหน้า"></div>
+                      <div class="show-cal-weekdays bcal-weekdays" aria-hidden="true">
                         <span>จ.</span><span>อ.</span><span>พ.</span><span>พฤ.</span><span>ศ.</span><span>ส.</span><span>อา.</span>
                       </div>
-                      <div class="show-calendar-days show-cal-grid" data-bcal-days></div>
-                      <div class="show-cal-legend" aria-label="คำอธิบายสีปฏิทิน">
-                        <span class="show-cal-legend-item"><i data-state="free" aria-hidden="true"></i>ว่าง เลือกได้</span>
-                        <span class="show-cal-legend-item"><i data-state="busy" aria-hidden="true"></i>ไม่ว่าง จองไม่ได้</span>
-                        <span class="show-cal-legend-item"><i data-state="selected" aria-hidden="true"></i>วันที่เลือก</span>
-                        <span class="show-cal-legend-item"><i data-state="today" aria-hidden="true"></i>วันนี้ (ขีดเส้นใต้)</span>
+                      <div class="show-calendar-days show-cal-grid bcal-grid" data-bcal-days></div>
+                      <div class="bcal-legend" aria-label="คำอธิบายสีปฏิทิน">
+                        <span class="bcal-legend-item"><i data-state="free" aria-hidden="true"></i>ว่าง</span>
+                        <span class="bcal-legend-item"><i data-state="busy" aria-hidden="true"></i>ไม่ว่าง</span>
+                        <span class="bcal-legend-item"><i data-state="selected" aria-hidden="true"></i>วันที่เลือก</span>
+                        <span class="bcal-legend-item"><i data-state="today" aria-hidden="true"></i>วันนี้</span>
                       </div>
-                      <p class="show-calendar-status" data-bcal-status role="status" aria-live="polite"></p>
-                      <button type="button" class="show-calendar-change" data-bcal-retry hidden>ลองเช็กคิวอีกครั้ง</button>
+                      <p class="bcal-status" data-bcal-status role="status" aria-live="polite"></p>
+                      <button type="button" class="bcal-retry-btn" data-bcal-retry hidden>ลองเช็กคิวอีกครั้ง</button>
                     </section>
                   </div>
                   <div class="field">
