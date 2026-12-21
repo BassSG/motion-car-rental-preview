@@ -13,8 +13,62 @@
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
-  const TABS = ['overview', 'bookings', 'calendar', 'documents', 'fleet', 'reports', 'settings', 'line'];
-  const VEHICLE_LIMIT = 5;
+  const TABS = ['overview', 'bookings', 'calendar', 'customers', 'documents', 'fleet', 'reports', 'settings', 'line'];
+  const TAB_TITLES = {
+    overview: 'ภาพรวมร้าน',
+    bookings: 'กล่องคำขอจอง',
+    calendar: 'ปฏิทินรถว่าง',
+    customers: 'ฐานข้อมูลลูกค้า',
+    documents: 'ใบจองรถ & บิล',
+    fleet: 'รถในร้าน',
+    reports: 'วิเคราะห์ & รายงาน',
+    settings: 'ตั้งค่าร้าน',
+    line: 'ศูนย์ควบคุม LINE OA',
+  };
+  const VEHICLE_LIMIT = 20;
+  const VEHICLE_PHOTO_FALLBACK = 'assets/drive-yaris.webp';
+  const VEHICLE_PHOTO_BY_ID = {
+    'v-yaris': 'assets/drive-yaris.webp',
+    'corolla-cross': 'assets/drive-cross.webp',
+    'v23': 'assets/drive-v23.webp',
+    'jaecoo': 'assets/drive-jaecoo.webp',
+    'aion-ut': 'assets/drive-aion.webp',
+    'xpeng-l03': 'assets/safeway-car.jpg',
+  };
+  function vehicleImage(vOrId, fallbackName) {
+    const v = typeof vOrId === 'object' && vOrId ? vOrId : getVehicle(vOrId);
+    const id = String((v && v.id) || (typeof vOrId === 'string' ? vOrId : '')).toLowerCase();
+    if (VEHICLE_PHOTO_BY_ID[id]) return VEHICLE_PHOTO_BY_ID[id];
+    if (v && v.imageUrl && /^(assets\/|https?:\/\/)/i.test(String(v.imageUrl).trim()) && !/safeway-yaris-ativ\.jpg/i.test(String(v.imageUrl))) {
+      return String(v.imageUrl).trim();
+    }
+    const name = String((v && v.name) || fallbackName || '').toLowerCase();
+    if (name.includes('yaris')) return 'assets/drive-yaris.webp';
+    if (name.includes('corolla') || name.includes('cross')) return 'assets/drive-cross.webp';
+    if (name.includes('v23')) return 'assets/drive-v23.webp';
+    if (name.includes('jaecoo') || name.includes('j5')) return 'assets/drive-jaecoo.webp';
+    if (name.includes('aion')) return 'assets/drive-aion.webp';
+    if (name.includes('xpeng') || name.includes('l03')) return 'assets/safeway-car.jpg';
+    return VEHICLE_PHOTO_FALLBACK;
+  }
+  function isLiveConnected() {
+    return Boolean(typeof lineState !== 'undefined' && lineState.bootstrap && lineState.bootstrap.ok);
+  }
+  function activeBookings() {
+    const all = (state.db && Array.isArray(state.db.bookings)) ? state.db.bookings : [];
+    if (isLiveConnected() && !state.showDemoInLive) {
+      return all.filter((b) => b && (b.serverSynced || !b.demo));
+    }
+    return all;
+  }
+  function activeVehicles() {
+    const all = (state.db && Array.isArray(state.db.vehicles)) ? state.db.vehicles : [];
+    const real = all.filter((v) => v && !v.demo);
+    if (real.length && (isLiveConnected() || state.publicFleetSynced) && !state.showDemoInLive) {
+      return real;
+    }
+    return all;
+  }
   const TYPE_LABEL = { daily: 'รายวัน', monthly: 'รายเดือน' };
   const UNIT_LABEL = { daily: 'วัน', monthly: 'เดือน' };
   const METHOD_LABEL = { '': '—', cash: 'เงินสด', transfer: 'โอนเงิน', other: 'อื่น ๆ' };
@@ -111,6 +165,13 @@
     db: Store.load(),
     tab: 'overview',
     filters: { q: '', status: 'all', source: 'all', sort: 'newest' },
+    customerFilter: 'all',
+    customerQuery: '',
+    docFilter: 'all',
+    docQuery: '',
+    alertsExpanded: false,
+    showDemoInLive: false,
+    publicFleetSynced: false,
     calMonth: Store.todayIso().slice(0, 7),
     reportMonth: Store.todayIso().slice(0, 7),
     doc: { bookingId: '', type: 'invoice', versionId: '' },
@@ -166,6 +227,13 @@
     gate: $('#admin-gate'),
     app: $('#admin-app'),
     toast: $('#admin-toast'),
+    side: $('#studio-side'),
+    backdrop: $('#studio-backdrop'),
+    menuBtn: $('#studio-menu-btn'),
+    connectDialog: $('#connect-dialog'),
+    connectBody: $('#connect-dialog-body'),
+    customerDialog: $('#customer-dialog'),
+    customerBody: $('#customer-dialog-body'),
     bookingDialog: $('#booking-dialog'),
     bookingBody: $('#booking-dialog-body'),
     manualDialog: $('#manual-dialog'),
@@ -435,6 +503,171 @@
     }
   }
 
+  function setMobileDrawer(open) {
+    const isOpen = Boolean(open);
+    if (el.side) el.side.classList.toggle('is-open', isOpen);
+    if (el.backdrop) el.backdrop.hidden = !isOpen;
+    if (el.menuBtn) el.menuBtn.setAttribute('aria-expanded', String(isOpen));
+  }
+
+  async function syncPublicFleet() {
+    if (state.publicFleetSynced || !LineBridge || !LineBridge.enabled) return;
+    try {
+      const cfg = await LineBridge.loadConfig();
+      if (!cfg || !cfg.ok || !Array.isArray(cfg.vehicles)) return;
+      const liveVehicles = cfg.vehicles.filter((v) => v && v.demo === false);
+      if (!liveVehicles.length) return;
+      state.db.vehicles = Array.isArray(state.db.vehicles) ? state.db.vehicles : [];
+      liveVehicles.forEach((raw) => {
+        const vid = String(raw.id || '').trim();
+        if (!vid) return;
+        const idx = state.db.vehicles.findIndex((v) => v && String(v.id) === vid);
+        const mapped = workerVehicleToLocal(raw, idx >= 0 ? state.db.vehicles[idx] : null);
+        if (idx >= 0) state.db.vehicles[idx] = mapped;
+        else state.db.vehicles.push(mapped);
+      });
+      if (cfg.lineId && (!state.db.settings.lineId || state.db.settings.lineId === '@safeway789')) {
+        state.db.settings.lineId = String(cfg.lineId);
+      }
+      state.publicFleetSynced = true;
+      if (state.started) renderAll();
+    } catch (error) { /* keep local fallback silently */ }
+  }
+
+  function updateChromeStatus() {
+    const live = isLiveConnected();
+    const adminProfile = LineBridge && typeof LineBridge.getAdminProfile === 'function' ? LineBridge.getAdminProfile() : null;
+    const pill = $('#studio-conn-pill');
+    const connTitle = $('#studio-conn-title');
+    const connSub = $('#studio-conn-sub');
+    const syncMeta = $('#studio-sync-meta');
+    const liveBtnLabel = $('#studio-live-btn-label');
+    const pageTitle = $('#studio-page-title');
+    const banner = $('#studio-live-banner');
+
+    if (pageTitle) pageTitle.textContent = TAB_TITLES[state.tab] || 'ภาพรวมร้าน';
+    if (pill) {
+      pill.classList.toggle('is-live', live);
+      pill.classList.toggle('is-demo', !live);
+    }
+    if (connTitle) connTitle.textContent = live ? 'เชื่อมต่อข้อมูลจริงแล้ว' : 'โหมดตัวอย่าง';
+    if (connSub) {
+      if (live) {
+        connSub.textContent = (adminProfile && adminProfile.displayName ? adminProfile.displayName + ' · ' : '')
+          + (lineState.lastSyncAt ? 'ซิงก์ ' + thaiDateTime(lineState.lastSyncAt) : 'ออนไลน์');
+      } else {
+        connSub.textContent = 'คลิกเชื่อมต่อ LINE แอดมิน';
+      }
+    }
+    if (syncMeta) {
+      syncMeta.textContent = live
+        ? `ข้อมูลจริงจากเซิร์ฟเวอร์ · อัปเดต ${lineState.lastSyncAt ? thaiDateTime(lineState.lastSyncAt) : 'ล่าสุด'}`
+        : `${fmtTodayLong.format(new Date())} · กำลังแสดงข้อมูลตัวอย่าง`;
+    }
+    if (liveBtnLabel) liveBtnLabel.textContent = live ? 'ซิงก์ล่าสุด' : 'เชื่อมต่อข้อมูลจริง';
+
+    if (banner) {
+      if (live) {
+        banner.hidden = true;
+        banner.innerHTML = '';
+      } else {
+        banner.hidden = false;
+        banner.innerHTML = `
+          <div class="studio-live-banner-copy">
+            <strong>กำลังแสดงข้อมูลตัวอย่างในเครื่อง — เชื่อมต่อเพื่อดึงข้อมูลลูกค้าและคิวจริงทั้งหมด</strong>
+            <span>เข้าสู่ระบบด้วย LINE แอดมินของร้าน (1 คลิก) หรือใส่ Admin API Key เพื่อดึงรายการจอง สลิป ลูกค้า LINE และรายงานสด</span>
+          </div>
+          <div class="studio-live-banner-actions">
+            <button type="button" class="studio-btn studio-btn--line studio-btn--sm" data-action="line-admin-login">เข้าสู่ระบบแอดมินด้วย LINE</button>
+            <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-open-connect>ใช้ Admin Key</button>
+          </div>`;
+      }
+    }
+  }
+
+  function renderConnectDialog() {
+    if (!el.connectBody) return;
+    const live = isLiveConnected();
+    const adminProfile = LineBridge && typeof LineBridge.getAdminProfile === 'function' ? LineBridge.getAdminProfile() : null;
+    const liveCount = live ? (lineState.bootstrap.bookings || []).length : 0;
+    const custCount = live ? (lineState.bootstrap.customers || []).length : 0;
+    const msg = lineState.message ? `<div class="line-hub-message is-${esc(lineState.messageTone || 'info')}">${esc(lineState.message)}</div>` : '';
+
+    if (live) {
+      el.connectBody.innerHTML = `
+        <div class="studio-connect-stack">
+          ${msg}
+          <div class="studio-connect-box">
+            <h3>สถานะ: เชื่อมต่อข้อมูลจริงแล้ว</h3>
+            <p>${adminProfile ? `ผู้ดูแล: <strong>${esc(adminProfile.displayName)}</strong> · ` : ''}ดึงรายการจองจริง <strong>${liveCount}</strong> รายการ และฐานลูกค้า LINE <strong>${custCount}</strong> ราย · อัปเดตล่าสุด ${esc(lineState.lastSyncAt ? thaiDateTime(lineState.lastSyncAt) : 'เมื่อสักครู่')}</p>
+            <label class="admin-check-row" style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+              <input type="checkbox" id="studio-toggle-demo" ${state.showDemoInLive ? 'checked' : ''}>
+              <span>แสดงข้อมูลตัวอย่างในเครื่องร่วมกับข้อมูลจริง</span>
+            </label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-action="sync-now">ซิงก์ข้อมูลล่าสุดทันที</button>
+              <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-action="disconnect-live">ออกจากระบบ / ล้างคีย์</button>
+            </div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    el.connectBody.innerHTML = `
+      <div class="studio-connect-stack">
+        ${msg}
+        <div class="studio-connect-box">
+          <h3>1. เข้าสู่ระบบแอดมินด้วย LINE (แนะนำ)</h3>
+          <p>ระบบจะตรวจสอบบัญชี LINE ของคุณกับรายชื่อผู้ดูแลร้านที่ตั้งค่าไว้ แล้วดึงข้อมูลลูกค้า รายการจอง สลิป และรายงานจริงทั้งหมดอัตโนมัติโดยไม่ต้องพิมพ์คีย์</p>
+          <div>
+            <button type="button" class="studio-btn studio-btn--line" data-action="line-admin-login">เข้าสู่ระบบแอดมินด้วย LINE</button>
+          </div>
+        </div>
+        <form class="studio-connect-box" id="studio-key-form" novalidate>
+          <h3>2. เชื่อมต่อด้วย Admin API Key</h3>
+          <p>สำหรับผู้ดูแลที่ถือคีย์เซิร์ฟเวอร์ (คีย์เก็บเฉพาะในเบราว์เซอร์นี้เท่านั้น ไม่แสดงซ้ำบนหน้าจอ)</p>
+          <label class="admin-field">
+            <span>Admin API Key</span>
+            <input type="password" name="adminKey" autocomplete="off" placeholder="วาง Admin API Key ที่นี่">
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer">
+            <input type="checkbox" name="remember" checked>
+            <span>จดจำไว้ในเครื่องนี้ (ไม่ต้องกรอกซ้ำตอนเปิดรอบหน้า)</span>
+          </label>
+          <div>
+            <button type="submit" class="studio-btn studio-btn--gold studio-btn--sm">บันทึกคีย์และดึงข้อมูลจริง</button>
+          </div>
+        </form>
+      </div>`;
+  }
+
+  function openConnectDialog() {
+    renderConnectDialog();
+    openDialog(el.connectDialog);
+  }
+
+  async function handleLineAdminLogin(interactive) {
+    if (!LineBridge || typeof LineBridge.loginAdminWithLine !== 'function') {
+      toast('ไม่พบโมดูลเชื่อมต่อ LINE');
+      return false;
+    }
+    if (interactive) toast('กำลังยืนยันสิทธิ์แอดมินผ่าน LINE…');
+    const res = await LineBridge.loginAdminWithLine({ interactive: Boolean(interactive) });
+    if (res && res.redirecting) return true;
+    if (res && res.ok) {
+      await syncLineHub({ manual: Boolean(interactive) });
+      if (el.connectDialog && el.connectDialog.open) closeDialog(el.connectDialog);
+      return true;
+    }
+    if (interactive && res && res.error) {
+      lineState.message = res.error;
+      lineState.messageTone = 'error';
+      if (el.connectDialog && el.connectDialog.open) renderConnectDialog();
+      toast(res.error);
+    }
+    return false;
+  }
+
   // ---------- tabs ----------
   function currentHashTab() {
     const raw = (location.hash || '').replace(/^#/, '');
@@ -448,19 +681,15 @@
   function applyTab(tab, silent) {
     const next = TABS.includes(tab) ? tab : 'overview';
     state.tab = next;
-    let activeLink = null;
+    setMobileDrawer(false);
     $$('.admin-tab').forEach((link) => {
       const active = link.dataset.adminTab === next;
       link.classList.toggle('is-active', active);
-      if (active) { link.setAttribute('aria-current', 'page'); activeLink = link; } else link.removeAttribute('aria-current');
+      if (active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
     });
-    // On narrow screens the tab strip scrolls horizontally: keep the active tab (e.g. LINE OA) in view.
-    const tabsNav = $('.admin-tabs');
-    if (activeLink && tabsNav && tabsNav.scrollWidth > tabsNav.clientWidth) {
-      const targetLeft = activeLink.offsetLeft - (tabsNav.clientWidth - activeLink.offsetWidth) / 2;
-      try { tabsNav.scrollLeft = Math.max(0, targetLeft); } catch (error) { /* ignore */ }
-    }
     $$('.admin-panel').forEach((panel) => { panel.hidden = panel.dataset.adminPanel !== next; });
+    updateChromeStatus();
     renderTab(next);
     if (!silent) {
       try { window.scrollTo({ top: 0, behavior: 'auto' }); } catch (error) { window.scrollTo(0, 0); }
@@ -469,7 +698,7 @@
   function activateTab(tab, opts) {
     const next = TABS.includes(tab) ? tab : 'overview';
     if (opts && opts.preset) {
-      if (next === 'bookings' && Store.STATUS[opts.preset]) {
+      if (next === 'bookings' && (opts.preset === 'all' || Store.STATUS[opts.preset])) {
         state.filters.status = opts.preset;
         syncFilterInputs();
       }
@@ -487,6 +716,7 @@
     if (tab === 'overview') renderOverview();
     else if (tab === 'bookings') renderBookings();
     else if (tab === 'calendar') renderCalendar();
+    else if (tab === 'customers') renderCustomers();
     else if (tab === 'documents') renderDocuments();
     else if (tab === 'fleet') renderFleet();
     else if (tab === 'reports') renderReports();
@@ -500,18 +730,31 @@
   }
 
   function updateAdminNewBadges() {
-    const count = (state.db.bookings || []).filter((b) => b.status === 'new').length;
+    const bookings = activeBookings();
+    const newCount = bookings.filter((b) => b.status === 'new').length;
     $$('[data-admin-new-count]').forEach((badge) => {
-      badge.textContent = String(count);
-      badge.hidden = count === 0;
+      badge.textContent = String(newCount);
+      badge.hidden = newCount === 0;
+    });
+    const custCount = buildCustomerDirectory().length;
+    $$('[data-admin-customer-count]').forEach((badge) => {
+      badge.textContent = String(custCount);
+      badge.hidden = custCount === 0;
+    });
+    const fleetCount = activeVehicles().length;
+    $$('[data-admin-fleet-count]').forEach((badge) => {
+      badge.textContent = String(fleetCount);
+      badge.hidden = fleetCount === 0;
     });
   }
   function renderAll() {
     if (!state.started) return;
     if (Store.expireHolds(state.db)) Store.save(state.db);
     updateAdminNewBadges();
+    updateChromeStatus();
     $$('[data-bind="shopName"]').forEach((node) => { node.textContent = state.db.settings.shopName || 'Safeway Car Rentals'; });
     renderTab(state.tab);
+    if (el.connectDialog && el.connectDialog.open) renderConnectDialog();
   }
 
   // ---------- OVERVIEW ----------
@@ -524,10 +767,16 @@
   function renderOverview() {
     const db = state.db;
     const today = Store.todayIso();
+    const live = isLiveConnected();
     const dateNode = $('#overview-date');
-    if (dateNode) dateNode.textContent = fmtTodayLong.format(new Date()) + ' · ข้อมูลเก็บในเบราว์เซอร์นี้ (ตัวอย่างสำหรับพรีวิว)';
+    if (dateNode) {
+      dateNode.textContent = live
+        ? `${fmtTodayLong.format(new Date())} · เชื่อมต่อข้อมูลจริงจากเซิร์ฟเวอร์ Safeway`
+        : `${fmtTodayLong.format(new Date())} · โหมดตัวอย่าง (เชื่อมต่อ LINE แอดมินเพื่อดึงข้อมูลจริงทั้งหมด)`;
+    }
 
-    const bookings = db.bookings || [];
+    const bookings = activeBookings();
+    const vehicles = activeVehicles();
     const byStatus = (st) => bookings.filter((b) => b.status === st);
     const newOnes = byStatus('new');
     const pending = byStatus('pending');
@@ -536,6 +785,8 @@
     const pickupsToday = confirmed.filter((b) => b.pickup === today);
     const returnsToday = picked.filter((b) => Store.normEnd(b) === today);
     const month = today.slice(0, 7);
+    const { first, days, nextFirst } = monthDays(month);
+    let monthBilled = 0;
     let monthPaid = 0;
     let monthOutstanding = 0;
     let heldDeposit = 0;
@@ -543,37 +794,60 @@
       if (b.status === 'cancelled') return;
       const t = Store.calcTotals(b);
       if ((b.pickup || '').slice(0, 7) === month) {
+        monthBilled += t.total;
         monthPaid += t.paid;
         monthOutstanding += t.balance;
       }
       if (b.depositStatus === 'held') heldDeposit += t.deposit;
     });
 
-    // Alerts
+    // Fleet utilization today & this month
+    const readyVehicles = vehicles.filter((v) => v.status === 'ready');
+    const busyTodayIds = new Set(
+      bookings.filter((b) => Store.isBlocking(b) && b.vehicleId && b.pickup <= today && today < Store.normEnd(b)).map((b) => b.vehicleId),
+    );
+    const freeTodayCount = readyVehicles.filter((v) => !busyTodayIds.has(v.id)).length;
+    let occupiedMonthDays = 0;
+    readyVehicles.forEach((v) => {
+      const set = new Set();
+      bookings.forEach((b) => {
+        if (b.vehicleId !== v.id || !['pending', 'confirmed', 'picked_up', 'returned', 'closed'].includes(b.status) || !Store.isIso(b.pickup)) return;
+        const s = b.pickup > first ? b.pickup : first;
+        const e = Store.normEnd(b) < nextFirst ? Store.normEnd(b) : nextFirst;
+        let cur = s;
+        while (cur < e) { set.add(cur); cur = Store.addDays(cur, 1); }
+      });
+      occupiedMonthDays += set.size;
+    });
+    const monthUtilPct = readyVehicles.length ? Math.round((occupiedMonthDays / (readyVehicles.length * days)) * 100) : 0;
+
+    // Collapsible unified Alert Center
     const alerts = [];
     const blockingPairs = new Set();
     bookings.forEach((b) => {
       if (!Store.BLOCKING.includes(b.status)) return;
       Store.conflictsFor(db, b, b.id).forEach((other) => {
+        if (isLiveConnected() && !state.showDemoInLive && other.demo && !other.serverSynced) return;
         const key = [b.id, other.id].sort().join('|');
         if (blockingPairs.has(key)) return;
         blockingPairs.add(key);
-        alerts.push({ tone: 'danger', text: `พบรายการที่กันคิวซ้อนกัน: ${conflictSummaryText(b)} กับ ${conflictSummaryText(other)}`, bookingId: b.id });
+        alerts.push({ tone: 'danger', kind: 'คิวชน', text: `พบรายการกันคิวซ้อนกัน: ${conflictSummaryText(b)} กับ ${conflictSummaryText(other)}`, bookingId: b.id });
       });
     });
-    bookings.filter((b) => b.status === 'new').forEach((b) => {
+    newOnes.forEach((b) => {
       const hints = Store.requestConflictHints(db, b);
-      if (!hints.conflicts.length) return;
-      const names = hints.conflicts.map((o) => o.ref).join(', ');
+      const relevant = hints.conflicts.filter((o) => !(isLiveConnected() && !state.showDemoInLive && o.demo && !o.serverSynced));
+      if (!relevant.length) return;
       alerts.push({
         tone: 'warn',
-        text: `คำขอ ${esc(b.ref)} (${esc(b.customer.name || 'ไม่ระบุชื่อ')} · ${thaiDate(b.pickup)} → ${thaiDate(b.return)}) อาจชนคิวกับการจองที่กันไว้แล้ว: ${esc(names)} — ตรวจก่อนยืนยันหรือเลือกรถคันอื่น`,
+        kind: 'อาจชนคิว',
+        text: `คำขอ ${esc(b.ref)} (${esc(b.customer.name || 'ไม่ระบุชื่อ')} · ${thaiDate(b.pickup)} → ${thaiDate(b.return)}) อาจชนกับ ${esc(relevant.map((o) => o.ref).join(', '))}`,
         bookingId: b.id,
       });
     });
     pending.forEach((b) => {
       if (b.pickup && b.pickup <= Store.addDays(today, 2)) {
-        alerts.push({ tone: 'warn', text: `รายการ ${esc(b.ref)} ยังเป็น “กันคิวชั่วคราว” แต่ใกล้วันรับรถ (${esc(timeRange(b))}) — ควรติดตามยืนยัน`, bookingId: b.id });
+        alerts.push({ tone: 'warn', kind: 'ใกล้วันรับ', text: `รายการ ${esc(b.ref)} ยังเป็น “กันคิวชั่วคราว” แต่ใกล้วันรับรถ (${esc(timeRange(b))})`, bookingId: b.id });
       }
     });
     bookings.forEach((b) => {
@@ -581,59 +855,133 @@
       if (!late) return;
       alerts.push({
         tone: 'danger',
-        text: `เลยกำหนดคืนรถ: ${esc(b.ref)} (${esc(b.customer.name || 'ไม่ระบุชื่อ')} · ${esc(vehicleLabel(b.vehicleId) || b.preferredModel || 'ไม่ระบุรถ')}) คืนช้าแล้ว ${esc(formatMinutes(late.minutes))} — ต้องบันทึกคืนรถก่อนส่งมอบคิวดัดไป`,
-        bookingId: b.id,
-      });
-      Store.unreturnedForVehicle(db, b.vehicleId, b.id).forEach(() => {});
-    });
-    bookings.forEach((b) => {
-      if (!['pending', 'confirmed'].includes(b.status) || !b.vehicleId) return;
-      const stillOut = Store.unreturnedForVehicle(db, b.vehicleId, b.id);
-      if (!stillOut.length) return;
-      alerts.push({
-        tone: 'warn',
-        text: `คิว ${esc(b.ref)} ใช้รถ ${esc(vehicleLabel(b.vehicleId) || '')} ที่ยังไม่คืนจาก ${esc(stillOut.map((o) => o.ref).join(', '))} — ยังส่งมอบซ้ำไม่ได้จนกว่าจะบันทึกคืนรถ`,
+        kind: 'คืนช้า',
+        text: `เลยกำหนดคืนรถ: ${esc(b.ref)} (${esc(b.customer.name || 'ไม่ระบุชื่อ')} · ${esc(vehicleLabel(b.vehicleId) || b.preferredModel || 'ไม่ระบุรถ')}) คืนช้าแล้ว ${esc(formatMinutes(late.minutes))}`,
         bookingId: b.id,
       });
     });
-    (db.vehicles || []).forEach((v) => {
+    vehicles.forEach((v) => {
       if (v.status !== 'ready') {
-        alerts.push({ tone: 'info', text: `รถ ${esc(v.name)} อยู่ในสถานะ “${VEHICLE_STATUS_LABEL[v.status] || v.status}” — จะไม่ถูกเสนอเป็นรถว่าง`, bookingId: '' });
+        alerts.push({ tone: 'info', kind: 'รถไม่พร้อม', text: `รถ ${esc(v.name)} อยู่ในสถานะ “${VEHICLE_STATUS_LABEL[v.status] || v.status}”`, bookingId: '' });
       }
-      Store.vehicleClosures(v).forEach((c) => {
-        const sp = new Date(c.range.start + 7 * 3600000).toISOString();
-        const ep = new Date(c.range.end + 7 * 3600000).toISOString();
-        alerts.push({ tone: 'info', text: `รถ ${esc(v.name)} ปิดซ่อม/พักรถ ${esc(sp.slice(0, 10))} ${esc(sp.slice(11, 16))} → ${esc(ep.slice(0, 10))} ${esc(ep.slice(11, 16))}${c.reason ? ' · ' + esc(c.reason) : ''}`, bookingId: '' });
-      });
     });
+
     const alertsNode = $('#overview-alerts');
     if (alertsNode) {
-      alertsNode.innerHTML = alerts.length
-        ? alerts.map((a) => `<div class="admin-alert admin-alert--${a.tone}"><span>${a.text}</span>${a.bookingId ? `<button type="button" class="admin-text-link" data-open-booking="${esc(a.bookingId)}">เปิดรายการ</button>` : ''}</div>`).join('')
-        : '';
+      if (!alerts.length) {
+        alertsNode.innerHTML = '';
+      } else {
+        const dangerCount = alerts.filter((a) => a.tone === 'danger').length;
+        const warnCount = alerts.filter((a) => a.tone === 'warn').length;
+        const infoCount = alerts.filter((a) => a.tone === 'info').length;
+        alertsNode.innerHTML = `
+          <div class="studio-alert-bar${dangerCount ? ' has-danger' : ''}">
+            <button type="button" class="studio-alert-summary" data-action="toggle-alerts" aria-expanded="${String(Boolean(state.alertsExpanded))}">
+              <span class="studio-alert-summary-left">
+                <span class="studio-alert-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </span>
+                <strong>แจ้งเตือนต้องตรวจสอบ ${alerts.length} รายการ</strong>
+                <span class="studio-alert-pills">
+                  ${dangerCount ? `<span class="studio-alert-pill is-danger">ด่วน ${dangerCount}</span>` : ''}
+                  ${warnCount ? `<span class="studio-alert-pill is-warn">ควรตรวจ ${warnCount}</span>` : ''}
+                  ${infoCount ? `<span class="studio-alert-pill is-info">แจ้งทราบ ${infoCount}</span>` : ''}
+                </span>
+              </span>
+              <span class="studio-alert-toggle-text">${state.alertsExpanded ? 'ซ่อนรายละเอียด ▴' : 'ดูรายละเอียด ▾'}</span>
+            </button>
+            <div class="studio-alert-list"${state.alertsExpanded ? '' : ' hidden'}>
+              ${alerts.map((a) => `<div class="studio-alert-item is-${a.tone}"><span>${a.text}</span>${a.bookingId ? `<button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-open-booking="${esc(a.bookingId)}">เปิดรายการ</button>` : ''}</div>`).join('')}
+            </div>
+          </div>`;
+      }
     }
+
+    // 4 Hero KPI Cards
+    const slipReviewCount = bookings.filter((b) => bookingWorkflowInfo(b).key === 'deposit_review').length;
+    const lessorWaitCount = bookings.filter((b) => b.awaitingLessor).length;
+    const actionTotal = newOnes.length + slipReviewCount + lessorWaitCount;
+    const paidPct = monthBilled > 0 ? Math.min(100, Math.round((monthPaid / monthBilled) * 100)) : 0;
 
     const kpisNode = $('#overview-kpis');
     if (kpisNode) {
-      const cards = [
-        { label: 'รอตรวจ', value: newOnes.length, sub: 'คำขอใหม่', tone: 'new', tab: 'bookings', preset: 'new' },
-        { label: 'กันคิวชั่วคราว', value: pending.length, sub: 'รอติดตามยืนยัน', tone: 'pending', tab: 'bookings', preset: 'pending' },
-        { label: 'ยืนยันแล้ว', value: confirmed.length, sub: 'รอรับรถ', tone: 'confirmed', tab: 'bookings', preset: 'confirmed' },
-        { label: 'กำลังเช่า', value: picked.length, sub: 'ยังไม่คืนรถ', tone: 'picked', tab: 'bookings', preset: 'picked_up' },
-        { label: 'รับรถวันนี้', value: pickupsToday.length, sub: thaiDate(today), tone: 'today', tab: 'calendar', preset: '' },
-        { label: 'คืนรถวันนี้', value: returnsToday.length, sub: thaiDate(today), tone: 'today', tab: 'calendar', preset: '' },
-      ];
-      kpisNode.innerHTML = cards.map((c) => `
-        <button type="button" class="admin-kpi admin-kpi--btn admin-kpi--${c.tone}" data-kpi-tab="${c.tab}" data-kpi-preset="${c.preset}">
-          <span class="admin-kpi-label">${esc(c.label)}</span>
-          <strong>${c.value}</strong>
-          <span class="admin-kpi-sub">${esc(c.sub)}</span>
-        </button>`).join('') + `
-        <div class="admin-finance-strip">
-          <span><small>ยอดรับชำระแล้ว (คิวดึงในเดือนนี้)</small><strong>${money(monthPaid)} บาท</strong></span>
-          <span><small>ยอดค้างรับ (เดือนนี้)</small><strong>${money(monthOutstanding)} บาท</strong></span>
-          <span><small>เงินประกันที่ถืออยู่</small><strong>${money(heldDeposit)} บาท</strong></span>
-        </div>`;
+      kpisNode.innerHTML = `
+        <button type="button" class="studio-kpi studio-kpi--emerald" data-kpi-tab="reports">
+          <div class="studio-kpi-top">
+            <span class="studio-kpi-label">ยอดรับชำระเดือนนี้</span>
+            <span class="studio-kpi-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+          </div>
+          <div class="studio-kpi-val">฿${money(monthPaid)}</div>
+          <div class="studio-kpi-bar"><i style="width:${paidPct}%"></i></div>
+          <span class="studio-kpi-sub">เก็บแล้ว ${paidPct}% · ค้างรับ ฿${money(monthOutstanding)} · ประกัน ฿${money(heldDeposit)}</span>
+        </button>
+
+        <button type="button" class="studio-kpi ${actionTotal > 0 ? 'studio-kpi--amber' : 'studio-kpi--sky'}" data-kpi-tab="bookings" data-kpi-preset="${newOnes.length ? 'new' : 'all'}">
+          <div class="studio-kpi-top">
+            <span class="studio-kpi-label">งานรอจัดการด่วน</span>
+            <span class="studio-kpi-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+          </div>
+          <div class="studio-kpi-val">${actionTotal}</div>
+          <span class="studio-kpi-sub">รอตรวจ ${newOnes.length} · สลิป ${slipReviewCount} · รอร้านเซ็น ${lessorWaitCount}</span>
+        </button>
+
+        <button type="button" class="studio-kpi" data-kpi-tab="fleet">
+          <div class="studio-kpi-top">
+            <span class="studio-kpi-label">สถานะรถวันนี้</span>
+            <span class="studio-kpi-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 16v-4l2.1-4.1A2 2 0 0 1 7.9 6.8h8.2a2 2 0 0 1 1.8 1.1L20 12v4"/><path d="M2.5 16h19"/><circle cx="7" cy="17.3" r="1.8"/><circle cx="17" cy="17.3" r="1.8"/></svg></span>
+          </div>
+          <div class="studio-kpi-val">${freeTodayCount}/${readyVehicles.length} ว่าง</div>
+          <div class="studio-kpi-bar"><i style="width:${Math.min(100, monthUtilPct)}%"></i></div>
+          <span class="studio-kpi-sub">กำลังเช่า ${picked.length} · ยืนยันรอรับ ${confirmed.length} · ใช้รถเดือนนี้ ${monthUtilPct}%</span>
+        </button>
+
+        <button type="button" class="studio-kpi studio-kpi--sky" data-kpi-tab="calendar">
+          <div class="studio-kpi-top">
+            <span class="studio-kpi-label">รับ–คืนรถวันนี้</span>
+            <span class="studio-kpi-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span>
+          </div>
+          <div class="studio-kpi-val">${pickupsToday.length + returnsToday.length} คิว</div>
+          <span class="studio-kpi-sub">ส่งมอบ ${pickupsToday.length} คัน · รับคืน ${returnsToday.length} คัน (${thaiDate(today)})</span>
+        </button>`;
+    }
+
+    // Priority Action Queue (visual cards with car thumbnails & 1-click button)
+    const priorityItems = bookings
+      .filter((b) => b.status === 'new' || b.status === 'pending' || bookingWorkflowInfo(b).key === 'deposit_review' || b.awaitingLessor)
+      .sort((a, b) => {
+        const rank = (x) => (x.status === 'new' ? 0 : bookingWorkflowInfo(x).key === 'deposit_review' ? 1 : x.awaitingLessor ? 2 : 3);
+        return rank(a) - rank(b) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      })
+      .slice(0, 6);
+    const newNode = $('#overview-new');
+    if (newNode) {
+      if (!priorityItems.length) {
+        newNode.innerHTML = '<div class="admin-empty admin-empty--sm"><strong>เคลียร์งานด่วนครบแล้ว</strong><p>ยังไม่มีคำขอใหม่ สลิปรอตรวจ หรือใบจองที่รอร้านลงนาม</p></div>';
+      } else {
+        newNode.innerHTML = `<div class="studio-queue-list">${priorityItems.map((b) => {
+          const t = Store.calcTotals(b);
+          const carName = vehicleLabel(b.vehicleId) || b.preferredModel || 'ให้ร้านแนะนำรถ';
+          const thumb = vehicleImage(b.vehicleId, b.preferredModel);
+          const wf = bookingWorkflowInfo(b);
+          const cta = b.status === 'new' ? 'ตรวจ & อนุมัติ' : wf.key === 'deposit_review' ? 'ตรวจสลิป' : b.awaitingLessor ? 'เซ็นใบจอง' : 'เปิดจัดการ';
+          return `<article class="studio-queue-card">
+            <img class="studio-car-thumb" src="${esc(thumb)}" alt="" loading="lazy">
+            <div class="studio-queue-main">
+              <div class="studio-queue-top">
+                <strong>${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')}</strong>
+                ${statusBadge(b)}
+                ${demoBadge(b)}
+              </div>
+              <div class="studio-queue-meta">${esc(b.ref)} · ${esc(carName)} · ${thaiDate(b.pickup)} → ${thaiDate(b.return)}</div>
+              <div class="studio-queue-top">${workflowBadge(b)} ${sourceBadge(b)}</div>
+            </div>
+            <div class="studio-queue-actions">
+              <span class="studio-queue-price">฿${money(t.total)}</span>
+              <button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-open-booking="${esc(b.id)}">${esc(cta)}</button>
+            </div>
+          </article>`;
+        }).join('')}</div>`;
+      }
     }
 
     // Today board
@@ -653,58 +1001,80 @@
       todayNode.innerHTML = block('รับรถวันนี้', pickupsToday, 'ไม่มีลูกค้ารับรถวันนี้', 'pickup') + block('คืนรถวันนี้', returnsToday, 'ไม่มีลูกค้าคืนรถวันนี้', 'return');
     }
 
-    // New requests
-    const newItems = newOnes.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 5);
-    const newNode = $('#overview-new');
-    if (newNode) {
-      newNode.innerHTML = newItems.length ? `<div class="today-list">${newItems.map((b) => `
-        <button type="button" class="today-item" data-open-booking="${esc(b.id)}">
-          <span class="today-item-main"><strong>${esc(b.customer.name || 'ไม่ระบุชื่อ (ยังไม่กรอกชื่อ)')} ${demoBadge(b)}</strong><small>${esc(b.ref)} · ${sourceBadge(b)} · ${thaiDate(b.pickup)} → ${thaiDate(b.return)}</small></span>
-          <span class="today-item-side">${statusBadge(b)}<small>${esc(b.preferredModel || 'ให้ร้านแนะนำรถ')}</small></span>
-        </button>`).join('')}</div>` : '<p class="admin-empty admin-empty--sm">ยังไม่มีคำขอใหม่จากหน้าเว็บหรือ LINE</p>';
+    // Mini Insights (Top cars + conversion)
+    const insightsNode = $('#overview-insights');
+    if (insightsNode) {
+      const activeList = bookings.filter((b) => b.status !== 'cancelled');
+      const confirmedTotal = bookings.filter((b) => ['confirmed', 'picked_up', 'returned', 'closed'].includes(b.status)).length;
+      const convRate = bookings.length ? Math.round((confirmedTotal / bookings.length) * 100) : 0;
+      const carStats = vehicles.map((v) => {
+        const list = activeList.filter((b) => b.vehicleId === v.id);
+        const rev = list.reduce((s, b) => s + Store.calcTotals(b).total, 0);
+        return { v, count: list.length, rev };
+      }).sort((a, b) => b.rev - a.rev || b.count - a.count).slice(0, 3);
+      const maxRev = Math.max(1, ...carStats.map((x) => x.rev));
+      const custDir = buildCustomerDirectory();
+      const repeatCust = custDir.filter((c) => c.bookingCount >= 2).length;
+      insightsNode.innerHTML = `
+        <div class="studio-insight-list">
+          ${carStats.map((row) => `
+            <div class="studio-insight-row">
+              <img src="${esc(vehicleImage(row.v))}" alt="" loading="lazy">
+              <div class="studio-insight-mid">
+                <strong>${esc(row.v.short || row.v.name)}</strong>
+                <div class="studio-insight-bar"><i style="width:${Math.max(row.rev > 0 ? 10 : 0, Math.round((row.rev / maxRev) * 100))}%"></i></div>
+              </div>
+              <div class="studio-insight-val">฿${money(row.rev)}<small>${row.count} คิว</small></div>
+            </div>`).join('') || '<p class="admin-empty admin-empty--sm">ยังไม่มีสถิติรถ</p>'}
+        </div>
+        <div class="studio-cust-stats" style="margin-top:14px">
+          <div><span>อัตราปิดการจอง</span><strong>${convRate}%</strong></div>
+          <div><span>ลูกค้าทั้งหมด</span><strong>${custDir.length} ราย</strong></div>
+          <div><span>ลูกค้าประจำ</span><strong>${repeatCust} ราย</strong></div>
+        </div>`;
     }
 
-    // 7-day availability strip
+    // Visual 7-day Fleet Matrix
     const weekNode = $('#overview-week');
     if (weekNode) {
-      const vehicles = (db.vehicles || []);
-      let html = '<div class="week-grid">';
+      const dayCols = [];
       for (let i = 0; i < 7; i++) {
-        const day = Store.addDays(today, i);
-        const label = i === 0 ? 'วันนี้' : fmtWeekday.format(new Date(day + 'T00:00:00Z'));
-        html += `<button type="button" class="week-day${i === 0 ? ' is-today' : ''}" data-week-day="${day}">
-          <span class="week-day-head"><b>${esc(label)}</b><small>${thaiDate(day)}</small></span>
-          <span class="week-day-list">`;
-        if (!vehicles.length) html += '<span class="week-pill week-pill--off">ยังไม่มีรถในร้าน</span>';
-        vehicles.forEach((v) => {
-          if (v.status !== 'ready') {
-            html += `<span class="week-pill week-pill--off">${esc(v.short || v.name)} · ${esc(VEHICLE_STATUS_LABEL[v.status] || v.status)}</span>`;
-            return;
-          }
-          const dayStart = Store.toBangkokMs(day, '00:00');
-          const dayEnd = dayStart + 86400000;
-          const closed = Store.vehicleClosures(v).some((c) => dayStart < c.range.end && c.range.start < dayEnd);
-          if (closed) {
-            html += `<span class="week-pill week-pill--off">${esc(v.short || v.name)} · ปิดซ่อม</span>`;
-            return;
-          }
-          const busy = bookings.find((b) => Store.isBlocking(b) && b.vehicleId === v.id && b.pickup <= day && day < Store.normEnd(b));
-          if (busy) {
-            html += `<span class="week-pill week-pill--busy st-${(Store.STATUS[busy.status] || {}).tone || 'confirmed'}"><i class="st-dot"></i>${esc(v.short || v.name)} · ${esc(busy.customer.name || busy.ref)}${busy.pickupTime || busy.returnTime ? ' · ' + esc(busy.pickupTime || '00:00') + '–' + esc(busy.returnTime || '00:00') : ''}</span>`;
-          } else {
-            html += `<span class="week-pill week-pill--free">${esc(v.short || v.name)} · ว่าง</span>`;
-          }
-        });
-        html += '</span></button>';
+        const iso = Store.addDays(today, i);
+        dayCols.push({ iso, label: i === 0 ? 'วันนี้' : fmtWeekday.format(new Date(iso + 'T00:00:00Z')), short: iso.slice(8) + '/' + iso.slice(5, 7), isToday: i === 0 });
       }
-      html += '</div>';
-      weekNode.innerHTML = html;
+      if (!vehicles.length) {
+        weekNode.innerHTML = '<p class="admin-empty admin-empty--sm">ยังไม่มีรถในร้าน</p>';
+      } else {
+        weekNode.innerHTML = `<div class="studio-week-wrap"><table class="studio-week-matrix">
+          <thead><tr><th>รถในร้าน (${vehicles.length} คัน)</th>${dayCols.map((d) => `<th class="${d.isToday ? 'is-today' : ''}">${esc(d.label)}<br><small>${esc(d.short)}</small></th>`).join('')}</tr></thead>
+          <tbody>
+            ${vehicles.map((v) => `<tr>
+              <td><div class="studio-week-car"><img src="${esc(vehicleImage(v))}" alt="" loading="lazy"><div><strong>${esc(v.short || v.name)}</strong><small>${v.dailyRate ? '฿' + money(v.dailyRate) + '/วัน' : '—'}</small></div></div></td>
+              ${dayCols.map((d) => {
+                if (v.status !== 'ready') return `<td class="studio-week-cell"><button type="button" class="studio-week-slot is-off" data-week-day="${d.iso}">${esc(VEHICLE_STATUS_LABEL[v.status] || 'พัก')}</button></td>`;
+                const dayStart = Store.toBangkokMs(d.iso, '00:00');
+                const dayEnd = dayStart + 86400000;
+                if (Store.vehicleClosures(v).some((c) => dayStart < c.range.end && c.range.start < dayEnd)) {
+                  return `<td class="studio-week-cell"><button type="button" class="studio-week-slot is-off" data-week-day="${d.iso}">ปิดซ่อม</button></td>`;
+                }
+                const busy = bookings.find((b) => Store.isBlocking(b) && b.vehicleId === v.id && b.pickup <= d.iso && d.iso < Store.normEnd(b));
+                if (busy) {
+                  const who = (busy.customer && busy.customer.name ? busy.customer.name.replace(/\s*\(ตัวอย่าง\)\s*/, '') : busy.ref.slice(-4)).slice(0, 12);
+                  const cls = busy.status === 'picked_up' ? 'is-picked' : 'is-busy';
+                  return `<td class="studio-week-cell"><button type="button" class="studio-week-slot ${cls}" data-open-booking="${esc(busy.id)}" title="${esc(busy.ref + ' · ' + (busy.customer.name || '') + ' · ' + timeRange(busy))}">${esc(who)}</button></td>`;
+                }
+                return `<td class="studio-week-cell"><button type="button" class="studio-week-slot is-free" data-week-day="${d.iso}" title="ว่าง · คลิกเปิดปฏิทิน">ว่าง</button></td>`;
+              }).join('')}
+            </tr>`).join('')}
+          </tbody>
+        </table></div>`;
+      }
     }
 
     // Activity
     const actNode = $('#overview-activity');
     if (actNode) {
-      const items = (db.activity || []).slice(0, 8);
+      const items = (db.activity || []).slice(0, 6);
       actNode.innerHTML = items.length
         ? items.map((a) => `<div class="admin-timeline-row"><span class="admin-timeline-dot"></span><span class="admin-timeline-main">${esc(a.label)}</span><time>${esc(thaiDateTime(a.at))}</time></div>`).join('')
         : '<p class="admin-empty admin-empty--sm">ยังไม่มีความเคลื่อนไหว</p>';
@@ -719,9 +1089,8 @@
     const sort = $('#booking-sort'); if (sort) sort.value = state.filters.sort;
   }
   function filteredBookings() {
-    const db = state.db;
     const q = state.filters.q.trim().toLowerCase();
-    let list = (db.bookings || []).slice();
+    let list = activeBookings().slice();
     if (state.filters.status !== 'all') list = list.filter((b) => b.status === state.filters.status);
     if (state.filters.source !== 'all') list = list.filter((b) => b.source === state.filters.source);
     if (q) {
@@ -736,10 +1105,24 @@
     return list;
   }
   function renderBookings() {
+    const all = activeBookings();
+    const pillsNode = $('#booking-status-pills');
+    if (pillsNode) {
+      const pillDefs = [
+        { key: 'all', label: 'ทั้งหมด', count: all.length },
+        { key: 'new', label: 'รอตรวจ', count: all.filter((b) => b.status === 'new').length },
+        { key: 'pending', label: 'กันคิวชั่วคราว', count: all.filter((b) => b.status === 'pending').length },
+        { key: 'confirmed', label: 'ยืนยันแล้ว', count: all.filter((b) => b.status === 'confirmed').length },
+        { key: 'picked_up', label: 'กำลังเช่า', count: all.filter((b) => b.status === 'picked_up').length },
+        { key: 'returned', label: 'คืนรถแล้ว', count: all.filter((b) => b.status === 'returned').length },
+        { key: 'closed', label: 'ปิดงาน', count: all.filter((b) => b.status === 'closed').length },
+        { key: 'cancelled', label: 'ยกเลิก', count: all.filter((b) => b.status === 'cancelled').length },
+      ];
+      pillsNode.innerHTML = pillDefs.map((p) => `<button type="button" class="studio-filter-pill${state.filters.status === p.key ? ' is-active' : ''}" data-booking-pill="${p.key}">${esc(p.label)}<b>${p.count}</b></button>`).join('');
+    }
     const list = filteredBookings();
-    const total = (state.db.bookings || []).length;
     const countNode = $('#booking-count');
-    if (countNode) countNode.textContent = `แสดง ${list.length} จาก ${total} รายการ` + (state.filters.q ? ` · ค้นหา “${state.filters.q}”` : '');
+    if (countNode) countNode.textContent = `แสดง ${list.length} จาก ${all.length} รายการ` + (state.filters.q ? ` · ค้นหา “${state.filters.q}”` : '');
     const listNode = $('#booking-list');
     if (!listNode) return;
     if (!list.length) {
@@ -747,8 +1130,8 @@
         <strong>ยังไม่พบรายการที่ตรงเงื่อนไข</strong>
         <p>ลองล้างตัวกรอง หรือเพิ่มการจองด้วยมือสำหรับลูกค้าที่โทร/มาคุยหน้าร้าน</p>
         <div class="admin-empty-actions">
-          <button type="button" class="btn btn-outline-navy btn-sm" data-action="clear-booking-filters">ล้างตัวกรอง</button>
-          <button type="button" class="btn btn-gold btn-sm" data-action="open-manual">เพิ่มการจองด้วยมือ</button>
+          <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-action="clear-booking-filters">ล้างตัวกรอง</button>
+          <button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-action="open-manual">เพิ่มการจองด้วยมือ</button>
         </div>
       </div>`;
       return;
@@ -756,18 +1139,31 @@
     listNode.innerHTML = list.map((b) => {
       const t = Store.calcTotals(b);
       const vehicle = vehicleLabel(b.vehicleId) || b.preferredModel || 'ให้ร้านแนะนำรถ';
-      return `<button type="button" class="booking-row" data-open-booking="${esc(b.id)}">
-        <span class="booking-row-main">
-          <span class="booking-row-ref"><strong>${esc(b.ref)}</strong> ${workflowBadge(b)} ${demoBadge(b)} ${sourceBadge(b)} ${payBadge(b)}</span>
-          <span class="booking-row-name">${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')} <small>${esc(b.customer.phone || b.customer.lineId || 'ไม่มีข้อมูลติดต่อ')}</small></span>
-          <span class="booking-row-car">${esc(vehicle)} <small>${TYPE_LABEL[b.type] || 'รายวัน'}${b.destinationProvinceName ? ' · ปลายทาง ' + esc(b.destinationProvinceName) : ''} · ${b.pickupTime ? 'รับ ' + esc(b.pickupTime) + ' ' : ''}${b.returnTime ? 'คืน ' + esc(b.returnTime) : ''}</small></span>
-          <span class="booking-row-date">${esc(dateRange(b))}</span>
-        </span>
-        <span class="booking-row-side">
-          ${statusBadge(b)}
-          <span class="booking-row-money"><strong>${money(t.total)} บาท</strong><small>${t.paid > 0 ? 'ชำระแล้ว ' + money(t.paid) : 'ยังไม่ชำระ'}${t.balance > 0 ? ' · ค้าง ' + money(t.balance) : ''}</small></span>
-        </span>
-      </button>`;
+      const thumb = vehicleImage(b.vehicleId, b.preferredModel);
+      return `<article class="studio-booking-card" data-open-booking="${esc(b.id)}" tabindex="0" role="button">
+        <img class="studio-booking-thumb" src="${esc(thumb)}" alt="" loading="lazy">
+        <div class="studio-booking-body">
+          <div class="studio-booking-head">
+            <span class="studio-booking-ref">${esc(b.ref)}</span>
+            ${statusBadge(b)}
+            ${workflowBadge(b)}
+            ${payBadge(b)}
+            ${sourceBadge(b)}
+            ${demoBadge(b)}
+          </div>
+          <div class="studio-booking-cust">${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')}<small>${esc(b.customer.phone || b.customer.lineId || 'ไม่มีข้อมูลติดต่อ')}</small></div>
+          <div class="studio-booking-info">
+            <span>${esc(vehicle)} (${TYPE_LABEL[b.type] || 'รายวัน'})</span>
+            <span>${esc(dateRange(b))}</span>
+            ${b.destinationProvinceName ? `<span>ปลายทาง ${esc(b.destinationProvinceName)}</span>` : ''}
+          </div>
+        </div>
+        <div class="studio-booking-side">
+          <span class="studio-booking-total">฿${money(t.total)}</span>
+          <span class="studio-booking-paid">${t.paid > 0 ? 'ชำระแล้ว ฿' + money(t.paid) : 'ยังไม่ชำระ'}${t.balance > 0 ? ' · ค้าง ฿' + money(t.balance) : ''}</span>
+          <span class="studio-btn studio-btn--ghost studio-btn--sm">เปิดจัดการ</span>
+        </div>
+      </article>`;
     }).join('');
   }
 
@@ -817,9 +1213,10 @@
       return `${b.pickupTime || '00:00'}–${b.returnTime || '00:00'}`;
     }
 
+    const bookings = activeBookings();
     function eventsFor(filterFn) {
       const events = [];
-      (db.bookings || []).forEach((b) => {
+      bookings.forEach((b) => {
         if (b.status === 'cancelled') return;
         if (!filterFn(b)) return;
         if (!Store.isIso(b.pickup)) return;
@@ -898,7 +1295,34 @@
       return { status: 'partial', note: `ว่างบางช่วง ${freeText}`, freeText };
     }
 
-    const vehicles = (db.vehicles || []).slice().sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)));
+    const vehicles = activeVehicles().slice().sort((a, b) => Number(Boolean(a.demo)) - Number(Boolean(b.demo)));
+    const monthBookings = bookings.filter((b) => b.status !== 'cancelled' && Store.isIso(b.pickup) && b.pickup < nextFirst && Store.normEnd(b) > first);
+    const readyCount = vehicles.filter((v) => v.status === 'ready').length;
+    let totalOccDays = 0;
+    let topCarName = '—';
+    let topCarDays = 0;
+    const occByVehicle = new Map();
+    vehicles.forEach((v) => {
+      const dSet = new Set();
+      monthBookings.forEach((b) => {
+        if (b.vehicleId !== v.id || !Store.isBlocking(b)) return;
+        let cur = b.pickup > first ? b.pickup : first;
+        const end = Store.normEnd(b) < nextFirst ? Store.normEnd(b) : nextFirst;
+        while (cur < end) { dSet.add(cur); cur = Store.addDays(cur, 1); }
+      });
+      occByVehicle.set(v.id, dSet.size);
+      if (v.status === 'ready') totalOccDays += dSet.size;
+      if (dSet.size > topCarDays) { topCarDays = dSet.size; topCarName = v.short || v.name; }
+    });
+    const avgOccPct = readyCount ? Math.round((totalOccDays / (readyCount * days)) * 100) : 0;
+    const calSummary = $('#cal-summary');
+    if (calSummary) {
+      calSummary.innerHTML = `
+        <div class="studio-cal-stat"><span>คิวในเดือน ${esc(thaiMonth(ym))}</span><strong>${monthBookings.length} รายการ</strong></div>
+        <div class="studio-cal-stat"><span>อัตราการใช้รถเฉลี่ย</span><strong>${avgOccPct}%</strong></div>
+        <div class="studio-cal-stat"><span>รถที่มีคิวหนาแน่นสุด</span><strong>${esc(topCarName)}${topCarDays ? ' (' + topCarDays + ' วัน)' : ''}</strong></div>`;
+    }
+
     let html = `<div class="cal-scroll" role="region" aria-label="ปฏิทินรถประจำเดือน ${esc(thaiMonth(ym))}" tabindex="0">
       <div class="cal-inner" style="--days:${days}">${head.join('')}`;
 
@@ -912,11 +1336,17 @@
       const partials = avail.filter((a) => a.status === 'partial');
       const fulls = avail.filter((a) => a.status === 'full').length;
       const hasClosures = Store.vehicleClosures(v).length > 0;
+      const vOccPct = Math.round(((occByVehicle.get(v.id) || 0) / days) * 100);
       html += `<div class="cal-row${v.status !== 'ready' ? ' is-off' : ''}" style="--lanes:${lanes}">
         <div class="cal-label">
-          <strong>${esc(v.name)}</strong>
-          <small>${esc([v.plate ? 'ทะเบียน ' + v.plate : '', v.color || '', v.status !== 'ready' ? (VEHICLE_STATUS_LABEL[v.status] || v.status) : ''].filter(Boolean).join(' · ') || 'ยังไม่ระบุทะเบียน/สี')}</small>
-          <span class="cal-rate">${v.dailyRate ? money(v.dailyRate) + ' บาท/วัน' : 'ยังไม่ตั้งราคา'}${v.demo ? ' · <i class="admin-mini-tag">ตัวอย่าง</i>' : ''}</span>
+          <div class="cal-label-car">
+            <img src="${esc(vehicleImage(v))}" alt="" loading="lazy">
+            <div style="min-width:0">
+              <strong>${esc(v.short || v.name)}</strong>
+              <small>${esc([v.plate ? 'ทะเบียน ' + v.plate : '', v.color || '', v.status !== 'ready' ? (VEHICLE_STATUS_LABEL[v.status] || v.status) : ''].filter(Boolean).join(' · ') || 'พร้อมให้เช่า')}</small>
+            </div>
+          </div>
+          <span class="cal-rate">${v.dailyRate ? '฿' + money(v.dailyRate) + '/วัน' : 'ยังไม่ตั้งราคา'} <span class="cal-occ-pill">ใช้รถ ${vOccPct}%</span></span>
           ${Store.vehicleClosures(v).length ? '<small class="cal-closure-note">มีช่วงปิดซ่อม ' + Store.vehicleClosures(v).length + ' ช่วง</small>' : ''}
         </div>
         <div class="cal-days" style="--days:${days};--lanes:${lanes}">
@@ -956,66 +1386,333 @@
     view.innerHTML = html;
   }
 
+  // ---------- CUSTOMERS CRM ----------
+  function buildCustomerDirectory() {
+    const map = new Map();
+    const keyFor = (lineUserId, phone, email, name) => {
+      const uid = String(lineUserId || '').trim();
+      if (uid) return 'uid:' + uid;
+      const digits = String(phone || '').replace(/\D/g, '');
+      if (digits.length >= 8) return 'tel:' + digits;
+      const mail = String(email || '').trim().toLowerCase();
+      if (mail) return 'mail:' + mail;
+      return 'name:' + String(name || 'ไม่ระบุชื่อ').trim().toLowerCase();
+    };
+
+    const ensure = (key, seed) => {
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          lineUserId: seed.lineUserId || '',
+          name: seed.name || 'ไม่ระบุชื่อลูกค้า',
+          phone: seed.phone || '',
+          email: seed.email || '',
+          lineId: seed.lineId || '',
+          pictureUrl: seed.pictureUrl || '',
+          isFollowing: seed.isFollowing === true,
+          hasLine: Boolean(seed.lineUserId || seed.isFollowing),
+          joinedAt: seed.joinedAt || '',
+          lastSeenAt: seed.lastSeenAt || '',
+          bookingCount: 0,
+          completedCount: 0,
+          activeRental: false,
+          totalDays: 0,
+          totalSpend: 0,
+          totalPaid: 0,
+          totalBalance: 0,
+          idDocCount: 0,
+          slipCount: 0,
+          latestDate: '',
+          latestCar: '',
+          bookings: [],
+        });
+      }
+      const cur = map.get(key);
+      if (seed.name && (!cur.name || cur.name === 'ไม่ระบุชื่อลูกค้า' || cur.name === 'สมาชิก LINE')) cur.name = seed.name;
+      if (seed.phone && !cur.phone) cur.phone = seed.phone;
+      if (seed.email && !cur.email) cur.email = seed.email;
+      if (seed.lineId && !cur.lineId) cur.lineId = seed.lineId;
+      if (seed.pictureUrl && !cur.pictureUrl) cur.pictureUrl = seed.pictureUrl;
+      if (seed.lineUserId && !cur.lineUserId) { cur.lineUserId = seed.lineUserId; cur.hasLine = true; }
+      if (seed.isFollowing) { cur.isFollowing = true; cur.hasLine = true; }
+      if (seed.lastSeenAt && seed.lastSeenAt > cur.lastSeenAt) cur.lastSeenAt = seed.lastSeenAt;
+      return cur;
+    };
+
+    const serverCustomers = (typeof lineState !== 'undefined' && lineState.bootstrap && Array.isArray(lineState.bootstrap.customers))
+      ? lineState.bootstrap.customers
+      : [];
+    serverCustomers.forEach((c) => {
+      const k = keyFor(c.lineUserId, c.phone, c.email, c.displayName || c.name);
+      ensure(k, {
+        lineUserId: c.lineUserId || '',
+        name: c.displayName || c.name || 'สมาชิก LINE',
+        phone: c.phone || '',
+        email: c.email || '',
+        pictureUrl: c.pictureUrl || '',
+        isFollowing: Boolean(c.isFollowing),
+        joinedAt: c.joinedAt || '',
+        lastSeenAt: c.lastSeenAt || '',
+      });
+    });
+
+    activeBookings().forEach((b) => {
+      const cust = b.customer || {};
+      const k = keyFor(b.lineUserId, cust.phone, cust.email, cust.name);
+      const entry = ensure(k, {
+        lineUserId: b.lineUserId || '',
+        name: cust.name || 'ไม่ระบุชื่อลูกค้า',
+        phone: cust.phone || '',
+        email: cust.email || '',
+        lineId: cust.lineId || '',
+        lastSeenAt: b.updatedAt || b.createdAt || '',
+      });
+      const t = Store.calcTotals(b);
+      entry.bookings.push(b);
+      entry.bookingCount += 1;
+      if (['confirmed', 'picked_up', 'returned', 'closed'].includes(b.status)) entry.completedCount += 1;
+      if (b.status === 'picked_up') entry.activeRental = true;
+      if (b.status !== 'cancelled') {
+        entry.totalDays += Math.max(0, Store.rentalDays(b));
+        entry.totalSpend += Math.max(0, Number(t.total) || 0);
+        entry.totalPaid += Math.max(0, Number(t.paid) || 0);
+        entry.totalBalance += Math.max(0, Number(t.balance) || 0);
+      }
+      entry.idDocCount += Array.isArray(b.identityDocuments) ? b.identityDocuments.length : 0;
+      entry.slipCount += Array.isArray(b.slips) ? b.slips.length : 0;
+      const stamp = String(b.pickup || b.createdAt || '');
+      if (stamp > entry.latestDate) {
+        entry.latestDate = stamp;
+        entry.latestCar = vehicleLabel(b.vehicleId) || b.preferredModel || '';
+      }
+    });
+
+    return Array.from(map.values()).sort((a, b) => (b.totalSpend - a.totalSpend) || (b.bookingCount - a.bookingCount) || String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)));
+  }
+
+  function customerInitials(name) {
+    const clean = String(name || '').replace(/^(คุณ|นาย|นางสาว|นาง)\s*/i, '').trim();
+    return (clean.slice(0, 2) || 'SW').toUpperCase();
+  }
+
+  function renderCustomers() {
+    const all = buildCustomerDirectory();
+    const repeatCount = all.filter((c) => c.bookingCount >= 2).length;
+    const balanceCount = all.filter((c) => c.totalBalance > 0).length;
+    const activeCount = all.filter((c) => c.activeRental).length;
+    const lineCount = all.filter((c) => c.hasLine).length;
+    const buyers = all.filter((c) => c.totalSpend > 0);
+    const avgLtv = buyers.length ? Math.round(buyers.reduce((s, c) => s + c.totalSpend, 0) / buyers.length) : 0;
+
+    const kpiNode = $('#customers-kpis');
+    if (kpiNode) {
+      kpiNode.innerHTML = `
+        <div class="studio-kpi studio-kpi--sky">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">ลูกค้าทั้งหมด</span></div>
+          <div class="studio-kpi-val">${all.length} ราย</div>
+          <span class="studio-kpi-sub">เคยจองแล้ว ${buyers.length} ราย · เพื่อน LINE ${lineCount} ราย</span>
+        </div>
+        <div class="studio-kpi studio-kpi--emerald">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">ยอดเช่าเฉลี่ยต่อลูกค้า</span></div>
+          <div class="studio-kpi-val">฿${money(avgLtv)}</div>
+          <span class="studio-kpi-sub">คำนวณจากลูกค้าที่มีรายการเช่าจริง</span>
+        </div>
+        <div class="studio-kpi">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">ลูกค้าประจำ (2+ ครั้ง)</span></div>
+          <div class="studio-kpi-val">${repeatCount} ราย</div>
+          <span class="studio-kpi-sub">${all.length ? Math.round((repeatCount / all.length) * 100) : 0}% ของฐานลูกค้าทั้งหมด</span>
+        </div>
+        <div class="studio-kpi ${balanceCount ? 'studio-kpi--amber' : 'studio-kpi--emerald'}">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">มียอดค้างชำระ</span></div>
+          <div class="studio-kpi-val">${balanceCount} ราย</div>
+          <span class="studio-kpi-sub">กำลังเช่าอยู่ตอนนี้ ${activeCount} ราย</span>
+        </div>`;
+    }
+
+    const pillsNode = $('#customers-filter-pills');
+    if (pillsNode) {
+      const defs = [
+        { key: 'all', label: 'ทั้งหมด', count: all.length },
+        { key: 'repeat', label: 'ลูกค้าประจำ', count: repeatCount },
+        { key: 'active', label: 'กำลังเช่าอยู่', count: activeCount },
+        { key: 'balance', label: 'มียอดค้างชำระ', count: balanceCount },
+        { key: 'line', label: 'เชื่อมต่อ LINE OA', count: lineCount },
+      ];
+      pillsNode.innerHTML = defs.map((p) => `<button type="button" class="studio-filter-pill${state.customerFilter === p.key ? ' is-active' : ''}" data-customer-pill="${p.key}">${esc(p.label)}<b>${p.count}</b></button>`).join('');
+    }
+
+    const q = (state.customerQuery || '').trim().toLowerCase();
+    let list = all;
+    if (state.customerFilter === 'repeat') list = list.filter((c) => c.bookingCount >= 2);
+    else if (state.customerFilter === 'active') list = list.filter((c) => c.activeRental);
+    else if (state.customerFilter === 'balance') list = list.filter((c) => c.totalBalance > 0);
+    else if (state.customerFilter === 'line') list = list.filter((c) => c.hasLine);
+    if (q) {
+      list = list.filter((c) => [c.name, c.phone, c.email, c.lineId, c.latestCar].join(' ').toLowerCase().includes(q));
+    }
+
+    const countNode = $('#customers-count');
+    if (countNode) countNode.textContent = `แสดง ${list.length} จาก ${all.length} ราย`;
+    const listNode = $('#customers-list');
+    if (!listNode) return;
+    if (!list.length) {
+      listNode.innerHTML = '<div class="admin-empty" style="grid-column:1/-1"><strong>ไม่พบข้อมูลลูกค้าในกลุ่มนี้</strong><p>ลองล้างคำค้นหา หรือเชื่อมต่อ LINE แอดมินเพื่อซิงก์ฐานลูกค้าจริงจากเซิร์ฟเวอร์</p></div>';
+      return;
+    }
+
+    listNode.innerHTML = list.map((c) => {
+      const avatarHtml = c.pictureUrl
+        ? `<img class="studio-avatar" src="${esc(c.pictureUrl)}" alt="" loading="lazy">`
+        : `<span class="studio-avatar" aria-hidden="true">${esc(customerInitials(c.name))}</span>`;
+      const contact = [c.phone, c.email, c.lineId].filter(Boolean).join(' · ') || 'เชื่อมต่อผ่าน LINE OA';
+      return `<button type="button" class="studio-customer-card" data-open-customer="${esc(c.key)}">
+        <div class="studio-cust-top">
+          ${avatarHtml}
+          <div class="studio-cust-ident">
+            <strong>${esc(c.name)}</strong>
+            <span>${esc(contact)}</span>
+          </div>
+        </div>
+        <div class="studio-cust-badges">
+          ${c.hasLine ? `<span class="studio-badge is-line">${c.isFollowing ? 'เพื่อน LINE OA' : 'เชื่อม LINE แล้ว'}</span>` : ''}
+          ${c.bookingCount >= 2 ? '<span class="studio-badge is-gold">ลูกค้าประจำ</span>' : ''}
+          ${c.activeRental ? '<span class="studio-badge is-emerald">กำลังเช่าอยู่</span>' : ''}
+          ${c.totalBalance > 0 ? `<span class="studio-badge is-rose">ค้างชำระ ฿${money(c.totalBalance)}</span>` : ''}
+          ${c.idDocCount ? `<span class="studio-badge">เอกสารตัวตน ${c.idDocCount}</span>` : ''}
+        </div>
+        <div class="studio-cust-stats">
+          <div><span>จำนวนการจอง</span><strong>${c.bookingCount} ครั้ง (${c.totalDays} วัน)</strong></div>
+          <div><span>ยอดเช่าสะสม</span><strong>฿${money(c.totalSpend)}</strong></div>
+          <div><span>รถล่าสุด</span><strong>${esc(c.latestCar || 'ยังไม่เคยจอง')}</strong></div>
+        </div>
+      </button>`;
+    }).join('');
+  }
+
+  function openCustomerProfile(customerKey) {
+    const c = buildCustomerDirectory().find((item) => item.key === customerKey);
+    if (!c || !el.customerBody) return;
+    const avatarHtml = c.pictureUrl
+      ? `<img class="studio-avatar" src="${esc(c.pictureUrl)}" alt="" style="width:56px;height:56px">`
+      : `<span class="studio-avatar" style="width:56px;height:56px;font-size:20px">${esc(customerInitials(c.name))}</span>`;
+    const sortedBookings = c.bookings.slice().sort((a, b) => String(b.pickup || b.createdAt || '').localeCompare(String(a.pickup || a.createdAt || '')));
+    el.customerBody.innerHTML = `
+      <div class="admin-dialog-head">
+        <div style="display:flex;align-items:center;gap:14px">
+          ${avatarHtml}
+          <div>
+            <h2 id="customer-dialog-title" style="margin:0">${esc(c.name)}</h2>
+            <p class="studio-surface-sub" style="margin:4px 0 0">${esc([c.phone, c.email, c.lineId].filter(Boolean).join(' · ') || 'ลูกค้า LINE OA')}</p>
+          </div>
+        </div>
+        <button class="admin-dialog-x" type="button" data-close-dialog aria-label="ปิดหน้าต่างข้อมูลลูกค้า">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="studio-cust-stats" style="margin:14px 0 18px;padding:14px;border-radius:12px;background:var(--st-bg-subtle);border:1px solid var(--st-border)">
+        <div><span>จองทั้งหมด</span><strong>${c.bookingCount} ครั้ง (${c.totalDays} วัน)</strong></div>
+        <div><span>ยอดเช่าสะสม / ชำระแล้ว</span><strong>฿${money(c.totalSpend)} / ฿${money(c.totalPaid)}</strong></div>
+        <div><span>ยอดค้างชำระ</span><strong style="color:${c.totalBalance > 0 ? 'var(--st-rose)' : 'var(--st-emerald)'}">฿${money(c.totalBalance)}</strong></div>
+      </div>
+      <div class="studio-cust-badges" style="margin-bottom:16px">
+        ${c.hasLine ? `<span class="studio-badge is-line">${c.isFollowing ? 'เป็นเพื่อน LINE OA' : 'เชื่อมต่อ LINE แล้ว'}</span>` : '<span class="studio-badge">ยังไม่เชื่อม LINE</span>'}
+        <span class="studio-badge">เอกสารยืนยันตัวตน ${c.idDocCount} ไฟล์</span>
+        <span class="studio-badge">สลิปโอนเงิน ${c.slipCount} รายการ</span>
+      </div>
+      <h3 style="margin:0 0 10px;font-size:15px">ประวัติการจองทั้งหมด (${sortedBookings.length})</h3>
+      ${sortedBookings.length ? `<div class="studio-queue-list">${sortedBookings.map((b) => {
+        const t = Store.calcTotals(b);
+        return `<article class="studio-queue-card">
+          <img class="studio-car-thumb" src="${esc(vehicleImage(b.vehicleId, b.preferredModel))}" alt="">
+          <div class="studio-queue-main">
+            <div class="studio-queue-top"><strong>${esc(b.ref)}</strong> ${statusBadge(b)} ${payBadge(b)}</div>
+            <div class="studio-queue-meta">${esc(vehicleLabel(b.vehicleId) || b.preferredModel || 'ไม่ระบุรถ')} · ${esc(dateRange(b))}</div>
+          </div>
+          <div class="studio-queue-actions">
+            <span class="studio-queue-price">฿${money(t.total)}</span>
+            <button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-open-booking="${esc(b.id)}">เปิดรายการ</button>
+          </div>
+        </article>`;
+      }).join('')}</div>` : '<p class="admin-empty admin-empty--sm">ลูกค้าเพิ่มเพื่อน LINE OA แล้ว แต่ยังไม่มีรายการจอง</p>'}`;
+    openDialog(el.customerDialog);
+  }
+
   // ---------- FLEET ----------
   function renderFleet() {
     const node = $('#fleet-list');
     if (!node) return;
-    const db = state.db;
-    const vehicles = db.vehicles || [];
+    const vehicles = activeVehicles();
+    const bookings = activeBookings();
     const addBtn = $('#add-vehicle-btn');
     if (addBtn) addBtn.disabled = vehicles.length >= VEHICLE_LIMIT;
+    const today = Store.todayIso();
+    const ym = today.slice(0, 7);
+    const { first, days, nextFirst } = monthDays(ym);
     const bkk = (ms) => new Date(ms + 7 * 3600000).toISOString();
+
     node.innerHTML = vehicles.map((v) => {
-      const upcoming = (db.bookings || []).filter((b) => b.vehicleId === v.id && ['new', 'pending', 'confirmed', 'picked_up'].includes(b.status)).length;
+      const upcoming = bookings.filter((b) => b.vehicleId === v.id && ['new', 'pending', 'confirmed', 'picked_up'].includes(b.status)).length;
+      const dSet = new Set();
+      bookings.forEach((b) => {
+        if (b.vehicleId !== v.id || !['pending', 'confirmed', 'picked_up', 'returned', 'closed'].includes(b.status) || !Store.isIso(b.pickup)) return;
+        let cur = b.pickup > first ? b.pickup : first;
+        const end = Store.normEnd(b) < nextFirst ? Store.normEnd(b) : nextFirst;
+        while (cur < end) { dSet.add(cur); cur = Store.addDays(cur, 1); }
+      });
+      const occPct = Math.round((dSet.size / days) * 100);
       const closures = Store.vehicleClosures(v);
       const closureRows = closures.map((c) => {
         const s = bkk(c.range.start);
         const e = bkk(c.range.end);
         return `<li class="fleet-closure-item">
           <span>${esc(s.slice(0, 10))} ${esc(s.slice(11, 16))} → ${esc(e.slice(0, 10))} ${esc(e.slice(11, 16))}${c.reason ? ' · ' + esc(c.reason) : ''}</span>
-          <button type="button" class="admin-text-link admin-text-link--danger" data-remove-closure="${esc(c.id)}" data-closure-vehicle="${esc(v.id)}">ลบช่วงนี้</button>
+          <button type="button" class="admin-text-link admin-text-link--danger" data-remove-closure="${esc(c.id)}" data-closure-vehicle="${esc(v.id)}">ลบ</button>
         </li>`;
       }).join('');
-      return `<article class="fleet-card${v.status !== 'ready' ? ' is-off' : ''}">
-        <div class="fleet-card-head">
-          <span class="fleet-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-4l2.1-4.1A2 2 0 0 1 7.9 6.8h8.2a2 2 0 0 1 1.8 1.1L20 12v4"/><path d="M2.5 16h19"/><circle cx="7" cy="17.3" r="1.8"/><circle cx="17" cy="17.3" r="1.8"/></svg></span>
-          <div><h3>${esc(v.name)} ${v.demo ? '<span class="admin-chip admin-chip--demo">ตัวอย่าง</span>' : ''}</h3><p>${esc([v.color, v.plate ? 'ทะเบียน ' + v.plate : 'ยังไม่ระบุทะเบียน'].filter(Boolean).join(' · '))}</p></div>
+      return `<article class="studio-fleet-card${v.status !== 'ready' ? ' is-off' : ''}">
+        <div class="studio-fleet-media">
+          <img src="${esc(vehicleImage(v))}" alt="${esc(v.name)}" loading="lazy">
+          <div class="studio-fleet-media-badges">
+            <span class="st-badge ${v.status === 'ready' ? 'st-confirmed' : v.status === 'service' ? 'st-pending' : 'st-cancelled'}">${esc(VEHICLE_STATUS_LABEL[v.status] || v.status)}</span>
+            <span class="studio-badge is-gold">ใช้รถเดือนนี้ ${occPct}%</span>
+          </div>
         </div>
-        <div class="fleet-tags">
-          <span class="st-badge ${v.status === 'ready' ? 'st-confirmed' : v.status === 'service' ? 'st-pending' : 'st-cancelled'}">${esc(VEHICLE_STATUS_LABEL[v.status] || v.status)}</span>
-          <span class="admin-chip admin-chip--source">${upcoming} คิวที่เกี่ยวข้อง</span>
-          ${closures.length ? `<span class="admin-chip admin-chip--demo">ปิดซ่อม ${closures.length} ช่วง</span>` : ''}
-        </div>
-        <dl class="fleet-rates">
-          <div><dt>รายวัน</dt><dd>${v.dailyRate ? money(v.dailyRate) + ' บาท' : 'ยังไม่ตั้ง'}</dd></div>
-          <div><dt>รายเดือน</dt><dd>${v.monthlyRate ? money(v.monthlyRate) + ' บาท' : 'สอบถาม/ยังไม่ตั้ง'}</dd></div>
-        </dl>
-        <p class="fleet-note">${esc(v.sourceNote || '')}</p>
-        <div class="fleet-closures">
-          <span>ช่วงปิดซ่อม / พักรถตามวันเวลา (เวลาไทย): ${closures.length ? '' : 'ยังไม่มีช่วงปิดซ่อม'}</span>
-          ${closureRows ? `<ul>${closureRows}</ul>` : ''}
-          <button type="button" class="btn btn-outline-navy btn-sm" data-toggle-closure="${esc(v.id)}">+ เพิ่มช่วงปิดซ่อม</button>
-          ${state.closureVehicleId === v.id ? `<form class="closure-form" data-closure-form="${esc(v.id)}" novalidate>
-            <div class="admin-form-grid">
-              <label class="admin-field"><span>เริ่มปิด (วันที่)</span><input name="from" type="date" required></label>
-              <label class="admin-field"><span>เวลาเริ่ม (ไม่บังคับ)</span><input name="fromTime" type="time"></label>
-              <label class="admin-field"><span>ถึงวันที่</span><input name="to" type="date" required></label>
-              <label class="admin-field"><span>เวลาสิ้นสุด (ไม่บังคับ)</span><input name="toTime" type="time"></label>
-              <label class="admin-field admin-field--full"><span>เหตุผล / หมายเหตุ</span><input name="reason" type="text" maxlength="120" placeholder="เช่น เข้าศูนย์ซ่อมบำรุง / พักรถ (ข้อมูลตัวอย่าง)"></label>
-            </div>
-            <div class="admin-alert admin-alert--danger" data-closure-error hidden></div>
-            <div class="admin-form-actions">
-              <button type="button" class="btn btn-outline-navy btn-sm" data-toggle-closure="${esc(v.id)}">ยกเลิก</button>
-              <button type="submit" class="btn btn-gold btn-sm">บันทึกช่วงปิดซ่อม</button>
-            </div>
-          </form>` : ''}
-        </div>
-        <div class="fleet-actions">
-          <button type="button" class="btn btn-outline-navy btn-sm" data-edit-vehicle="${esc(v.id)}">แก้ไข</button>
-          <button type="button" class="btn btn-outline-navy btn-sm admin-btn-danger-ghost" data-delete-vehicle="${esc(v.id)}">ลบ</button>
+        <div class="studio-fleet-body">
+          <div class="studio-fleet-head">
+            <h3>${esc(v.name)} ${v.demo ? '<span class="admin-chip admin-chip--demo">ตัวอย่าง</span>' : ''}</h3>
+            <p>${esc([v.color, v.plate ? 'ทะเบียน ' + v.plate : '', upcoming + ' คิวที่เกี่ยวข้อง'].filter(Boolean).join(' · '))}</p>
+          </div>
+          <dl class="studio-fleet-prices">
+            <div><dt>รายวัน</dt><dd>${v.dailyRate ? '฿' + money(v.dailyRate) : 'ยังไม่ตั้ง'}</dd></div>
+            <div><dt>รายเดือน</dt><dd>${v.monthlyRate ? '฿' + money(v.monthlyRate) : 'สอบถาม'}</dd></div>
+          </dl>
+          <div class="fleet-closures">
+            <span>ช่วงปิดซ่อม/พักรถ: ${closures.length ? closures.length + ' ช่วง' : 'ไม่มี'}</span>
+            ${closureRows ? `<ul>${closureRows}</ul>` : ''}
+            ${state.closureVehicleId === v.id ? `<form class="closure-form" data-closure-form="${esc(v.id)}" novalidate>
+              <div class="admin-form-grid">
+                <label class="admin-field"><span>เริ่มปิด (วันที่)</span><input name="from" type="date" required></label>
+                <label class="admin-field"><span>เวลาเริ่ม</span><input name="fromTime" type="time"></label>
+                <label class="admin-field"><span>ถึงวันที่</span><input name="to" type="date" required></label>
+                <label class="admin-field"><span>เวลาสิ้นสุด</span><input name="toTime" type="time"></label>
+                <label class="admin-field admin-field--full"><span>เหตุผล / หมายเหตุ</span><input name="reason" type="text" maxlength="120" placeholder="เช่น เข้าศูนย์เช็กระยะ"></label>
+              </div>
+              <div class="admin-alert admin-alert--danger" data-closure-error hidden></div>
+              <div class="admin-form-actions">
+                <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-toggle-closure="${esc(v.id)}">ยกเลิก</button>
+                <button type="submit" class="studio-btn studio-btn--gold studio-btn--sm">บันทึก</button>
+              </div>
+            </form>` : ''}
+          </div>
+          <div class="studio-fleet-foot">
+            <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-edit-vehicle="${esc(v.id)}">แก้ไขรถ</button>
+            <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-toggle-closure="${esc(v.id)}">${state.closureVehicleId === v.id ? 'ปิดฟอร์ม' : '+ ปิดซ่อม'}</button>
+            <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-admin-tab-link="calendar">ดูคิว</button>
+            <button type="button" class="admin-text-link admin-text-link--danger" style="margin-left:auto" data-delete-vehicle="${esc(v.id)}">ลบ</button>
+          </div>
         </div>
       </article>`;
-    }).join('') + (vehicles.length < VEHICLE_LIMIT ? `<button type="button" class="fleet-add" data-action="open-vehicle"><span>+</span><strong>เพิ่มรถในร้าน</strong><small>${vehicles.length}/${VEHICLE_LIMIT} คัน · ตัวอย่างรถที่ยังไม่มีในระบบ</small></button>` : '');
+    }).join('');
   }
 
   // ---------- DOCUMENTS ----------
@@ -1384,9 +2081,30 @@
   function renderDocuments() {
     const node = $('#documents-list');
     if (!node) return;
-    const list = (state.db.bookings || []).slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const all = activeBookings().slice().sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const signedBothCount = all.filter((b) => b.contractSignedAt && b.lessorSignedAt).length;
+    const waitLessorCount = all.filter((b) => b.awaitingLessor).length;
+    const issuedCount = all.filter((b) => docVersions(b, 'invoice').length || (b.docs && b.docs.invoiceIssuedAt)).length;
+    const pillsNode = $('#doc-filter-pills');
+    if (pillsNode) {
+      const defs = [
+        { key: 'all', label: 'ทั้งหมด', count: all.length },
+        { key: 'wait_lessor', label: 'รอร้านเซ็นใบจอง', count: waitLessorCount },
+        { key: 'signed', label: 'เซ็นครบ 2 ฝ่าย', count: signedBothCount },
+        { key: 'invoiced', label: 'ออกใบแจ้งหนี้แล้ว', count: issuedCount },
+      ];
+      pillsNode.innerHTML = defs.map((p) => `<button type="button" class="studio-filter-pill${state.docFilter === p.key ? ' is-active' : ''}" data-doc-pill="${p.key}">${esc(p.label)}<b>${p.count}</b></button>`).join('');
+    }
+    let list = all;
+    if (state.docFilter === 'wait_lessor') list = list.filter((b) => b.awaitingLessor);
+    else if (state.docFilter === 'signed') list = list.filter((b) => b.contractSignedAt && b.lessorSignedAt);
+    else if (state.docFilter === 'invoiced') list = list.filter((b) => docVersions(b, 'invoice').length || (b.docs && b.docs.invoiceIssuedAt));
+    const q = (state.docQuery || '').trim().toLowerCase();
+    if (q) {
+      list = list.filter((b) => [b.ref, b.invoiceNo, b.contractNo, b.customer && b.customer.name, vehicleLabel(b.vehicleId), b.preferredModel].join(' ').toLowerCase().includes(q));
+    }
     if (!list.length) {
-      node.innerHTML = '<div class="admin-empty"><strong>ยังไม่มีการจองให้ออกเอกสาร</strong><p>เมื่อมีการจองจากหน้าเว็บหรือเพิ่มด้วยมือ ใบแจ้งหนี้และสัญญาจะถูกสร้างเลขที่ให้อัตโนมัติรายการละชุด — เอกสารทุกใบเป็นตัวอย่าง ต้องเก็บฉบับที่ออกแยกตามเลขจอง</p></div>';
+      node.innerHTML = '<div class="admin-empty"><strong>ไม่พบรายการเอกสารที่ตรงเงื่อนไข</strong><p>ลองเลือกตัวกรองทั้งหมด หรือเพิ่มการจองใหม่</p></div>';
       return;
     }
     node.innerHTML = list.map((b) => {
@@ -1395,22 +2113,27 @@
       const conVersions = docVersions(b, 'contract');
       const issuedInv = b.docs && b.docs.invoiceIssuedAt;
       const issuedCon = b.docs && b.docs.contractIssuedAt;
+      const signBadge = b.contractSignedAt && b.lessorSignedAt
+        ? '<span class="studio-badge is-emerald">เซ็นครบ 2 ฝ่าย</span>'
+        : b.awaitingLessor
+          ? '<span class="studio-badge is-amber">ลูกค้าเซ็นแล้ว · รอร้านเซ็น</span>'
+          : '<span class="studio-badge">ยังไม่เซ็น</span>';
       return `<article class="doc-item">
         <div class="doc-item-main">
-          <span class="doc-item-ref"><strong>${esc(b.ref)}</strong> ${demoBadge(b)} ${sourceBadge(b)} ${statusBadge(b)}</span>
+          <span class="doc-item-ref"><strong>${esc(b.ref)}</strong> ${statusBadge(b)} ${signBadge} ${demoBadge(b)}</span>
           <span class="doc-item-cust">${esc(b.customer.name || 'ไม่ระบุชื่อลูกค้า')} · ${esc(vehicleLabel(b.vehicleId) || b.preferredModel || 'ยังไม่ระบุรถ')}</span>
-          <span class="doc-item-meta">${esc(dateRange(b))} · ยอดรวม ${money(t.total)} บาท</span>
+          <span class="doc-item-meta">${esc(dateRange(b))} · ยอดรวม ฿${money(t.total)}</span>
         </div>
         <div class="doc-item-docs">
           <div class="doc-pill">
             <span><small>ใบแจ้งหนี้</small><strong>${esc(b.invoiceNo || '—')}</strong></span>
-            <span class="doc-issued">${invVersions.length ? `ออกแล้ว ${invVersions.length} ฉบับ · ล่าสุด ${esc(thaiDate(String(invVersions[invVersions.length - 1].issuedAt).slice(0, 10)))}` : (issuedInv ? 'ออกแล้ว ' + esc(thaiDate(issuedInv.slice(0, 10))) : 'ยังไม่ออก')}</span>
-            <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="invoice" data-doc-booking="${esc(b.id)}">เปิดบิล</button>
+            <span class="doc-issued">${invVersions.length ? `ออกแล้ว ${invVersions.length} ฉบับ` : (issuedInv ? 'ออกแล้ว ' + esc(thaiDate(issuedInv.slice(0, 10))) : 'พร้อมออกบิล')}</span>
+            <button type="button" class="studio-btn studio-btn--ghost studio-btn--sm" data-open-doc="invoice" data-doc-booking="${esc(b.id)}">เปิดบิล</button>
           </div>
           <div class="doc-pill">
             <span><small>ใบจองรถ (สัญญาเช่ารถ)</small><strong>${esc(b.contractNo || '—')}</strong></span>
-            <span class="doc-issued">${conVersions.length ? `ออกแล้ว ${conVersions.length} ฉบับ · ล่าสุด ${esc(thaiDate(String(conVersions[conVersions.length - 1].issuedAt).slice(0, 10)))}` : (issuedCon ? 'ออกแล้ว ' + esc(thaiDate(issuedCon.slice(0, 10))) : 'ยังไม่ออก')}</span>
-            <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">เปิดใบจองรถ</button>
+            <span class="doc-issued">${conVersions.length ? `ออกแล้ว ${conVersions.length} ฉบับ` : (issuedCon ? 'ออกแล้ว ' + esc(thaiDate(issuedCon.slice(0, 10))) : 'ฟอร์มบริษัท A4')}</span>
+            <button type="button" class="studio-btn studio-btn--gold studio-btn--sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">เปิดใบจองรถ A4</button>
           </div>
         </div>
       </article>`;
@@ -3245,15 +3968,17 @@
     saveDb('ลบรถแล้ว');
   }
 
-  // ---------- REPORTS ----------
+  // ---------- REPORTS & ANALYTICS ----------
   function renderReports() {
     const node = $('#reports-view');
     if (!node) return;
     const monthInput = $('#report-month');
     const ym = state.reportMonth;
+    const bookings = activeBookings();
+    const vehicles = activeVehicles();
     if (monthInput) {
       const months = new Set([Store.todayIso().slice(0, 7), ym]);
-      (state.db.bookings || []).forEach((b) => {
+      bookings.forEach((b) => {
         const m = String(b.pickup || '').slice(0, 7);
         if (/^\d{4}-\d{2}$/.test(m)) months.add(m);
       });
@@ -3261,8 +3986,6 @@
       monthInput.value = ym;
     }
     const { first, days, nextFirst } = monthDays(ym);
-    const db = state.db;
-    const bookings = db.bookings || [];
     const inMonth = bookings.filter((b) => b.status !== 'cancelled' && Store.isIso(b.pickup) && b.pickup >= first && b.pickup < nextFirst);
     const allActive = bookings.filter((b) => b.status !== 'cancelled');
     let totalBilled = 0, totalPaid = 0, totalOutstanding = 0;
@@ -3270,9 +3993,9 @@
     const heldDeposit = allActive.filter((b) => b.depositStatus === 'held').reduce((sum, b) => sum + Store.calcTotals(b).deposit, 0);
     const returnedDeposit = allActive.filter((b) => b.depositStatus === 'returned').reduce((sum, b) => sum + Store.calcTotals(b).depositReturned, 0);
     const closedCount = bookings.filter((b) => b.status === 'closed').length;
-    const readyVehicles = (db.vehicles || []).filter((v) => v.status === 'ready');
+    const readyVehicles = vehicles.filter((v) => v.status === 'ready');
     let occupiedTotal = 0;
-    const perVehicle = (db.vehicles || []).map((v) => {
+    const perVehicle = vehicles.map((v) => {
       const list = inMonth.filter((b) => b.vehicleId === v.id);
       const dateSet = new Set();
       allActive.forEach((b) => {
@@ -3285,47 +4008,177 @@
         while (cur < end) { dateSet.add(cur); cur = Store.addDays(cur, 1); }
       });
       const occupied = dateSet.size;
+      const rev = list.reduce((s, b) => s + Store.calcTotals(b).total, 0);
       const paid = list.reduce((s, b) => s + Store.calcTotals(b).paid, 0);
       if (v.status === 'ready') occupiedTotal += occupied;
-      return { v, count: list.length, occupied, rate: Math.round(occupied / days * 100), paid };
-    });
+      return { v, count: list.length, occupied, rate: Math.round(occupied / days * 100), rev, paid };
+    }).sort((a, b) => b.rev - a.rev || b.rate - a.rate);
     const avgOccupancy = readyVehicles.length ? Math.round(occupiedTotal / (readyVehicles.length * days) * 100) : 0;
-    const statusCounts = {};
-    Object.keys(Store.STATUS).forEach((k) => { statusCounts[k] = 0; });
-    bookings.forEach((b) => { if ((b.pickup || '').slice(0, 7) === ym) statusCounts[b.status] = (statusCounts[b.status] || 0) + 1; });
-    const sourceCounts = {};
-    inMonth.forEach((b) => { sourceCounts[b.source] = (sourceCounts[b.source] || 0) + 1; });
-    const maxStatus = Math.max(1, ...Object.values(statusCounts));
-    const maxSource = Math.max(1, ...Object.values(sourceCounts));
+    const confirmedAll = bookings.filter((b) => ['confirmed', 'picked_up', 'returned', 'closed'].includes(b.status)).length;
+    const convPct = bookings.length ? Math.round((confirmedAll / bookings.length) * 100) : 0;
 
-    const bars = (label, value, max, tone) => `<div class="rep-bar-row"><span class="rep-bar-label">${esc(label)}</span><div class="rep-bar"><i class="rep-bar-fill rep-bar-fill--${tone}" style="width:${Math.round(value / max * 100)}%"></i></div><b>${value}</b></div>`;
+    // 6-Month Revenue & Bookings Trend SVG Chart
+    const [curY, curM] = ym.split('-').map(Number);
+    const trendMonths = [];
+    for (let i = 5; i >= 0; i -= 1) {
+      const d = new Date(Date.UTC(curY, curM - 1 - i, 1));
+      const mKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const mList = allActive.filter((b) => String(b.pickup || '').slice(0, 7) === mKey);
+      const rev = mList.reduce((s, b) => s + Store.calcTotals(b).total, 0);
+      const paid = mList.reduce((s, b) => s + Store.calcTotals(b).paid, 0);
+      const shortLabel = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'short' }).format(d);
+      trendMonths.push({ mKey, label: shortLabel, count: mList.length, rev, paid, isCurrent: mKey === ym });
+    }
+    const maxTrendRev = Math.max(1000, ...trendMonths.map((m) => m.rev));
+    const chartW = 540, chartH = 210, padL = 16, padR = 16, padT = 26, padB = 34;
+    const innerW = chartW - padL - padR;
+    const innerH = chartH - padT - padB;
+    const stepW = innerW / trendMonths.length;
+    const barW = Math.min(44, stepW * 0.46);
+    const trendSvg = `<svg class="studio-svg-chart" viewBox="0 0 ${chartW} ${chartH}" role="img" aria-label="กราฟแนวโน้มรายได้ 6 เดือน">
+      ${[0, 0.5, 1].map((f) => {
+        const y = Math.round(padT + innerH * (1 - f));
+        return `<line x1="${padL}" y1="${y}" x2="${chartW - padR}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 4"/>`;
+      }).join('')}
+      ${trendMonths.map((m, idx) => {
+        const cx = padL + stepW * idx + stepW / 2;
+        const hRev = m.rev > 0 ? Math.max(8, Math.round((m.rev / maxTrendRev) * innerH)) : 4;
+        const hPaid = m.paid > 0 ? Math.max(4, Math.round((m.paid / maxTrendRev) * innerH)) : 0;
+        const yRev = padT + innerH - hRev;
+        const yPaid = padT + innerH - hPaid;
+        const fillRev = m.isCurrent ? 'var(--st-gold-soft)' : 'var(--st-sky-soft)';
+        const fillPaid = m.isCurrent ? 'var(--st-gold)' : 'var(--st-sky)';
+        const revShort = m.rev >= 1000 ? (m.rev / 1000).toFixed(m.rev % 1000 === 0 ? 0 : 1) + 'k' : String(m.rev);
+        return `<g>
+          <rect x="${(cx - barW / 2).toFixed(1)}" y="${yRev}" width="${barW.toFixed(1)}" height="${hRev}" rx="7" fill="${fillRev}" stroke="${fillPaid}" stroke-opacity="0.35"/>
+          ${hPaid > 0 ? `<rect x="${(cx - barW / 2).toFixed(1)}" y="${yPaid}" width="${barW.toFixed(1)}" height="${hPaid}" rx="7" fill="${fillPaid}"/>` : ''}
+          <text x="${cx.toFixed(1)}" y="${Math.max(14, yRev - 7)}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--st-ink)">${m.rev > 0 ? '฿' + revShort : '—'}</text>
+          <text x="${cx.toFixed(1)}" y="${chartH - 12}" text-anchor="middle" font-size="11.5" font-weight="${m.isCurrent ? '700' : '500'}" fill="${m.isCurrent ? 'var(--st-gold)' : 'var(--st-ink-muted)'}">${esc(m.label)} (${m.count})</text>
+        </g>`;
+      }).join('')}
+    </svg>`;
+
+    // Channel Donut SVG
+    const sourcePalette = { website: '#efcb90', line: '#1fd66b', phone: '#60a5fa', walkin: '#a78bfa', facebook: '#38bdf8', other: '#94a3b8' };
+    const sourceCounts = {};
+    allActive.forEach((b) => { const k = b.source || 'other'; sourceCounts[k] = (sourceCounts[k] || 0) + 1; });
+    const sourceEntries = Object.entries(sourceCounts).sort((a, b) => b[1] - a[1]);
+    const totalSources = sourceEntries.reduce((s, [, c]) => s + c, 0);
+    const r = 52, circ = 2 * Math.PI * r;
+    let offset = 0;
+    const donutSlices = sourceEntries.map(([k, count]) => {
+      const len = totalSources ? (count / totalSources) * circ : 0;
+      const slice = `<circle cx="75" cy="75" r="${r}" fill="none" stroke="${sourcePalette[k] || '#94a3b8'}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 75 75)"/>`;
+      offset += len;
+      return slice;
+    }).join('');
+    const donutSvg = `<svg viewBox="0 0 150 150" width="150" height="150" role="img" aria-label="สัดส่วนช่องทางการจอง">
+      <circle cx="75" cy="75" r="${r}" fill="none" stroke="var(--st-bg-subtle)" stroke-width="18"/>
+      ${donutSlices}
+      <text x="75" y="71" text-anchor="middle" font-size="22" font-weight="800" fill="var(--st-ink)">${totalSources}</text>
+      <text x="75" y="89" text-anchor="middle" font-size="11" fill="var(--st-ink-muted)">การจองรวม</text>
+    </svg>`;
+
+    // Destination & Mix breakdown
+    const provMap = new Map();
+    allActive.forEach((b) => {
+      const p = b.destinationProvinceName || 'กรุงเทพมหานคร';
+      provMap.set(p, (provMap.get(p) || 0) + 1);
+    });
+    const topProvinces = Array.from(provMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const maxProv = Math.max(1, ...topProvinces.map(([, c]) => c));
+    const dailyCount = allActive.filter((b) => b.type !== 'monthly').length;
+    const monthlyCount = allActive.filter((b) => b.type === 'monthly').length;
+    const custDir = buildCustomerDirectory();
+    const repeatCust = custDir.filter((c) => c.bookingCount >= 2).length;
+    const paidPct = totalBilled > 0 ? Math.min(100, Math.round((totalPaid / totalBilled) * 100)) : 0;
 
     node.innerHTML = `
-      <div class="admin-kpis admin-kpis--reports">
-        <div class="admin-kpi admin-kpi--today"><span class="admin-kpi-label">การจองในเดือน ${esc(thaiMonth(ym))}</span><strong>${inMonth.length}</strong><span class="admin-kpi-sub">ไม่รวมรายการยกเลิก</span></div>
-        <div class="admin-kpi admin-kpi--confirmed"><span class="admin-kpi-label">รับชำระแล้ว (รอบเดือนนี้)</span><strong>${money(totalPaid)}</strong><span class="admin-kpi-sub">บาท · จากยอดรวม ${money(totalBilled)} บาท</span></div>
-        <div class="admin-kpi admin-kpi--pending"><span class="admin-kpi-label">ยอดค้างรับ</span><strong>${money(totalOutstanding)}</strong><span class="admin-kpi-sub">บาท</span></div>
-        <div class="admin-kpi admin-kpi--new"><span class="admin-kpi-label">เงินประกันที่ถืออยู่</span><strong>${money(heldDeposit)}</strong><span class="admin-kpi-sub">บาท (ทุกเดือน)</span></div>
-        <div class="admin-kpi admin-kpi--picked"><span class="admin-kpi-label">อัตราการใช้รถเฉลี่ย</span><strong>${avgOccupancy}%</strong><span class="admin-kpi-sub">${readyVehicles.length} คันพร้อมเช่า × ${days} วัน</span></div>
+      <div class="studio-kpi-grid">
+        <div class="studio-kpi studio-kpi--emerald">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">รับชำระแล้ว (${esc(thaiMonth(ym))})</span></div>
+          <div class="studio-kpi-val">฿${money(totalPaid)}</div>
+          <div class="studio-kpi-bar"><i style="width:${paidPct}%"></i></div>
+          <span class="studio-kpi-sub">จากยอดบิล ฿${money(totalBilled)} · ค้างรับ ฿${money(totalOutstanding)}</span>
+        </div>
+        <div class="studio-kpi">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">อัตราการใช้รถเฉลี่ย</span></div>
+          <div class="studio-kpi-val">${avgOccupancy}%</div>
+          <div class="studio-kpi-bar"><i style="width:${Math.min(100, avgOccupancy)}%"></i></div>
+          <span class="studio-kpi-sub">${readyVehicles.length} คันพร้อมเช่า × ${days} วัน (${inMonth.length} คิวในเดือนนี้)</span>
+        </div>
+        <div class="studio-kpi studio-kpi--sky">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">อัตราปิดการจอง</span></div>
+          <div class="studio-kpi-val">${convPct}%</div>
+          <span class="studio-kpi-sub">ยืนยัน/เช่า/ปิดงาน ${confirmedAll} จาก ${bookings.length} คำขอ · ปิดงาน ${closedCount}</span>
+        </div>
+        <div class="studio-kpi studio-kpi--amber">
+          <div class="studio-kpi-top"><span class="studio-kpi-label">เงินประกันที่ถืออยู่</span></div>
+          <div class="studio-kpi-val">฿${money(heldDeposit)}</div>
+          <span class="studio-kpi-sub">คืนเงินประกันแล้วสะสม ฿${money(returnedDeposit)}</span>
+        </div>
       </div>
-      <p class="admin-report-reconcile" data-report-reconcile>ชำระแล้วจากงวดย่อยทั้งหมด (ไม่นับซ้ำ) ${money(totalPaid)} บาท · เงินประกันที่ถืออยู่ ${money(heldDeposit)} บาท · คืนเงินประกันแล้ว (ไม่นับซ้ำ) ${money(returnedDeposit)} บาท · ปิดงานแล้ว ${closedCount} รายการ</p>
-      <div class="admin-reports-grid">
-        <section class="admin-card"><div class="admin-card-head"><h2>การใช้รถรายคัน</h2><span class="admin-muted">นับวันที่มีคิวกันไว้ (รวมกันคิว/ยืนยัน/กำลังเช่า/ประวัติในเดือน)</span></div>
-          <div class="rep-vehicle-list">${perVehicle.map((row) => `
-            <div class="rep-vehicle">
-              <div class="rep-vehicle-head"><strong>${esc(row.v.name)} ${row.v.demo ? '<span class="admin-chip admin-chip--demo">ตัวอย่าง</span>' : ''}</strong><span>${row.count} จอง · ${row.paid ? money(row.paid) + ' บาท' : '0 บาท'}</span></div>
-              <div class="rep-bar"><i class="rep-bar-fill rep-bar-fill--confirmed" style="width:${Math.min(100, row.rate)}%"></i></div>
-              <div class="rep-vehicle-foot"><span>${row.occupied}/${days} วัน · ใช้รถ ${row.rate}%</span><span>${row.v.status !== 'ready' ? esc(VEHICLE_STATUS_LABEL[row.v.status] || row.v.status) : 'พร้อมให้เช่า'}</span></div>
-            </div>`).join('') || '<p class="admin-empty admin-empty--sm">ยังไม่มีรถในร้าน</p>'}
+
+      <p class="admin-report-reconcile" data-report-reconcile style="margin:14px 0 18px">ชำระแล้วรวม ${money(totalPaid)} บาท · เงินประกันถืออยู่ ${money(heldDeposit)} บาท · คืนประกันแล้ว ${money(returnedDeposit)} บาท · ปิดงานแล้ว ${closedCount} รายการ</p>
+
+      <div class="studio-charts-grid" style="margin-bottom:18px">
+        <section class="studio-surface">
+          <div class="studio-surface-head">
+            <div><h3>แนวโน้มรายได้และจำนวนจอง (6 เดือน)</h3><p class="studio-surface-sub">แท่งทึบ = ยอดรับชำระจริง · กรอบจาง = ยอดรวมตามใบจอง · (ตัวเลข) = จำนวนคิว</p></div>
+          </div>
+          ${trendSvg}
+        </section>
+        <section class="studio-surface">
+          <div class="studio-surface-head">
+            <div><h3>สัดส่วนช่องทางลูกค้า</h3><p class="studio-surface-sub">คำนวณจากรายการจองที่ไม่ยกเลิกทั้งหมด</p></div>
+          </div>
+          <div class="studio-donut-wrap">
+            ${donutSvg}
+            <div class="studio-donut-legend">
+              ${sourceEntries.map(([k, count]) => {
+                const pct = totalSources ? Math.round((count / totalSources) * 100) : 0;
+                return `<div class="studio-donut-row"><span><i style="background:${sourcePalette[k] || '#94a3b8'}"></i>${esc(Store.SOURCES[k] || k)}</span><strong>${count} (${pct}%)</strong></div>`;
+              }).join('') || '<p class="admin-empty admin-empty--sm">ยังไม่มีข้อมูลช่องทาง</p>'}
+            </div>
           </div>
         </section>
-        <section class="admin-card"><div class="admin-card-head"><h2>สถานะการจอง (ตามวันรับรถในเดือนนี้)</h2></div>
-          ${Object.keys(Store.STATUS).map((k) => bars(Store.STATUS[k].label, statusCounts[k] || 0, maxStatus, Store.STATUS[k].tone)).join('')}
-          <p class="admin-muted admin-muted--block">รวมทุกช่องทาง ${Object.values(statusCounts).reduce((a, b) => a + b, 0)} รายการในเดือนนี้</p>
+      </div>
+
+      <div class="studio-analytics-bottom">
+        <section class="studio-surface">
+          <div class="studio-surface-head">
+            <div><h3>อันดับรถทำเงิน &amp; อัตราการใช้รถ (${esc(thaiMonth(ym))})</h3><p class="studio-surface-sub">เรียงจากยอดค่าเช่าสูงสุดในเดือนที่เลือก</p></div>
+          </div>
+          <div class="studio-insight-list">
+            ${perVehicle.map((row) => `
+              <div class="studio-insight-row">
+                <img src="${esc(vehicleImage(row.v))}" alt="" loading="lazy">
+                <div class="studio-insight-mid">
+                  <strong>${esc(row.v.short || row.v.name)} <small style="font-weight:500;color:var(--st-ink-muted)">· ${row.occupied}/${days} วัน (${row.rate}%)</small></strong>
+                  <div class="studio-insight-bar"><i style="width:${Math.max(row.rate > 0 ? 8 : 0, Math.min(100, row.rate))}%"></i></div>
+                </div>
+                <div class="studio-insight-val">฿${money(row.rev)}<small>${row.count} จอง · รับแล้ว ฿${money(row.paid)}</small></div>
+              </div>`).join('') || '<p class="admin-empty admin-empty--sm">ยังไม่มีรถในร้าน</p>'}
+          </div>
         </section>
-        <section class="admin-card"><div class="admin-card-head"><h2>ช่องทางที่ลูกค้าจอง (ไม่รวมยกเลิก)</h2></div>
-          ${Object.keys(sourceCounts).length ? Object.keys(Store.SOURCES).filter((k) => sourceCounts[k]).map((k) => bars(Store.SOURCES[k], sourceCounts[k], maxSource, 'new')).join('') : '<p class="admin-empty admin-empty--sm">ยังไม่มีการจองในเดือนนี้</p>'}
-          <p class="admin-muted admin-muted--block">ตัวเลขทั้งหมดคำนวณสดจากข้อมูลในเบราว์เซอร์นี้ · ดาวน์โหลด CSV ตามตัวกรองปัจจุบันได้ที่ปุ่มด้านบน (ข้อมูลสมมติเท่านั้น)</p>
+
+        <section class="studio-surface">
+          <div class="studio-surface-head">
+            <div><h3>จังหวัดปลายทาง &amp; พฤติกรรมลูกค้า</h3><p class="studio-surface-sub">ข้อมูลประกอบการวางแผนราคาและโปรโมชัน</p></div>
+          </div>
+          <div class="studio-cust-stats" style="margin-bottom:16px;padding:12px;border-radius:12px;background:var(--st-bg-subtle)">
+            <div><span>เช่ารายวัน / รายเดือน</span><strong>${dailyCount} / ${monthlyCount}</strong></div>
+            <div><span>ฐานลูกค้าทั้งหมด</span><strong>${custDir.length} ราย</strong></div>
+            <div><span>ลูกค้าประจำ (2+)</span><strong>${repeatCust} ราย</strong></div>
+          </div>
+          <div class="studio-insight-list">
+            ${topProvinces.map(([prov, count]) => `
+              <div class="rep-bar-row">
+                <span class="rep-bar-label">${esc(prov)}</span>
+                <div class="rep-bar"><i class="rep-bar-fill rep-bar-fill--confirmed" style="width:${Math.round((count / maxProv) * 100)}%"></i></div>
+                <b>${count}</b>
+              </div>`).join('') || '<p class="admin-empty admin-empty--sm">ยังไม่มีข้อมูลจังหวัด</p>'}
+          </div>
         </section>
       </div>`;
   }
@@ -4818,10 +5671,20 @@
   }
 
   function maybeAutoSyncLineHub() {
-    if (!LineBridge || !LineBridge.enabled || !LineBridge.hasAdminKey()) return;
+    void syncPublicFleet();
+    if (!LineBridge || !LineBridge.enabled) return;
     if (lineState.syncing || lineState.bootstrap || lineState.autoSyncStarted) return;
     lineState.autoSyncStarted = true;
-    void syncLineHub({ manual: false });
+    if (LineBridge.hasAdminKey()) {
+      void syncLineHub({ manual: false });
+      return;
+    }
+    // If the admin is already logged into LINE LIFF in this browser, silently exchange for live data.
+    Promise.resolve(LineBridge.ready).then(() => {
+      if (!LineBridge.hasAdminKey() && !lineState.bootstrap) {
+        void handleLineAdminLogin(false);
+      }
+    }).catch(() => {});
   }
 
   async function syncLineHub(options = {}) {
@@ -5197,6 +6060,45 @@
       closeDialog(dialog);
       return;
     }
+    const openConnectBtn = event.target.closest('[data-open-connect]');
+    if (openConnectBtn) {
+      event.preventDefault();
+      openConnectDialog();
+      return;
+    }
+    const bookingPill = event.target.closest('[data-booking-pill]');
+    if (bookingPill) {
+      state.filters.status = bookingPill.getAttribute('data-booking-pill') || 'all';
+      syncFilterInputs();
+      renderBookings();
+      return;
+    }
+    const customerPill = event.target.closest('[data-customer-pill]');
+    if (customerPill) {
+      state.customerFilter = customerPill.getAttribute('data-customer-pill') || 'all';
+      renderCustomers();
+      return;
+    }
+    const openCustBtn = event.target.closest('[data-open-customer]');
+    if (openCustBtn) {
+      event.preventDefault();
+      openCustomerProfile(openCustBtn.getAttribute('data-open-customer'));
+      return;
+    }
+    const docPill = event.target.closest('[data-doc-pill]');
+    if (docPill) {
+      state.docFilter = docPill.getAttribute('data-doc-pill') || 'all';
+      renderDocuments();
+      return;
+    }
+    if (event.target.closest('#studio-menu-btn')) {
+      setMobileDrawer(!(el.side && el.side.classList.contains('is-open')));
+      return;
+    }
+    if (event.target.closest('#studio-side-close') || event.target === el.backdrop) {
+      setMobileDrawer(false);
+      return;
+    }
     const imageTrigger = event.target.closest('[data-open-image-preview]');
     if (imageTrigger) {
       event.preventDefault();
@@ -5213,6 +6115,19 @@
       if (name === 'open-manual') openManualDialog({});
       else if (name === 'open-vehicle') openVehicleDialog('');
       else if (name === 'clear-booking-filters') { state.filters = { q: '', status: 'all', source: 'all', sort: 'newest' }; syncFilterInputs(); renderBookings(); }
+      else if (name === 'toggle-alerts') { state.alertsExpanded = !state.alertsExpanded; renderOverview(); }
+      else if (name === 'line-admin-login') { void handleLineAdminLogin(true); }
+      else if (name === 'sync-now') { void syncLineHub({ manual: true }); }
+      else if (name === 'disconnect-live') {
+        if (LineBridge) LineBridge.clearAdminKey();
+        lineState.bootstrap = null;
+        lineState.authRequired = false;
+        lineState.autoSyncStarted = false;
+        lineState.message = 'ออกจากโหมดข้อมูลจริงแล้ว — กำลังแสดงข้อมูลตัวอย่าง';
+        lineState.messageTone = 'info';
+        renderAll();
+        toast(lineState.message);
+      }
       return;
     }
     const kpi = event.target.closest('[data-kpi-tab]');
@@ -5579,7 +6494,7 @@
   });
 
   document.addEventListener('submit', (event) => {
-    if (event.target.id === 'line-auth-form') {
+    if (event.target.id === 'line-auth-form' || event.target.id === 'studio-key-form') {
       event.preventDefault();
       handleLineAuthSubmit(event.target);
       return;
@@ -5649,9 +6564,46 @@
   el.confirmCancel.addEventListener('click', () => finishConfirm(false));
   el.confirmDialog.addEventListener('cancel', (event) => { event.preventDefault(); finishConfirm(false); });
   el.confirmDialog.addEventListener('click', (event) => { if (event.target === el.confirmDialog) finishConfirm(false); });
-  [el.bookingDialog, el.manualDialog, el.vehicleDialog, el.docDialog, el.imageDialog].forEach((dialog) => {
+  [el.bookingDialog, el.manualDialog, el.vehicleDialog, el.docDialog, el.imageDialog, el.connectDialog, el.customerDialog].forEach((dialog) => {
     if (!dialog) return;
     dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(dialog); });
+  });
+
+  document.addEventListener('input', (event) => {
+    if (event.target.id === 'customers-search') {
+      state.customerQuery = event.target.value || '';
+      renderCustomers();
+    } else if (event.target.id === 'doc-search') {
+      state.docQuery = event.target.value || '';
+      renderDocuments();
+    } else if (event.target.id === 'studio-global-search') {
+      const val = event.target.value || '';
+      if (state.tab === 'customers') {
+        state.customerQuery = val;
+        const cIn = $('#customers-search');
+        if (cIn) cIn.value = val;
+        renderCustomers();
+      } else {
+        state.filters.q = val;
+        if (state.tab !== 'bookings' && val.trim().length >= 2) activateTab('bookings');
+        else { syncFilterInputs(); renderBookings(); }
+      }
+    }
+  });
+  document.addEventListener('change', (event) => {
+    if (event.target.id === 'studio-toggle-demo') {
+      state.showDemoInLive = Boolean(event.target.checked);
+      renderAll();
+    }
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      const card = event.target.closest && event.target.closest('.studio-booking-card[data-open-booking]');
+      if (card) {
+        event.preventDefault();
+        openBooking(card.dataset.openBooking);
+      }
+    }
   });
   if (el.bookingDialog) {
     el.bookingDialog.addEventListener('close', () => teardownLessorPad());

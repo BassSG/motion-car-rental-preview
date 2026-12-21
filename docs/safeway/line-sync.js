@@ -23,6 +23,7 @@
   const KEYS = Object.freeze({
     apiBase: 'safeway-line-api',
     adminKey: 'safeway-admin-key',
+    adminProfile: 'safeway-admin-profile',
     session: 'safeway-line-session',
     bookingLinks: 'safeway-line-booking-links-v1',
   });
@@ -104,6 +105,27 @@
   function clearAdminKey() {
     storage.remove(window.sessionStorage, KEYS.adminKey);
     storage.remove(window.localStorage, KEYS.adminKey);
+    storage.remove(window.sessionStorage, KEYS.adminProfile);
+  }
+
+  function getAdminProfile() {
+    const raw = storage.get(window.sessionStorage, KEYS.adminProfile);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (error) { return null; }
+  }
+
+  function saveAdminProfile(profile) {
+    if (!profile || typeof profile !== 'object') return null;
+    const cleanProfile = {
+      lineUserId: cleanText(profile.lineUserId),
+      displayName: cleanText(profile.displayName) || 'ผู้ดูแลร้าน',
+      pictureUrl: cleanText(profile.pictureUrl),
+    };
+    storage.set(window.sessionStorage, KEYS.adminProfile, JSON.stringify(cleanProfile));
+    return cleanProfile;
   }
 
   // A signed admin token (?ak=...) is moved into sessionStorage and stripped from the address bar
@@ -262,6 +284,7 @@
     signContract: (ref, token, body) => request('/api/bookings/' + encodeURIComponent(cleanText(ref)) + '/sign-contract?t=' + encodeURIComponent(cleanText(token)), { method: 'POST', json: body || {} }),
     documentJson: (docNo, token) => request('/api/documents/' + encodeURIComponent(cleanText(docNo)) + '?t=' + encodeURIComponent(cleanText(token)) + '&format=json'),
     admin: {
+      lineLogin: (liffIdToken) => request('/api/admin/line-login', { method: 'POST', json: { liffIdToken: cleanText(liffIdToken) } }),
       bootstrap: () => request('/api/admin/bootstrap', { admin: true }),
       flexCatalog: () => request('/api/admin/flex-catalog', { admin: true }),
       bookingAction: (id, body) => request('/api/admin/bookings/' + encodeURIComponent(cleanText(id)) + '/action', { method: 'POST', json: body || {}, admin: true }),
@@ -287,6 +310,7 @@
     submitIdentityDocument: api.submitIdentityDocument,
     signContract: api.signContract,
     documentJson: api.documentJson,
+    adminLineLogin: api.admin.lineLogin,
     bootstrap: api.admin.bootstrap,
     flexCatalog: api.admin.flexCatalog,
     bookingAction: api.admin.bookingAction,
@@ -416,6 +440,85 @@
     }
   }
 
+  async function getLiffIdToken() {
+    const liff = window.liff;
+    if (!liff || typeof liff.isLoggedIn !== 'function' || !liff.isLoggedIn()) return '';
+    let idToken = '';
+    if (typeof liff.getIDToken === 'function') {
+      try { idToken = cleanText(await liff.getIDToken()); } catch (error) { idToken = ''; }
+    }
+    if (!idToken) return '';
+    if (typeof liff.getDecodedIDToken === 'function') {
+      try {
+        const decoded = liff.getDecodedIDToken();
+        if (decoded && Number(decoded.exp) > 0 && Number(decoded.exp) * 1000 <= Date.now() + 15000) {
+          return '';
+        }
+      } catch (error) { /* let Worker verify */ }
+    }
+    return idToken;
+  }
+
+  function cleanLiffRedirectUrl() {
+    try {
+      const url = new URL(location.href);
+      ['code', 'state', 'liff.state', 'liffClientId', 'liffRedirectUri', 'ak'].forEach((k) => url.searchParams.delete(k));
+      return url.toString();
+    } catch (error) {
+      return location.href;
+    }
+  }
+
+  async function loginAdminWithLine(options = {}) {
+    const interactive = Boolean(options && options.interactive);
+    if (!enabled) {
+      return failure('API_DISABLED', 'ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์ LINE');
+    }
+    const config = await loadConfig();
+    if (!config || !config.ok) {
+      return failure('CONFIG_ERROR', (config && config.error) || 'โหลดการตั้งค่าเซิร์ฟเวอร์ไม่สำเร็จ');
+    }
+    if (!cleanText(config.liffId)) {
+      return failure('LIFF_NOT_CONFIGURED', 'ระบบยังไม่ได้ตั้งค่า LINE LIFF ID — ใช้ Admin API Key แทนได้');
+    }
+    await initLiff(config);
+    const liff = window.liff;
+    if (!liff || typeof liff.isLoggedIn !== 'function') {
+      return failure('LIFF_UNAVAILABLE', 'ไม่สามารถโหลด LINE LIFF ได้ในเบราว์เซอร์นี้');
+    }
+    if (!liff.isLoggedIn()) {
+      if (!interactive) return { ok: false, code: 'LIFF_NOT_LOGGED_IN', error: 'ยังไม่ได้เข้าสู่ระบบ LINE' };
+      try {
+        liff.login({ redirectUri: cleanLiffRedirectUrl() });
+        return { ok: true, redirecting: true };
+      } catch (error) {
+        return failure('LIFF_LOGIN_FAILED', 'เปิดหน้าเข้าสู่ระบบ LINE ไม่สำเร็จ');
+      }
+    }
+    const idToken = await getLiffIdToken();
+    if (!idToken) {
+      const inClient = typeof liff.isInClient === 'function' && liff.isInClient();
+      if (!inClient && typeof liff.logout === 'function') {
+        try { liff.logout(); } catch (error) {}
+      }
+      if (interactive) {
+        try {
+          liff.login({ redirectUri: cleanLiffRedirectUrl() });
+          return { ok: true, redirecting: true };
+        } catch (error) {}
+      }
+      return { ok: false, code: 'LIFF_TOKEN_EXPIRED', error: 'เซสชัน LINE หมดอายุ กรุณาเข้าสู่ระบบ LINE ใหม่' };
+    }
+    const res = await api.admin.lineLogin(idToken);
+    if (res && res.ok && res.adminToken) {
+      setAdminKey(res.adminToken, false);
+      const admin = saveAdminProfile(res.admin);
+      dispatch('safeway:admin-logged-in', { admin, method: 'line' });
+      return { ok: true, admin, adminToken: res.adminToken };
+    }
+    return res || failure('ADMIN_LOGIN_FAILED', 'ยืนยันสิทธิ์ผู้ดูแลด้วย LINE ไม่สำเร็จ');
+  }
+
   // Manual user action: connects the local preview to the Worker (or a new base URL).
   async function connect(options = {}) {
     const nextBase = fixedApi ? '' : normalizeBase(options.apiBase);
@@ -536,6 +639,9 @@
     hasAdminKey,
     setAdminKey,
     clearAdminKey,
+    getAdminProfile,
+    getLiffIdToken,
+    loginAdminWithLine,
     getSession,
     clearSession,
     linkBooking,
