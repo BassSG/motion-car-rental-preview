@@ -391,7 +391,7 @@
     viewYear = minParts.year;
     viewMonth = minParts.monthIndex;
     proceed.hidden = true;
-    proceed.textContent = 'ไปต่อเพื่อสอบถามคิว';
+    proceed.textContent = car.isPreview ? 'ไปต่อเพื่อสอบถามคิว' : 'ไปต่อเพื่อจองรถ';
     find('selection').hidden = true;
     const fallback = find('fallback');
     fallback.href = bookingLink(car);
@@ -410,10 +410,11 @@
     return true;
   }
 
-  document.addEventListener('click', (event) => {
+  document.addEventListener('click', async (event) => {
     const link = event.target.closest('[data-calendar-vehicle]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    await bridge.ready;
     if (!openCalendar(link)) showCalendarUnavailable(link.href);
   });
 
@@ -487,9 +488,11 @@
 
   void bridge.ready.then((config) => {
     cars = (Array.isArray(config?.vehicles) ? config.vehicles : [])
-      .filter((car) => car.status === 'ready' && car.demo === false && car.id && car.name);
+      .filter((car) => car.status === 'ready' && car.demo === false && car.id && car.name && Number(car.dailyRate) > 0);
     const extra = document.querySelector('[data-other-cars]');
-    for (const car of cars.filter((entry) => entry.id !== 'v-yaris')) {
+    const displayed = new Set([...document.querySelectorAll('[data-calendar-vehicle]')]
+      .map((link) => link.dataset.calendarVehicle));
+    for (const car of cars.filter((entry) => !displayed.has(entry.id))) {
       const card = document.createElement('article');
       card.className = 'show-card';
       const name = document.createElement('h3');

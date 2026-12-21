@@ -95,16 +95,15 @@
   const returnTime = form.querySelector('#return-time');
   const defaultTime = '09:00';
   // Same six models as cars.html, in the same order, with the same per-model image assets.
-  // Only Toyota Yaris Ativ Premium has a live queue; the other five are always "ร้านยืนยันคิว".
+  // A showroom model can be booked when the API lists the same ID as a real, priced vehicle.
   const FLEET_MODELS = Object.freeze([
-    { id: 'corolla-cross', name: 'Toyota Corolla Cross 1.8 Hybrid', shortName: 'Corolla Cross', fuel: 'ไฮบริด', imageUrl: 'assets/drive-cross.webp', note: 'SUV ไฮบริดสำหรับเดินทางในเมืองและออกทริป', live: false },
-    { id: 'v23', name: 'V23', shortName: 'V23', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-v23.webp', note: 'รถไฟฟ้าทรงกล่องสำหรับขับในเมืองหรือทริปวันหยุด', live: false },
-    { id: 'v-yaris', name: 'Toyota Yaris Ativ Premium', shortName: 'Yaris Ativ', fuel: 'น้ำมัน', imageUrl: 'assets/drive-yaris.webp', note: 'ซีดานสีเงิน เบาะหนังสีแดง เครื่องเสียง Pioneer', live: true },
-    { id: 'jaecoo', name: 'JAECOO J5', shortName: 'JAECOO J5', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-jaecoo.webp', note: 'SUV ไฟฟ้า สอบถามรุ่นย่อยและวันรับรถกับร้าน', live: false },
-    { id: 'aion-ut', name: 'AION UT', shortName: 'AION UT', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-aion.webp', note: 'แฮทช์แบ็กไฟฟ้า สอบถามค่าเช่ารายวันหรือรายเดือน', live: false },
-    { id: 'xpeng-l03', name: 'XPENG L03', shortName: 'XPENG L03', fuel: 'ไฟฟ้า', imageUrl: 'assets/safeway-car.jpg', note: 'ฟาสต์แบ็กไฟฟ้า สอบถามรายละเอียดและค่าเช่ากับร้าน', live: false },
+    { id: 'corolla-cross', name: 'Toyota Corolla Cross 1.8 Hybrid', shortName: 'Corolla Cross', fuel: 'ไฮบริด', imageUrl: 'assets/drive-cross.webp', note: 'SUV ไฮบริดสำหรับเดินทางในเมืองและออกทริป' },
+    { id: 'v23', name: 'V23', shortName: 'V23', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-v23.webp', note: 'รถไฟฟ้าทรงกล่องสำหรับขับในเมืองหรือทริปวันหยุด' },
+    { id: 'v-yaris', name: 'Toyota Yaris Ativ Premium', shortName: 'Yaris Ativ', fuel: 'น้ำมัน', imageUrl: 'assets/drive-yaris.webp', note: 'ซีดานสีเงิน เบาะหนังสีแดง เครื่องเสียง Pioneer' },
+    { id: 'jaecoo', name: 'JAECOO J5', shortName: 'JAECOO J5', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-jaecoo.webp', note: 'SUV ไฟฟ้า สอบถามรุ่นย่อยและวันรับรถกับร้าน' },
+    { id: 'aion-ut', name: 'AION UT', shortName: 'AION UT', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-aion.webp', note: 'แฮทช์แบ็กไฟฟ้า สอบถามค่าเช่ารายวันหรือรายเดือน' },
+    { id: 'xpeng-l03', name: 'XPENG L03', shortName: 'XPENG L03', fuel: 'ไฟฟ้า', imageUrl: 'assets/safeway-car.jpg', note: 'ฟาสต์แบ็กไฟฟ้า สอบถามรายละเอียดและค่าเช่ากับร้าน' },
   ]);
-  const LIVE_MODEL_ID = 'v-yaris';
   for (const field of [pickupTime, returnTime]) {
     const slots = [];
     for (let minutes = 8 * 60; minutes <= 20 * 60; minutes += 30) {
@@ -151,6 +150,7 @@
   const LINE_FALLBACK_AVATAR = 'assets/safeway-profile.jpg';
   const submissionKeyPrefix = 'safeway-booking-demo-request-v1:';
   const liveSubmit = document.querySelector('#send-request');
+  const fullDemoLink = document.querySelector('#full-demo-link');
   const draftKey = 'safeway-line-booking-draft';
   let sending = false;
   let submissionLocked = false;
@@ -250,34 +250,42 @@
     };
   }
 
-  function liveVehicleFromConfig() {
+  function isBookableVehicle(row) {
+    return row?.demo === false && normalizeVehicle(row).dailyRate > 0;
+  }
+
+  function liveVehiclesFromConfig() {
     const cfg = LineBridge && typeof LineBridge.getConfig === 'function' ? LineBridge.getConfig() : null;
-    if (!cfg || cfg.ok === false || !Array.isArray(cfg.vehicles)) return null;
-    const row = cfg.vehicles.find((v) => v && v.id === LIVE_MODEL_ID && v.status === 'ready' && v.demo === false);
-    return row ? normalizeVehicle(row) : null;
+    if (!cfg || cfg.ok === false || !Array.isArray(cfg.vehicles)) return [];
+    return cfg.vehicles.filter((row) => row?.status === 'ready' && isBookableVehicle(row));
   }
 
   function catalogueVehicles() {
-    const liveRow = availabilityList[0] || liveVehicleFromConfig();
+    const configured = liveVehiclesFromConfig();
     return FLEET_MODELS.map((model) => {
-      const pricing = model.live ? liveRow : null;
-      const available = Boolean(model.live && availabilityState === 'ready' && availabilityList[0]?.available);
+      const slot = availabilityList.find((row) => row.id === model.id);
+      const priceRow = configured.find((row) => row.id === model.id);
+      const pricing = slot || (priceRow ? normalizeVehicle(priceRow) : null);
+      const live = Boolean(pricing);
+      const available = availabilityState === 'ready' && slot?.available === true;
       let queueLabel = 'ร้านยืนยันคิว';
-      if (model.live) {
+      if (live) {
         if (availabilityState === 'loading') queueLabel = 'กำลังเช็กคิว';
-        else if (availabilityState === 'ready') queueLabel = available ? 'ว่าง' : 'ไม่ว่าง';
+        else if (slot) queueLabel = available ? 'ว่าง' : 'ไม่ว่าง';
+        else if (availabilityState === 'ready') queueLabel = 'ยังเช็กคิวไม่ได้';
         else if (availabilityState === 'error') queueLabel = 'ยังเช็กคิวไม่ได้';
         else queueLabel = 'เลือกวันเพื่อเช็กคิว';
       }
       return {
         ...model,
+        live,
         color: pricing?.color || '',
         plate: pricing?.plate || '',
         dailyRate: pricing?.dailyRate || 0,
         monthlyRate: pricing?.monthlyRate || 0,
         available,
         queueLabel,
-        selectable: !model.live || available || availabilityState === 'dates_missing',
+        selectable: !live || available || availabilityState === 'dates_missing',
       };
     });
   }
@@ -371,8 +379,8 @@
     const vehicle = selectedVehicle();
     let text = selectedVehicleNotice;
     let tone = selectedVehicleNoticeTone;
-    if (!text && range.valid && vehicle?.live && availabilityState === 'ready' && !vehicle.available) {
-      text = 'Yaris ไม่ว่างในช่วงวันที่เลือก ลองเปลี่ยนวันหรือสอบถามคิวรุ่นอื่นกับร้าน';
+    if (!text && range.valid && vehicle?.queueLabel === 'ไม่ว่าง') {
+      text = vehicle.shortName + ' ไม่ว่างในช่วงวันที่เลือก ลองเปลี่ยนวันหรือเลือกรุ่นอื่น';
       tone = 'error';
     }
     if (text) {
@@ -391,7 +399,7 @@
     const range = currentRange();
     vehicleStatus.textContent = range.bothDates && range.start && range.end && range.end <= range.start
       ? 'กรุณาเลือกวันคืนรถหลังวันรับรถอย่างน้อย 1 วัน'
-      : 'เช็กคิวสดได้สำหรับ Yaris รุ่นอื่นให้ร้านยืนยันคิว';
+      : 'รุ่นที่เปิดรับจองจะแสดงผลเช็กคิวตามวันรับ–คืน';
     const gridHtml = catalogueVehicles().map((vehicle) => vehicleCardHtml(vehicle, range)).join('');
     if (vehicleGrid.dataset.renderHtml !== gridHtml) {
       // Re-rendering replaces the radio the visitor just activated; restore keyboard focus on
@@ -433,11 +441,11 @@
     const vehicle = selectedVehicle();
     if (!vehicle) return 'กรุณาเลือกรถที่ต้องการ';
     if (!vehicle.live) return allowInquiry ? '' : 'รถรุ่นนี้ต้องให้ร้านยืนยันคิวทาง LINE';
-    if (availabilityState === 'loading' || availabilityState === 'dates_missing') return 'กำลังตรวจสอบคิว Yaris กรุณารอสักครู่';
+    if (availabilityState === 'loading' || availabilityState === 'dates_missing') return 'กำลังตรวจสอบคิว กรุณารอสักครู่';
     if (vehicle.available) return '';
-    return availabilityState === 'ready'
-      ? 'Yaris ไม่ว่างในช่วงวันที่เลือก กรุณาเปลี่ยนวัน'
-      : 'ยังเช็กคิว Yaris ไม่ได้ กรุณาลองใหม่หรือทัก LINE @safeway789';
+    return vehicle.queueLabel === 'ไม่ว่าง'
+      ? vehicle.shortName + ' ไม่ว่างในช่วงวันที่เลือก กรุณาเปลี่ยนวัน'
+      : 'ยังเช็กคิวของ ' + vehicle.shortName + ' ไม่ได้ กรุณาลองใหม่หรือทัก LINE @safeway789';
   }
 
   function validateVehicleSelection(showMessage = true, options) {
@@ -454,10 +462,12 @@
   }
 
   function applyLiveAvailability(rows) {
-    const row = rows.find((vehicle) => vehicle?.id === LIVE_MODEL_ID && vehicle.demo === false && typeof vehicle.available === 'boolean');
-    availabilityList = row ? [normalizeVehicle(row)] : [];
-    availabilityState = row ? 'ready' : 'error';
-    if (selectedVehicle()?.live && row?.available !== true && !preview.hidden) hidePreview();
+    availabilityList = rows.filter((row) => isBookableVehicle(row)
+      && typeof row.available === 'boolean' && FLEET_MODELS.some((model) => model.id === row.id))
+      .map(normalizeVehicle);
+    availabilityState = 'ready';
+    const vehicle = selectedVehicle();
+    if (vehicle?.live && !vehicle.available && !preview.hidden) hidePreview();
   }
 
   async function refreshAvailability() {
@@ -495,7 +505,8 @@
       await pending;
       return;
     }
-    applyLiveAvailability([]);
+    availabilityList = [];
+    availabilityState = 'error';
     availabilityPromise = Promise.resolve();
     updateSummary();
   }
@@ -513,7 +524,7 @@
     let text = '';
     if (!vehicle) {
       if (range.valid && availabilityState === 'ready' && availabilityList.length && !availabilityList.some((v) => v.available)) {
-        text = 'Yaris ไม่ว่างในช่วงวันที่เลือก รุ่นอื่นยังสอบถามคิวกับร้านได้';
+        text = 'รถที่เปิดรับจองไม่ว่างในช่วงวันที่เลือก ลองเปลี่ยนวันหรือสอบถามคิวกับร้าน';
       } else if (range.valid && availabilityState === 'loading') {
         text = 'กำลังตรวจสอบรถว่างในช่วงวันที่เลือก…';
       } else {
@@ -615,6 +626,13 @@
     setSummaryValue(summary.province, selectedProvince().name, false);
     const vehicle = selectedVehicle();
     setSummaryValue(summary.model, vehicle ? vehicle.name : 'ยังไม่เลือกรถ', !vehicle);
+    if (fullDemoLink) {
+      const demoParams = new URLSearchParams({
+        vehicle: selectedVehicleId, pickup: pickup.value, return: returnDate.value,
+        pickupTime: pickupTime.value, returnTime: returnTime.value, type: selectedRentalType(),
+      });
+      fullDemoLink.href = 'booking-demo.html?' + demoParams.toString();
+    }
     if (selectedVehicleInput) selectedVehicleInput.value = selectedVehicleId;
     if (preferredModelNote) preferredModelNote.hidden = Boolean(vehicle) || !requestedModel;
     renderVehiclePicker();
@@ -1383,6 +1401,7 @@
     applyLineSession(event.detail);
   });
   document.addEventListener('safeway:save-booking-draft', saveBookingDraft);
+  document.addEventListener('safeway:api-status', updateSummary);
   restoreBookingDraft();
   const restoredLineSession = LineBridge && typeof LineBridge.getSession === 'function' ? LineBridge.getSession() : null;
   if (restoredLineSession) applyLineSession(restoredLineSession);

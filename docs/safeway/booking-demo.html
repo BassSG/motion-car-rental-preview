@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#142b4b">
+  <title>ทดลองจองรถครบขั้นตอน | Safeway Car Rentals</title>
+  <link rel="stylesheet" href="site.css?v=showroom-1">
+  <link rel="stylesheet" href="showroom.css?v=8">
+  <link rel="stylesheet" href="edition.css?v=6">
+  <style>
+    .demo-wrap { max-width: 970px; margin: 0 auto; padding: clamp(22px, 5vw, 64px) 16px; }
+    .demo-notice { padding: 10px 14px; border: 1px solid #a78039; border-radius: 10px; }
+    .demo-controls, .demo-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .demo-controls [aria-pressed="true"] { outline: 2px solid #a78039; outline-offset: 2px; }
+    .demo-panel { padding: clamp(15px, 4vw, 28px); margin: 20px 0; }
+    .demo-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+    .demo-fields label, .demo-field { display: grid; gap: 4px; }
+    .demo-wrap select, .demo-wrap input { width: 100%; min-height: 44px; font: inherit; box-sizing: border-box; }
+    #demo-form button, #demo-detail button { margin-block-start: 14px; }
+    .demo-steps { display: flex; flex-wrap: wrap; column-gap: 26px; row-gap: 6px; padding-inline-start: 21px; }
+    .demo-steps [aria-current] { font-weight: 800; text-decoration: underline; }
+    .demo-message { border-inline-start: 3px solid #269760; padding: 6px 14px; margin-block-start: 12px; }
+    .demo-message p, .demo-fields p { margin: 0; }
+    #demo-feedback { min-height: 1.6em; font-weight: 700; }
+    #demo-signature { display: block; width: min(100%, 450px); height: 125px; border: 1px solid #718198; border-radius: 8px; background: white; touch-action: none; }
+    #demo-document { margin-block: 16px; padding: 18px; border: 1px solid #9c875d; }
+    #demo-picker[hidden], #demo-document[hidden] { display: none; }
+    @media print {
+      body > header, .demo-wrap > :not(#demo-detail), #demo-detail > :not(#demo-document), #demo-document button { display: none !important; }
+      #demo-detail, #demo-document { border: 0; padding: 0; margin: 0; background: white; color: black; }
+    }
+  </style>
+  <script src="booking-demo.js?v=1" defer></script>
+</head>
+<body class="showroom">
+  <header class="show-header">
+    <div class="show-shell show-header-row">
+      <a class="show-brand" href="index.html"><img src="assets/safeway-profile.jpg" width="42" height="42" alt=""><span><strong>Safeway</strong><small>Car Rentals</small></span></a>
+      <nav aria-label="หน้าหลัก"><a class="show-button" href="booking.html">กลับหน้าจอง</a></nav>
+    </div>
+  </header>
+  <main class="demo-wrap" id="main">
+    <h1>ทดลองจองรถตั้งแต่ต้นจนจบ</h1>
+    <p class="demo-notice">ข้อมูลสมมติ · บันทึกในเบราว์เซอร์นี้ · ไม่มีการกันคิวจริง โอนเงิน หรือส่งข้อความออกไปที่ LINE</p>
+    <div class="demo-controls" role="group" aria-label="สลับมุมมอง">
+      <button class="btn btn-gold" type="button" data-role="customer" aria-pressed="true">ลูกค้า</button>
+      <button class="btn btn-outline-navy" type="button" data-role="shop" aria-pressed="false">หลังบ้านร้าน</button>
+      <button class="btn btn-outline-navy" type="button" data-role="inbox" aria-pressed="false">กล่องข้อความ LINE จำลอง</button>
+    </div>
+    <section class="show-card demo-panel" id="demo-create">
+      <h2>ส่งคำขอจอง</h2>
+      <p>ใช้ชื่อและข้อมูลติดต่อสมมติที่ระบบเตรียมไว้</p>
+      <form id="demo-form">
+        <div class="demo-fields">
+          <label>รถที่ต้องการ<select name="vehicle" required></select></label>
+          <label>ประเภทการเช่า<select name="type"><option value="daily">รายวัน</option><option value="monthly">รายเดือน</option></select></label>
+          <label>วันที่รับรถ<input name="pickup" type="date" required></label>
+          <label>เวลารับรถ<input name="pickupTime" type="time" value="09:00" required></label>
+          <label>วันที่คืนรถ<input name="returnDate" type="date" required></label>
+          <label>เวลาคืนรถ<input name="returnTime" type="time" value="09:00" required></label>
+        </div>
+        <p id="demo-estimate"></p>
+        <button class="btn btn-gold" type="submit">ส่งคำขอให้ร้าน</button>
+      </form>
+    </section>
+    <div class="demo-grid" id="demo-picker" hidden><label>รายการทดสอบ <select id="demo-booking"></select></label></div>
+    <p id="demo-feedback" role="status"></p>
+    <section class="show-card demo-panel" aria-label="รายละเอียดรายการทดสอบ" id="demo-detail" hidden></section>
+  </main>
+</body>
+</html>
