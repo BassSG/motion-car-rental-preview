@@ -345,6 +345,56 @@
 
   let liffInitializedFor = '';
   let liffSessionVerified = false;
+  let liffAuthError = '';
+
+  async function verifyCurrentLiffSession() {
+    const liff = window.liff;
+    if (!liff || typeof liff.isLoggedIn !== 'function' || !liff.isLoggedIn()) {
+      liffSessionVerified = false;
+      return { ok: false, loggedIn: false };
+    }
+    const inClient = typeof liff.isInClient === 'function' && liff.isInClient();
+    let idToken = '';
+    if (typeof liff.getIDToken === 'function') {
+      try { idToken = cleanText(await liff.getIDToken()); } catch (error) { idToken = ''; }
+    }
+    let locallyExpired = false;
+    if (idToken && typeof liff.getDecodedIDToken === 'function') {
+      try {
+        const decoded = liff.getDecodedIDToken();
+        if (decoded && Number(decoded.exp) > 0 && Number(decoded.exp) * 1000 <= Date.now() + 15000) {
+          locallyExpired = true;
+        }
+      } catch (error) { /* fall back to Worker verification */ }
+    }
+    if (!idToken || locallyExpired) {
+      clearSession();
+      liffAuthError = 'EXPIRED';
+      if (!inClient && typeof liff.logout === 'function') {
+        try { liff.logout(); } catch (error) { /* ignore */ }
+      }
+      dispatch('safeway:line-error', { code: 'LIFF_TOKEN_EXPIRED', error: 'เซสชัน LINE หมดอายุ กรุณาเข้าสู่ระบบ LINE ใหม่' });
+      return { ok: false, code: 'LIFF_TOKEN_EXPIRED', error: 'เซสชัน LINE หมดอายุ กรุณาเข้าสู่ระบบ LINE ใหม่' };
+    }
+    const res = await resolveSession({ liffIdToken: idToken });
+    liffSessionVerified = Boolean(res.ok && res.session);
+    if (liffSessionVerified) {
+      liffAuthError = '';
+      return { ok: true, session: res.session };
+    }
+    if (res.status === 401 || res.code === 'INVALID_LIFF_TOKEN') {
+      clearSession();
+      liffAuthError = 'EXPIRED';
+      if (!inClient && typeof liff.logout === 'function') {
+        try { liff.logout(); } catch (error) { /* ignore */ }
+      }
+    } else {
+      liffAuthError = 'VERIFY_FAILED';
+    }
+    dispatch('safeway:line-error', { code: res.code || 'LIFF_VERIFY_FAILED', error: res.error || 'ยืนยันบัญชี LINE ไม่สำเร็จ' });
+    return { ok: false, error: res.error, code: res.code };
+  }
+
   async function initLiff(config) {
     const liffId = cleanText(config && config.liffId);
     if (!liffId || !/^\d{8,}-[0-9A-Za-z_-]+$/.test(liffId)) return { ok: false, skipped: true };
@@ -356,21 +406,11 @@
       await liff.init({ liffId });
       liffInitializedFor = liffId;
       if (typeof liff.isLoggedIn === 'function' && liff.isLoggedIn()) {
-        let idToken = '';
-        if (typeof liff.getIDToken === 'function') {
-          try { idToken = cleanText(await liff.getIDToken()); } catch (error) { idToken = ''; }
-        }
-        if (idToken) {
-          const res = await resolveSession({ liffIdToken: idToken });
-          liffSessionVerified = Boolean(res.ok && res.session);
-          if (liffSessionVerified) return { ok: true, session: res.session };
-          return { ok: false, error: res.error, code: res.code };
-        }
-        // Without a verified LINE ID token we intentionally do not trust a client-side profile.
-        dispatch('safeway:line-error', { code: 'LIFF_NO_ID_TOKEN', error: 'ไม่พบ LINE ID Token กรุณาเข้าสู่ระบบ LINE ใหม่' });
+        return await verifyCurrentLiffSession();
       }
       return { ok: true };
     } catch (error) {
+      liffAuthError = 'INIT_FAILED';
       dispatch('safeway:line-error', { code: 'LIFF_INIT_FAILED', error: 'เชื่อมต่อ LINE LIFF ไม่สำเร็จ' });
       return { ok: false, skipped: true };
     }
@@ -478,6 +518,7 @@
     get enabled() { return enabled; },
     get online() { return online; },
     get liffSessionVerified() { return liffSessionVerified && Boolean(getSession()); },
+    get liffAuthError() { return liffAuthError; },
     hadAdminToken: Boolean(initialAdminToken),
     getConfig: () => configCache,
     ready,
@@ -487,6 +528,7 @@
     resolveSession,
     loadConfig,
     initLiff,
+    verifyLiffSession: verifyCurrentLiffSession,
     connect,
     disconnect,
     setApiBase,

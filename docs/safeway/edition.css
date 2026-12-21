@@ -325,6 +325,72 @@ body.showroom {
 .showroom .form-card, .showroom .side-card { border-radius: 18px; box-shadow: var(--surface-shadow); }
 .showroom .form-card { background: var(--show-card); border-color: var(--show-line); }
 .showroom .show-line-gate { background: var(--sea-bg); border: 0; padding: 20px; }
+.showroom .show-line-gate.is-attention { outline: 2px solid var(--show-gold); outline-offset: 2px; }
+.showroom .booking-calendar {
+  width: 100%;
+  max-width: 100%;
+  margin-block: 4px 0;
+  padding: clamp(14px, 2vw, 22px);
+  border: 1px solid var(--show-line);
+  border-radius: 14px;
+  background: var(--show-bg);
+  box-shadow: none;
+}
+.booking-cal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.booking-cal-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--show-ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.booking-cal-target {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: .82rem;
+  font-weight: 700;
+  background: var(--sea-bg);
+  color: var(--sea);
+  border: 1px solid color-mix(in srgb, var(--sea) 45%, var(--show-line));
+}
+.booking-cal-head .show-calendar-step { margin: 4px 0 0; font-size: .9rem; color: var(--show-muted); }
+.booking-cal-cars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 4px;
+}
+.booking-cal-car-chip {
+  appearance: none;
+  min-height: 36px;
+  padding: 5px 11px;
+  border: 1px solid var(--show-line);
+  border-radius: 999px;
+  background: var(--show-card);
+  color: var(--show-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.booking-cal-car-chip:hover { border-color: var(--show-accent); }
+.booking-cal-car-chip[aria-pressed="true"] {
+  background: var(--show-gold);
+  border-color: var(--show-gold);
+  color: #101825;
+}
+.booking-cal-car-chip:focus-visible { outline: 2px solid var(--show-accent); outline-offset: 2px; }
 .showroom .show-btn-line { color: #072518; font-weight: 700; background: #42db84; }
 .showroom .show-btn-oa { background: var(--show-card); color: var(--sea); border-color: var(--sea); }
 .showroom .show-line-gate-note { margin-top: 10px; }

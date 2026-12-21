@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v24-booking-test-oa';
+const CACHE = CACHE_PREFIX + 'v25-booking-cal-liff';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -11,6 +11,7 @@ const PRECACHE = [
   'status.html',
   'admin.html',
   'edition.css?v=6',
+  'edition.css?v=7',
   'collection.js?v=3',
   'assets/bangkok-dusk.webp',
   'assets/thai.woff2',
@@ -34,12 +35,15 @@ const PRECACHE = [
   'line-sync.js',
   'line-sync.js?v=line-booking-1',
   'line-sync.js?v=line-booking-2',
+  'line-sync.js?v=line-booking-3',
   'booking-line.js?v=3',
+  'booking-line.js?v=4',
   'line-sync.js?v=calendar-1',
   'line-flex-fallback.js',
   'xlsx-lite.js',
   'booking.js',
   'booking.js?v=line-request-3',
+  'booking.js?v=line-request-4',
   'status.js',
   'status.js?v=line-oa-1',
   'admin.js',
