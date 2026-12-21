@@ -3,89 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#102c3c">
-  <meta name="description" content="MOTION CAR RENTAL — ระบบจองรถเดโมบน Google Apps Script เปิดใช้งานผ่าน GitHub Pages">
-  <title>MOTION — ระบบจองรถ (เดโม)</title>
-  <link rel="icon" type="image/svg+xml" href="assets/app-icon.svg">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="เช่ารถขับเองในกรุงเทพฯ กับ Safeway Car Rentals เลือกเช่ารายวันหรือรายเดือน ดูรถและเช็กวันว่างรายคัน แล้วสอบถามคิวและค่าเช่าทาง LINE">
+  <title>รถเช่ากรุงเทพฯ รายวันและรายเดือน | Safeway Car Rentals</title>
+  <link rel="icon" type="image/png" href="safeway/assets/icon-192.png">
+  <link rel="apple-touch-icon" href="safeway/assets/icon-180.png">
+  <link rel="canonical" href="https://basssg.github.io/motion-car-rental-preview/safeway/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="MOTION — ระบบจองรถ (เดโม)">
-  <meta property="og:description" content="ค้นรถ ดูราคา และทดลองจองด้วยข้อมูลสมมติบนระบบเดโม MOTION">
-  <meta property="og:image" content="https://basssg.github.io/motion-car-rental-preview/assets/cover-1200x630.png">
+  <meta property="og:locale" content="th_TH">
+  <meta property="og:site_name" content="Safeway Car Rentals">
+  <meta property="og:title" content="รถเช่ากรุงเทพฯ รายวันและรายเดือน | Safeway Car Rentals">
+  <meta property="og:description" content="ดูรถเช่าขับเองและวันว่างรายคัน เลือกเช่ารายวันหรือรายเดือน แล้วสอบถามค่าเช่ากับร้าน">
+  <meta property="og:image" content="https://basssg.github.io/motion-car-rental-preview/safeway/assets/safeway-yaris-ativ.jpg">
+  <meta http-equiv="refresh" content="0; url=safeway/">
+  <script>
+    (function () {
+      var target = './safeway/' + (window.location.search || '') + (window.location.hash || '');
+      window.location.replace(target);
+    })();
+  </script>
   <style>
     :root {
-      --ink: #102c3c;
-      --paper: #f4f6f8;
-      --muted: #536675;
-      --accent: #20a99b;
-      --line: #dbe4e8;
+      --bg: #07111f;
+      --ink: #f4f7fb;
+      --muted: #a6b7cb;
+      --gold: #efcb90;
     }
     * { box-sizing: border-box; }
-    html, body { height: 100%; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
-      height: 100vh;
-      height: 100dvh;
       display: grid;
-      grid-template-rows: minmax(0, 1fr) auto;
-      background: var(--paper);
+      place-items: center;
+      background: var(--bg);
       color: var(--ink);
-      font-family: Tahoma, "Noto Sans Thai", ui-sans-serif, sans-serif;
-    }
-    .app-frame {
-      display: block;
-      width: 100%;
-      height: 100%;
-      min-height: 0;
-      border: 0;
-      background: #fff;
-    }
-    .app-fallback {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
-      gap: 3px 7px;
-      margin: 0;
-      padding: 7px 14px calc(7px + env(safe-area-inset-bottom));
-      border-top: 1px solid var(--line);
-      background: var(--paper);
-      color: var(--muted);
-      font-size: 12px;
-      line-height: 1.5;
+      font-family: "Noto Sans Thai", Tahoma, ui-sans-serif, system-ui, sans-serif;
+      padding: 24px;
       text-align: center;
     }
-    .app-fallback a {
-      color: #0a6158;
+    .redirect-card {
+      max-width: 360px;
+    }
+    .redirect-card p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .redirect-card a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: #0b1728;
       font-weight: 700;
-      text-underline-offset: 3px;
-      white-space: nowrap;
-    }
-    .app-fallback a:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-      border-radius: 4px;
-    }
-    @media (max-width: 480px) {
-      .app-fallback {
-        padding-inline: 10px;
-        font-size: 11px;
-      }
+      font-size: 14px;
+      text-decoration: none;
     }
   </style>
 </head>
 <body>
-  <iframe
-    class="app-frame"
-    src="https://script.google.com/macros/s/AKfycbwlp6wmomt-Jt0NuvOCaE5fBeC766ZfwWEuk-fnKagDkfx_P49-zACtf33cb9EDiyst/exec"
-    title="MOTION CAR RENTAL — ระบบจองรถเดโม"
-    allow="clipboard-write"
-    referrerpolicy="strict-origin-when-cross-origin"
-    loading="eager"></iframe>
-  <p class="app-fallback">
-    <span>ถ้าแอปไม่แสดง ให้</span>
-    <a href="https://script.google.com/macros/s/AKfycbwlp6wmomt-Jt0NuvOCaE5fBeC766ZfwWEuk-fnKagDkfx_P49-zACtf33cb9EDiyst/exec" target="_blank" rel="noopener noreferrer">เปิดแอปในแท็บใหม่</a>
-    <span>ลงชื่อ Google แล้วกลับมาโหลดหน้านี้อีกครั้ง</span>
-  </p>
+  <main class="redirect-card">
+    <p>กำลังพาไปหน้าเว็บ Safeway Car Rentals...</p>
+    <a href="safeway/">เข้าสู่หน้าแรก Safeway Car Rentals</a>
+  </main>
 </body>
 </html>
