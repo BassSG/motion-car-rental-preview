@@ -668,12 +668,16 @@ body.showroom {
   transform: translateX(12px);
   background: #0c1c2b;
 }
-@media (max-width: 760px) {
+@media (max-width: 800px) {
+  .showroom .show-nav {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
   .showroom .safeway-admin-switch {
-    min-height: 32px;
-    padding: 3px 9px 3px 6px;
-    gap: 6px;
-    font-size: 0.76rem;
+    min-height: 28px;
+    padding: 2px 8px 2px 5px;
+    gap: 5px;
+    font-size: 0.74rem;
   }
   .showroom .safeway-admin-switch-track {
     width: 24px;
@@ -685,5 +689,166 @@ body.showroom {
   }
   .showroom .safeway-admin-switch.is-switching .safeway-admin-switch-thumb {
     transform: translateX(9px);
+  }
+}
+
+/* --- Compact LINE login button & account pill in header nav --- */
+.showroom .safeway-line-auth {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.showroom .safeway-line-login-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(6, 199, 85, 0.5);
+  background: rgba(6, 199, 85, 0.13);
+  color: #e9fff1;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.showroom .safeway-line-login-btn .safeway-line-icon {
+  color: #06c755;
+  flex: none;
+}
+.showroom .safeway-line-login-btn:hover {
+  background: rgba(6, 199, 85, 0.24);
+  border-color: #2ce176;
+  transform: translateY(-1px);
+}
+.showroom .safeway-line-login-btn:disabled,
+.showroom .safeway-line-login-btn.is-loading {
+  opacity: 0.65;
+  cursor: progress;
+  transform: none;
+}
+.showroom .safeway-line-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f6fa;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.showroom .safeway-line-account-btn:hover {
+  border-color: rgba(239, 203, 144, 0.55);
+  background: rgba(255, 255, 255, 0.14);
+}
+.showroom .safeway-line-account-btn.is-admin {
+  border-color: rgba(239, 203, 144, 0.55);
+}
+.showroom .safeway-line-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+.showroom .safeway-line-avatar--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 199, 85, 0.18);
+  color: #06c755;
+}
+.showroom .safeway-line-account-name {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.showroom .safeway-line-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 204px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 203, 144, 0.28);
+  background: #0d1d30;
+  color: #f3f6fa;
+  box-shadow: 0 14px 34px rgba(3, 10, 20, 0.45);
+}
+.showroom .safeway-line-menu-head {
+  padding: 6px 8px 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.showroom .safeway-line-menu-head strong {
+  display: block;
+  font-size: 0.86rem;
+  color: #fff;
+  line-height: 1.3;
+}
+.showroom .safeway-line-menu-head span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.74rem;
+  color: #efcb90;
+}
+.showroom .safeway-line-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #e6eef6;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.showroom .safeway-line-menu-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  text-decoration: none;
+}
+.showroom .safeway-line-menu-item--admin {
+  color: #fde4b2;
+}
+.showroom .safeway-line-menu-item--logout {
+  color: #fca5a5;
+}
+@media (max-width: 800px) {
+  .showroom .safeway-line-login-btn {
+    min-height: 28px;
+    padding: 0 8px 0 6px;
+    gap: 4px;
+    font-size: 0.74rem;
+  }
+  .showroom .safeway-line-login-btn .safeway-line-icon {
+    width: 13px;
+    height: 13px;
+  }
+  .showroom .safeway-line-account-btn {
+    min-height: 28px;
+    padding: 2px;
+    gap: 0;
+  }
+  .showroom .safeway-line-account-name {
+    display: none;
   }
 }

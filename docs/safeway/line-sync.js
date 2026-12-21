@@ -26,6 +26,7 @@
     adminProfile: 'safeway-admin-profile',
     session: 'safeway-line-session',
     bookingLinks: 'safeway-line-booking-links-v1',
+    loginReturn: 'safeway-line-return-to',
   });
 
   const storage = {
@@ -106,10 +107,12 @@
     storage.remove(window.sessionStorage, KEYS.adminKey);
     storage.remove(window.localStorage, KEYS.adminKey);
     storage.remove(window.sessionStorage, KEYS.adminProfile);
+    storage.remove(window.localStorage, KEYS.adminProfile);
   }
 
   function getAdminProfile() {
-    const raw = storage.get(window.sessionStorage, KEYS.adminProfile);
+    const raw = storage.get(window.sessionStorage, KEYS.adminProfile)
+      || storage.get(window.localStorage, KEYS.adminProfile);
     if (!raw) return null;
     try {
       const parsed = JSON.parse(raw);
@@ -117,7 +120,7 @@
     } catch (error) { return null; }
   }
 
-  function saveAdminProfile(profile) {
+  function saveAdminProfile(profile, remember = true) {
     if (!profile || typeof profile !== 'object') return null;
     const role = cleanText(profile.role) === 'super_admin' ? 'super_admin' : 'admin';
     const cleanProfile = {
@@ -128,7 +131,9 @@
       role,
       isSuperAdmin: Boolean(profile.isSuperAdmin || role === 'super_admin'),
     };
-    storage.set(window.sessionStorage, KEYS.adminProfile, JSON.stringify(cleanProfile));
+    const serialized = JSON.stringify(cleanProfile);
+    storage.set(window.sessionStorage, KEYS.adminProfile, serialized);
+    if (remember) storage.set(window.localStorage, KEYS.adminProfile, serialized);
     return cleanProfile;
   }
 
@@ -341,7 +346,163 @@
     const role = isAdmin ? (cleanText(next.role) === 'super_admin' ? 'super_admin' : 'admin') : null;
     verifiedAdminAccess = { isAdmin, role, isSuperAdmin: role === 'super_admin' };
     syncStorefrontAdminSwitch();
+    syncStorefrontAuthControls();
     dispatch('safeway:admin-access-changed', { ...verifiedAdminAccess });
+  }
+
+  function escHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function safeAvatarUrl(value) {
+    const raw = cleanText(value);
+    return /^https:\/\/[^\s"'<>]+$/i.test(raw) ? raw : '';
+  }
+
+  const LINE_ICON_SVG = '<svg class="safeway-line-icon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"/></svg>';
+
+  let lineMenuListenersBound = false;
+  function closeStorefrontLineMenus() {
+    document.querySelectorAll('[data-safeway-line-menu]').forEach((menu) => {
+      menu.hidden = true;
+    });
+    document.querySelectorAll('[data-safeway-line-account]').forEach((trigger) => {
+      trigger.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function bindLineMenuDismiss() {
+    if (lineMenuListenersBound) return;
+    lineMenuListenersBound = true;
+    document.addEventListener('click', (event) => {
+      const target = event.target;
+      if (target && typeof target.closest === 'function' && target.closest('[data-safeway-line-auth]')) return;
+      closeStorefrontLineMenus();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeStorefrontLineMenus();
+    });
+  }
+
+  function activeStorefrontProfile() {
+    const sess = getSession();
+    const adminProf = verifiedAdminAccess.isAdmin ? getAdminProfile() : null;
+    if (adminProf) {
+      return {
+        displayName: adminProf.displayName || (sess && sess.customer && sess.customer.displayName) || 'ผู้ดูแลร้าน',
+        pictureUrl: safeAvatarUrl(adminProf.pictureUrl || (sess && sess.customer && sess.customer.pictureUrl)),
+        isAdmin: true,
+        isSuperAdmin: Boolean(verifiedAdminAccess.isSuperAdmin || adminProf.isSuperAdmin),
+      };
+    }
+    if (sess && sess.customer) {
+      return {
+        displayName: sess.customer.displayName || 'ลูกค้า LINE',
+        pictureUrl: safeAvatarUrl(sess.customer.pictureUrl),
+        isAdmin: false,
+        isSuperAdmin: false,
+      };
+    }
+    return null;
+  }
+
+  function syncStorefrontAuthControls() {
+    if (!document.body || document.body.dataset.page === 'admin') return;
+    const nav = document.querySelector('.show-header .show-nav');
+    if (!nav) return;
+    if (!enabled) {
+      nav.querySelectorAll('[data-safeway-line-auth]').forEach((node) => node.remove());
+      return;
+    }
+
+    bindLineMenuDismiss();
+    let wrap = nav.querySelector('[data-safeway-line-auth]');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.className = 'safeway-line-auth';
+      wrap.setAttribute('data-safeway-line-auth', '1');
+      nav.appendChild(wrap);
+    } else if (nav.lastElementChild !== wrap) {
+      nav.appendChild(wrap);
+    }
+
+    const profile = activeStorefrontProfile();
+    if (!profile) {
+      wrap.setAttribute('data-state', 'guest');
+      wrap.innerHTML = `<button type="button" class="safeway-line-login-btn" data-safeway-line-login="1" title="เข้าสู่ระบบด้วย LINE" aria-label="เข้าสู่ระบบด้วย LINE">${LINE_ICON_SVG}<span>LINE</span></button>`;
+      const loginBtn = wrap.querySelector('[data-safeway-line-login]');
+      if (loginBtn) {
+        loginBtn.addEventListener('click', async () => {
+          if (loginBtn.disabled) return;
+          loginBtn.disabled = true;
+          loginBtn.classList.add('is-loading');
+          try {
+            const res = await loginCustomerWithLine({ interactive: true });
+            if (res && res.redirecting) return;
+          } finally {
+            loginBtn.disabled = false;
+            loginBtn.classList.remove('is-loading');
+            syncStorefrontAuthControls();
+          }
+        });
+      }
+      return;
+    }
+
+    wrap.setAttribute('data-state', profile.isAdmin ? 'admin' : 'member');
+    const roleLabel = profile.isSuperAdmin
+      ? 'Admin ผู้สูงสุด ★'
+      : (profile.isAdmin ? 'ผู้ดูแลร้าน (Admin)' : 'เชื่อมต่อ LINE แล้ว');
+    const avatarHtml = profile.pictureUrl
+      ? `<img class="safeway-line-avatar" src="${escHtml(profile.pictureUrl)}" alt="" width="22" height="22" referrerpolicy="no-referrer">`
+      : `<span class="safeway-line-avatar safeway-line-avatar--icon" aria-hidden="true">${LINE_ICON_SVG}</span>`;
+    const adminMenuItem = profile.isAdmin
+      ? '<button type="button" class="safeway-line-menu-item safeway-line-menu-item--admin" data-safeway-line-goto-admin="1" role="menuitem">เข้าหน้าหลังบ้าน (Admin)</button>'
+      : '';
+    wrap.innerHTML = `
+      <button type="button" class="safeway-line-account-btn${profile.isAdmin ? ' is-admin' : ''}" data-safeway-line-account="1" aria-haspopup="menu" aria-expanded="false" title="${escHtml(profile.displayName)} · ${escHtml(roleLabel)}">
+        ${avatarHtml}
+        <span class="safeway-line-account-name">${escHtml(profile.displayName)}</span>
+      </button>
+      <div class="safeway-line-menu" data-safeway-line-menu="1" role="menu" hidden>
+        <div class="safeway-line-menu-head">
+          <strong>${escHtml(profile.displayName)}</strong>
+          <span>${escHtml(roleLabel)}</span>
+        </div>
+        ${adminMenuItem}
+        <button type="button" class="safeway-line-menu-item safeway-line-menu-item--logout" data-safeway-line-logout="1" role="menuitem">ออกจากระบบ LINE</button>
+      </div>`;
+
+    const trigger = wrap.querySelector('[data-safeway-line-account]');
+    const menu = wrap.querySelector('[data-safeway-line-menu]');
+    const gotoAdminBtn = wrap.querySelector('[data-safeway-line-goto-admin]');
+    const logoutBtn = wrap.querySelector('[data-safeway-line-logout]');
+    if (trigger && menu) {
+      trigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = menu.hidden;
+        closeStorefrontLineMenus();
+        menu.hidden = !willOpen;
+        trigger.setAttribute('aria-expanded', String(willOpen));
+      });
+    }
+    if (gotoAdminBtn) {
+      gotoAdminBtn.addEventListener('click', () => {
+        closeStorefrontLineMenus();
+        window.location.assign('admin.html');
+      });
+    }
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', () => {
+        closeStorefrontLineMenus();
+        logoutLine();
+      });
+    }
   }
 
   function removeStorefrontAdminSwitch() {
@@ -389,7 +550,9 @@
           btn.setAttribute('aria-checked', 'false');
         }
       });
-      nav.appendChild(btn);
+      const authWrap = nav.querySelector('[data-safeway-line-auth]');
+      if (authWrap) nav.insertBefore(btn, authWrap);
+      else nav.appendChild(btn);
     }
     const isSuper = Boolean(verifiedAdminAccess.isSuperAdmin);
     btn.classList.toggle('is-super', isSuper);
@@ -493,6 +656,15 @@
     liffSessionVerified = Boolean(res.ok && res.session);
     if (liffSessionVerified) {
       liffAuthError = '';
+      if (res.adminAccess && res.adminAccess.isAdmin) {
+        const loginRes = await api.admin.lineLogin(idToken);
+        if (loginRes && loginRes.ok && loginRes.adminToken) {
+          setAdminKey(loginRes.adminToken, true);
+          const admin = saveAdminProfile(loginRes.admin, true);
+          setVerifiedAdminAccess({ isAdmin: true, role: admin && admin.role, isSuperAdmin: admin && admin.isSuperAdmin });
+        }
+      }
+      syncStorefrontAuthControls();
       return { ok: true, session: res.session };
     }
     if (res.status === 401 || res.code === 'INVALID_LIFF_TOKEN') {
@@ -558,6 +730,106 @@
     }
   }
 
+  function safewayDirPrefix() {
+    try {
+      const path = location.pathname || '/';
+      const idx = path.lastIndexOf('/');
+      return idx >= 0 ? path.slice(0, idx + 1) : '/';
+    } catch (error) {
+      return '/';
+    }
+  }
+
+  function saveLoginReturnUrl() {
+    const target = cleanLiffRedirectUrl();
+    storage.set(window.sessionStorage, KEYS.loginReturn, JSON.stringify({ url: target, at: Date.now() }));
+  }
+
+  function consumeLoginReturnUrl() {
+    const raw = storage.get(window.sessionStorage, KEYS.loginReturn);
+    if (!raw) return '';
+    storage.remove(window.sessionStorage, KEYS.loginReturn);
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.url || Date.now() - Number(parsed.at || 0) > 5 * 60 * 1000) return '';
+      const target = new URL(parsed.url, location.href);
+      if (target.origin !== location.origin) return '';
+      if (!target.pathname.startsWith(safewayDirPrefix())) return '';
+      const current = new URL(cleanLiffRedirectUrl());
+      if (target.pathname === current.pathname && target.search === current.search && target.hash === current.hash) {
+        return '';
+      }
+      return target.toString();
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function startLiffLogin() {
+    const liff = window.liff;
+    if (!liff || typeof liff.login !== 'function') return false;
+    saveLoginReturnUrl();
+    try {
+      liff.login();
+      return true;
+    } catch (error) {
+      storage.remove(window.sessionStorage, KEYS.loginReturn);
+      return false;
+    }
+  }
+
+  async function loginCustomerWithLine(options = {}) {
+    const interactive = options && options.interactive !== undefined ? Boolean(options.interactive) : true;
+    if (!enabled) {
+      return failure('API_DISABLED', 'ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์ LINE');
+    }
+    const config = await loadConfig();
+    if (!config || !config.ok) {
+      return failure('CONFIG_ERROR', (config && config.error) || 'โหลดการตั้งค่าเซิร์ฟเวอร์ไม่สำเร็จ');
+    }
+    if (!cleanText(config.liffId)) {
+      return failure('LIFF_NOT_CONFIGURED', 'ระบบยังไม่ได้ตั้งค่า LINE LIFF ID');
+    }
+    await initLiff(config);
+    const liff = window.liff;
+    if (!liff || typeof liff.isLoggedIn !== 'function') {
+      return failure('LIFF_UNAVAILABLE', 'ไม่สามารถโหลด LINE LIFF ได้ในเบราว์เซอร์นี้');
+    }
+    if (!liff.isLoggedIn()) {
+      if (!interactive) return { ok: false, code: 'LIFF_NOT_LOGGED_IN', error: 'ยังไม่ได้เข้าสู่ระบบ LINE' };
+      if (startLiffLogin()) return { ok: true, redirecting: true };
+      return failure('LIFF_LOGIN_FAILED', 'เปิดหน้าเข้าสู่ระบบ LINE ไม่สำเร็จ');
+    }
+    const verified = await verifyCurrentLiffSession();
+    if (verified && verified.ok) {
+      syncStorefrontAuthControls();
+      return verified;
+    }
+    const inClient = typeof liff.isInClient === 'function' && liff.isInClient();
+    if (!inClient && typeof liff.logout === 'function') {
+      try { liff.logout(); } catch (error) {}
+    }
+    if (interactive && startLiffLogin()) {
+      return { ok: true, redirecting: true };
+    }
+    return verified || failure('LIFF_VERIFY_FAILED', 'ยืนยันบัญชี LINE ไม่สำเร็จ');
+  }
+
+  function logoutLine() {
+    clearAdminKey();
+    clearSession();
+    storage.remove(window.sessionStorage, KEYS.loginReturn);
+    try {
+      const liff = window.liff;
+      const inClient = liff && typeof liff.isInClient === 'function' && liff.isInClient();
+      if (liff && typeof liff.isLoggedIn === 'function' && liff.isLoggedIn() && !inClient && typeof liff.logout === 'function') {
+        liff.logout();
+      }
+    } catch (error) {}
+    setVerifiedAdminAccess({ isAdmin: false });
+    dispatch('safeway:line-logged-out', {});
+  }
+
   async function loginAdminWithLine(options = {}) {
     const interactive = Boolean(options && options.interactive);
     if (!enabled) {
@@ -577,12 +849,8 @@
     }
     if (!liff.isLoggedIn()) {
       if (!interactive) return { ok: false, code: 'LIFF_NOT_LOGGED_IN', error: 'ยังไม่ได้เข้าสู่ระบบ LINE' };
-      try {
-        liff.login({ redirectUri: cleanLiffRedirectUrl() });
-        return { ok: true, redirecting: true };
-      } catch (error) {
-        return failure('LIFF_LOGIN_FAILED', 'เปิดหน้าเข้าสู่ระบบ LINE ไม่สำเร็จ');
-      }
+      if (startLiffLogin()) return { ok: true, redirecting: true };
+      return failure('LIFF_LOGIN_FAILED', 'เปิดหน้าเข้าสู่ระบบ LINE ไม่สำเร็จ');
     }
     const idToken = await getLiffIdToken();
     if (!idToken) {
@@ -590,18 +858,15 @@
       if (!inClient && typeof liff.logout === 'function') {
         try { liff.logout(); } catch (error) {}
       }
-      if (interactive) {
-        try {
-          liff.login({ redirectUri: cleanLiffRedirectUrl() });
-          return { ok: true, redirecting: true };
-        } catch (error) {}
+      if (interactive && startLiffLogin()) {
+        return { ok: true, redirecting: true };
       }
       return { ok: false, code: 'LIFF_TOKEN_EXPIRED', error: 'เซสชัน LINE หมดอายุ กรุณาเข้าสู่ระบบ LINE ใหม่' };
     }
     const res = await api.admin.lineLogin(idToken);
     if (res && res.ok && res.adminToken) {
-      setAdminKey(res.adminToken, false);
-      const admin = saveAdminProfile(res.admin);
+      setAdminKey(res.adminToken, true);
+      const admin = saveAdminProfile(res.admin, true);
       setVerifiedAdminAccess({ isAdmin: true, role: admin && admin.role, isSuperAdmin: admin && admin.isSuperAdmin });
       dispatch('safeway:admin-logged-in', { admin, method: 'line' });
       return { ok: true, admin, adminToken: res.adminToken };
@@ -696,6 +961,12 @@
     }
     if (!enabled) return null;
 
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => syncStorefrontAuthControls(), { once: true });
+    } else {
+      syncStorefrontAuthControls();
+    }
+
     if (initialLinkToken) {
       const res = await resolveSession({ linkToken: initialLinkToken });
       if (!res.ok) dispatch('safeway:line-error', { code: res.code, error: res.error });
@@ -703,13 +974,13 @@
     const config = await loadConfig();
     if (config && config.ok) {
       await initLiff(config);
-      // On customer pages, if an admin session token already exists in this tab (e.g. switched
-      // from admin.html via "ดูหน้าเว็บลูกค้า"), re-verify live against the Worker so revoked
-      // admins lose the switch immediately and valid admins keep seamless navigation.
+      // On customer pages, if an admin session token already exists in this browser (e.g. remembered
+      // on desktop or switched from admin.html via "ดูหน้าเว็บลูกค้า"), re-verify live against the Worker
+      // so revoked admins lose the switch immediately and valid admins keep seamless navigation.
       if (document.body && document.body.dataset.page !== 'admin' && !verifiedAdminAccess.isAdmin && hasAdminKey()) {
         const roleCheck = await api.admin.roles();
         if (roleCheck && roleCheck.ok && roleCheck.currentAdmin) {
-          saveAdminProfile(roleCheck.currentAdmin);
+          saveAdminProfile(roleCheck.currentAdmin, true);
           setVerifiedAdminAccess({
             isAdmin: true,
             role: roleCheck.currentAdmin.role,
@@ -720,7 +991,17 @@
           setVerifiedAdminAccess({ isAdmin: false });
         }
       }
+      syncStorefrontAuthControls();
+      const liffLoggedIn = Boolean(window.liff && typeof window.liff.isLoggedIn === 'function' && window.liff.isLoggedIn());
+      if (liffLoggedIn || hasAdminKey()) {
+        const returnTo = consumeLoginReturnUrl();
+        if (returnTo) {
+          window.location.replace(returnTo);
+          return config;
+        }
+      }
     }
+    syncStorefrontAuthControls();
     return config;
   }
 
@@ -754,7 +1035,9 @@
     getAdminProfile,
     saveAdminProfile,
     getLiffIdToken,
+    loginCustomerWithLine,
     loginAdminWithLine,
+    logoutLine,
     getSession,
     clearSession,
     linkBooking,

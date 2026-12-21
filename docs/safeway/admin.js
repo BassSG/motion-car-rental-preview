@@ -6587,7 +6587,8 @@
       else if (name === 'refresh-roles') { void loadAdminRoles(true); }
       else if (name === 'sync-now') { void syncLineHub({ manual: true }); }
       else if (name === 'disconnect-live') {
-        if (LineBridge) LineBridge.clearAdminKey();
+        if (LineBridge && typeof LineBridge.logoutLine === 'function') LineBridge.logoutLine();
+        else if (LineBridge) LineBridge.clearAdminKey();
         lineState.bootstrap = null;
         lineState.authRequired = true;
         lineState.autoSyncStarted = false;
