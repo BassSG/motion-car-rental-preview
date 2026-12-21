@@ -94,6 +94,17 @@
   const pickupTime = form.querySelector('#pickup-time');
   const returnTime = form.querySelector('#return-time');
   const defaultTime = '09:00';
+  // Same six models as cars.html, in the same order, with the same per-model image assets.
+  // Only Toyota Yaris Ativ Premium has a live queue; the other five are always "ร้านยืนยันคิว".
+  const FLEET_MODELS = Object.freeze([
+    { id: 'corolla-cross', name: 'Toyota Corolla Cross 1.8 Hybrid', shortName: 'Corolla Cross', fuel: 'ไฮบริด', imageUrl: 'assets/drive-cross.webp', note: 'SUV ไฮบริดสำหรับเดินทางในเมืองและออกทริป', live: false },
+    { id: 'v23', name: 'V23', shortName: 'V23', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-v23.webp', note: 'รถไฟฟ้าทรงกล่องสำหรับขับในเมืองหรือทริปวันหยุด', live: false },
+    { id: 'v-yaris', name: 'Toyota Yaris Ativ Premium', shortName: 'Yaris Ativ', fuel: 'น้ำมัน', imageUrl: 'assets/drive-yaris.webp', note: 'ซีดานสีเงิน เบาะหนังสีแดง เครื่องเสียง Pioneer', live: true },
+    { id: 'jaecoo', name: 'JAECOO J5', shortName: 'JAECOO J5', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-jaecoo.webp', note: 'SUV ไฟฟ้า สอบถามรุ่นย่อยและวันรับรถกับร้าน', live: false },
+    { id: 'aion-ut', name: 'AION UT', shortName: 'AION UT', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-aion.webp', note: 'แฮทช์แบ็กไฟฟ้า สอบถามค่าเช่ารายวันหรือรายเดือน', live: false },
+    { id: 'xpeng-l03', name: 'XPENG L03', shortName: 'XPENG L03', fuel: 'ไฟฟ้า', imageUrl: 'assets/safeway-car.jpg', note: 'ฟาสต์แบ็กไฟฟ้า สอบถามรายละเอียดและค่าเช่ากับร้าน', live: false },
+  ]);
+  const LIVE_MODEL_ID = 'v-yaris';
   for (const field of [pickupTime, returnTime]) {
     const slots = [];
     for (let minutes = 8 * 60; minutes <= 20 * 60; minutes += 30) {
@@ -149,7 +160,6 @@
   let availabilityState = 'dates_missing';
   let availabilitySeq = 0;
   let availabilityPromise = null;
-  let initialVehicleQueryPending = '';
   const summary = {
     type: document.querySelector('#summary-type'),
     pickup: document.querySelector('#summary-pickup'),
@@ -231,39 +241,46 @@
       dailyRate: Math.max(0, Number(v.dailyRate != null ? v.dailyRate : v.daily_rate) || 0),
       monthlyRate: Math.max(0, Number(v.monthlyRate != null ? v.monthlyRate : v.monthly_rate) || 0),
       imageUrl: String(v.imageUrl || v.image_url || '').trim(),
-      demo: Boolean(v.demo),
-      available: v.available === undefined ? true : Boolean(v.available),
+      demo: v.demo === true,
+      // Never assume a vehicle is free unless the live queue explicitly says so.
+      available: v.available === true,
     };
   }
 
-  function readyVehiclesFromConfig() {
+  function liveVehicleFromConfig() {
     const cfg = LineBridge && typeof LineBridge.getConfig === 'function' ? LineBridge.getConfig() : null;
     if (!cfg || cfg.ok === false || !Array.isArray(cfg.vehicles)) return null;
-    return cfg.vehicles.filter((v) => v && v.status === 'ready').map(normalizeVehicle).filter((v) => v.id);
+    const row = cfg.vehicles.find((v) => v && v.id === LIVE_MODEL_ID && v.status === 'ready' && v.demo === false);
+    return row ? normalizeVehicle(row) : null;
   }
 
-  function readyVehiclesFromStore() {
-    try {
-      const db = window.SafewayStore ? window.SafewayStore.load() : null;
-      return (db && Array.isArray(db.vehicles) ? db.vehicles : []).filter((v) => v && v.status === 'ready').map(normalizeVehicle).filter((v) => v.id && (!exactCalendarCar || !v.demo));
-    } catch (error) { return []; }
-  }
-
-  function readyVehiclesList() {
-    const fromConfig = readyVehiclesFromConfig();
-    const vehicles = fromConfig || readyVehiclesFromStore();
-    return exactCalendarCar ? vehicles.filter((v) => !v.demo) : vehicles;
+  function catalogueVehicles() {
+    const liveRow = availabilityList[0] || liveVehicleFromConfig();
+    return FLEET_MODELS.map((model) => {
+      const pricing = model.live ? liveRow : null;
+      const available = Boolean(model.live && availabilityState === 'ready' && availabilityList[0]?.available);
+      let queueLabel = 'ร้านยืนยันคิว';
+      if (model.live) {
+        if (availabilityState === 'loading') queueLabel = 'กำลังเช็กคิว';
+        else if (availabilityState === 'ready') queueLabel = available ? 'ว่าง' : 'ไม่ว่าง';
+        else if (availabilityState === 'error') queueLabel = 'ยังเช็กคิวไม่ได้';
+        else queueLabel = 'เลือกวันเพื่อเช็กคิว';
+      }
+      return {
+        ...model,
+        color: pricing?.color || '',
+        plate: pricing?.plate || '',
+        dailyRate: pricing?.dailyRate || 0,
+        monthlyRate: pricing?.monthlyRate || 0,
+        available,
+        queueLabel,
+        selectable: !model.live || available || availabilityState === 'dates_missing',
+      };
+    });
   }
 
   function findVehicleById(id) {
-    const wanted = String(id || '').trim();
-    if (!wanted) return null;
-    const lists = [availabilityList, readyVehiclesList()];
-    for (let i = 0; i < lists.length; i += 1) {
-      const found = (lists[i] || []).find((v) => v && v.id === wanted);
-      if (found) return found;
-    }
-    return null;
+    return catalogueVehicles().find((vehicle) => vehicle.id === id) || null;
   }
 
   function selectedVehicle() {
@@ -273,9 +290,10 @@
   function matchVehicleQuery(query, list) {
     const value = String(query || '').trim();
     const vehicles = Array.isArray(list) ? list : [];
-    if (exactCalendarCar) return vehicles.find((v) => v.id === value && !v.demo) || null;
+    if (!vehicles.length) return null;
     const wanted = value.toLowerCase();
-    if (!wanted || !vehicles.length) return null;
+    if (!wanted) return null;
+    if (exactCalendarCar) return vehicles.find((vehicle) => vehicle.id === value) || null;
     const exact = vehicles.find((v) => v.id.toLowerCase() === wanted || v.name.toLowerCase() === wanted || v.shortName.toLowerCase() === wanted);
     if (exact) return exact;
     return vehicles.find((v) => {
@@ -327,35 +345,32 @@
     const units = range.valid ? rentalUnitsFor(type, range) : 0;
     const total = units > 0 ? Store.round2(vehicleEffectiveRate(vehicle) * units) : 0;
     const metaBits = [vehicle.color || '', vehicle.plate ? 'ทะเบียน ' + vehicle.plate : ''].filter(Boolean).join(' · ');
-    const imageUrl = vehicle.imageUrl || '';
-    const media = imageUrl
-      ? `<span class="vehicle-card-media"><img src="${escapeHtml(imageUrl)}" alt="" loading="lazy"></span>`
-      : `<span class="vehicle-card-media vehicle-card-media--placeholder" aria-hidden="true"><svg viewBox="0 0 48 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15v-3l3-6.2A3 3 0 0 1 10.7 4h14.6a3 3 0 0 1 2.7 1.8L31 12v3"/><path d="M3.5 15h29"/><circle cx="10" cy="16.5" r="2.6"/><circle cx="25" cy="16.5" r="2.6"/><path d="M12.6 16.5h9.8"/></svg><span>${escapeHtml(vehicle.shortName || vehicle.name)}</span></span>`;
+    const price = vehicle.live && daily > 0
+      ? `<span class="vehicle-card-price"><strong>${Store.money(daily)} บาท/วัน</strong><small>${escapeHtml(province.name)}${multiplier !== 1 ? ' · ×' + multiplier.toFixed(2) : ''}</small></span>`
+      : '<span class="vehicle-card-meta">สอบถามราคากับร้าน</span>';
     return `<label class="vehicle-card${selected ? ' is-selected' : ''}" data-vehicle-card data-vehicle-id="${escapeHtml(vehicle.id)}">
-      <input type="radio" name="vehicle-choice" value="${escapeHtml(vehicle.id)}" class="vehicle-radio"${selected ? ' checked' : ''}>
+      <input type="radio" name="vehicle-choice" value="${escapeHtml(vehicle.id)}" class="vehicle-radio"${selected ? ' checked' : ''}${vehicle.selectable ? '' : ' disabled'}>
       <span class="vehicle-card-head">
         <span class="vehicle-card-name">${escapeHtml(vehicle.name)}</span>
-        <span class="vehicle-card-badges">${vehicle.demo ? '<span class="vehicle-badge-demo">ตัวอย่าง</span>' : ''}<span class="vehicle-card-check" aria-hidden="true">✓</span></span>
+        <span class="vehicle-card-check" aria-hidden="true">✓</span>
       </span>
-      ${media}
-      <span class="vehicle-card-meta">${escapeHtml(metaBits || 'รายละเอียดรุ่นตามที่ร้านแจ้ง')}</span>
-      <span class="vehicle-card-price"><strong>${Store.money(daily)} บาท/วัน</strong><small>${escapeHtml(province.name)}${multiplier !== 1 ? ' · ×' + multiplier.toFixed(2) : ' · ราคาปกติ'}</small></span>
-      ${range.valid ? `<span class="vehicle-card-total">รวม ${units} ${escapeHtml(unitLabel)} ≈ ${Store.money(total)} บาท</span>` : ''}
+      <span class="vehicle-card-media"><img src="${escapeHtml(vehicle.imageUrl)}" alt="" loading="lazy"></span>
+      <span class="vehicle-card-queue" data-queue="${vehicle.available ? 'free' : vehicle.queueLabel === 'ไม่ว่าง' ? 'busy' : 'unconfirmed'}">${escapeHtml(vehicle.queueLabel)}</span>
+      <span class="vehicle-card-meta">${escapeHtml(metaBits || vehicle.note)}</span>
+      ${price}
+      ${range.valid && vehicle.available && total > 0 ? `<span class="vehicle-card-total">รวม ${units} ${escapeHtml(unitLabel)} ≈ ${Store.money(total)} บาท</span>` : ''}
     </label>`;
   }
 
   function renderVehicleMessage() {
     if (!vehicleMsg) return;
     const range = currentRange();
-    const availableCount = availabilityList.filter((v) => v.available).length;
-    let text = '';
-    let tone = 'warn';
-    if (range.valid && availabilityState === 'ready' && availableCount === 0) {
-      text = 'ไม่มีรถว่างในช่วงวันที่เลือก แนะนำให้เปลี่ยนวันรับ–คืนหรือทัก LINE @safeway789';
+    const vehicle = selectedVehicle();
+    let text = selectedVehicleNotice;
+    let tone = selectedVehicleNoticeTone;
+    if (!text && range.valid && vehicle?.live && availabilityState === 'ready' && !vehicle.available) {
+      text = 'Yaris ไม่ว่างในช่วงวันที่เลือก ลองเปลี่ยนวันหรือสอบถามคิวรุ่นอื่นกับร้าน';
       tone = 'error';
-    } else if (selectedVehicleNotice) {
-      text = selectedVehicleNotice;
-      tone = selectedVehicleNoticeTone;
     }
     if (text) {
       vehicleMsg.hidden = false;
@@ -370,39 +385,11 @@
 
   function renderVehiclePicker() {
     if (!vehicleGrid || !vehicleStatus) return;
-    const Store = window.SafewayStore;
     const range = currentRange();
-    let candidates = [];
-    let statusText = '';
-    if (!range.valid) {
-      candidates = readyVehiclesList();
-      statusText = range.bothDates && range.start && range.end && range.end <= range.start
-        ? 'กรุณาเลือกวันคืนรถหลังวันรับรถ (อย่างน้อย 1 วัน) เพื่อคัดเฉพาะรถที่ว่างจริง'
-        : 'เลือกวันรับ–คืนเพื่อคัดเฉพาะรถที่ว่างจริง · แสดงรถพร้อมให้บริการทั้งหมด ' + candidates.length + ' รุ่น';
-    } else if (availabilityState === 'loading') {
-      statusText = 'กำลังตรวจสอบรถว่างในช่วงวันที่เลือก…';
-    } else if (availabilityState === 'error') {
-      statusText = 'ตรวจสอบรถว่างไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือทัก LINE @safeway789';
-    } else {
-      candidates = availabilityList.filter((v) => v.available);
-      statusText = 'ว่าง ' + candidates.length + ' จาก ' + availabilityList.length + ' รุ่นในช่วงวันที่เลือก';
-    }
-    vehicleStatus.textContent = statusText;
-    vehicleStatus.classList.toggle('is-empty', range.valid && availabilityState === 'ready' && candidates.length === 0);
-    let gridHtml = '';
-    if (!Store || !candidates.length) {
-      let emptyText = '<strong>ไม่พบรถพร้อมให้บริการ</strong><span>กรุณาทัก LINE @safeway789 เพื่อให้ร้านช่วยตรวจสอบคิวรถ</span>';
-      if (availabilityState === 'loading' && range.valid) {
-        emptyText = '<strong>กำลังตรวจสอบรถว่าง…</strong><span>ระบบกำลังคัดเฉพาะรถที่ว่างในช่วงวันที่เลือก</span>';
-      } else if (availabilityState === 'error' && range.valid) {
-        emptyText = '<strong>ตรวจสอบรถว่างไม่สำเร็จ</strong><span>กรุณาลองใหม่อีกครั้งหรือทัก LINE @safeway789</span>';
-      } else if (range.valid && availabilityState === 'ready') {
-        emptyText = '<strong>ไม่มีรถว่างในช่วงวันที่เลือก</strong><span>ลองเปลี่ยนวันรับ–คืน หรือทัก LINE @safeway789 เพื่อให้ร้านช่วยจัดคิว</span>';
-      }
-      gridHtml = `<div class="vehicle-empty">${emptyText}</div>`;
-    } else {
-      gridHtml = candidates.map((v) => vehicleCardHtml(v, range)).join('');
-    }
+    vehicleStatus.textContent = range.bothDates && range.start && range.end && range.end <= range.start
+      ? 'กรุณาเลือกวันคืนรถหลังวันรับรถอย่างน้อย 1 วัน'
+      : 'เช็กคิวสดได้สำหรับ Yaris รุ่นอื่นให้ร้านยืนยันคิว';
+    const gridHtml = catalogueVehicles().map((vehicle) => vehicleCardHtml(vehicle, range)).join('');
     if (vehicleGrid.dataset.renderHtml !== gridHtml) {
       // Re-rendering replaces the radio the visitor just activated; restore keyboard focus on
       // the same vehicle card so arrow keys continue to work without losing the selection.
@@ -425,22 +412,9 @@
 
   function chooseVehicle(id) {
     if (!id || id === selectedVehicleId) return;
-    const range = currentRange();
-    const pool = range.valid && availabilityState === 'ready' ? availabilityList : readyVehiclesList();
-    const candidate = (pool || []).find((v) => v && v.id === id);
-    if (!candidate) {
-      // While the Worker is still answering, keep the optimistic choice only if the car exists in
-      // the ready fleet; refreshAvailability() will clear it when it is not actually free.
-      const known = findVehicleById(id);
-      if (!known) return;
-    }
-    if (range.valid && availabilityState === 'ready' && candidate && !candidate.available) {
-      setVehicleNotice('รถคันนี้ไม่ว่างในช่วงวันที่เลือก กรุณาเลือกคันที่ว่างแทน', 'warn');
-      renderVehiclePicker();
-      return;
-    }
-    selectedVehicleId = candidate ? candidate.id : id;
-    initialVehicleQueryPending = '';
+    const candidate = findVehicleById(id);
+    if (!candidate?.selectable) return;
+    selectedVehicleId = candidate.id;
     setVehicleNotice('');
     updateSummary();
     if (!preview.hidden) {
@@ -449,32 +423,22 @@
     }
   }
 
-  function vehicleSelectionError() {
+  function vehicleSelectionError({ allowInquiry = true } = {}) {
     const range = currentRange();
-    if (range.bothDates && range.start && range.end && range.start >= todayIso() && range.end <= range.start) {
-      return 'กรุณาเลือกวันคืนรถหลังวันรับรถ (อย่างน้อย 1 วัน)';
-    }
     if (!range.validTimes) return 'กรุณาระบุเวลารับรถและเวลาคืนรถ';
-    if (range.valid) {
-      if (availabilityState === 'loading' || !availabilityState || availabilityState === 'dates_missing') {
-        return 'กำลังตรวจสอบรถว่างในช่วงวันที่เลือก กรุณารอสักครู่';
-      }
-      if (availabilityState === 'error') {
-        return 'ตรวจสอบรถว่างไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือทัก LINE @safeway789';
-      }
-      if (!availabilityList.length) return 'ไม่มีรถว่างในช่วงวันที่เลือก กรุณาเปลี่ยนวันหรือทัก LINE @safeway789';
-    }
-    const selected = selectedVehicle();
-    if (!selectedVehicleId || !selected) return 'กรุณาเลือกรถที่ต้องการก่อนส่งคำขอจอง';
-    if (range.valid) {
-      const current = availabilityList.find((v) => v && v.id === selectedVehicleId);
-      if (!current || !current.available) return 'รถที่เลือกไว้ไม่ว่างในช่วงวันที่เลือก กรุณาเลือกคันที่ว่างแทน';
-    }
-    return '';
+    if (!range.valid) return 'กรุณาเลือกวันรับ–คืนรถให้ถูกต้อง โดยวันคืนต้องหลังวันรับอย่างน้อย 1 วัน';
+    const vehicle = selectedVehicle();
+    if (!vehicle) return 'กรุณาเลือกรถที่ต้องการ';
+    if (!vehicle.live) return allowInquiry ? '' : 'รถรุ่นนี้ต้องให้ร้านยืนยันคิวทาง LINE';
+    if (availabilityState === 'loading' || availabilityState === 'dates_missing') return 'กำลังตรวจสอบคิว Yaris กรุณารอสักครู่';
+    if (vehicle.available) return '';
+    return availabilityState === 'ready'
+      ? 'Yaris ไม่ว่างในช่วงวันที่เลือก กรุณาเปลี่ยนวัน'
+      : 'ยังเช็กคิว Yaris ไม่ได้ กรุณาลองใหม่หรือทัก LINE @safeway789';
   }
 
-  function validateVehicleSelection(showMessage = true) {
-    const error = vehicleSelectionError();
+  function validateVehicleSelection(showMessage = true, options) {
+    const error = vehicleSelectionError(options);
     if (!error) return true;
     if (showMessage) {
       setVehicleNotice(error, 'error');
@@ -486,50 +450,11 @@
     return false;
   }
 
-  function computeLocalAvailability(range) {
-    const Store = window.SafewayStore;
-    const ready = readyVehiclesFromStore();
-    if (!Store) return ready.map((v) => Object.assign({}, v, { available: true }));
-    try {
-      const db = Store.load();
-      const free = Store.freeVehiclesFor(db, {
-        pickup: range.start,
-        return: range.end,
-        pickupTime: range.pickupTime,
-        returnTime: range.returnTime,
-        type: selectedRentalType(),
-        status: 'confirmed',
-      });
-      const freeIds = new Set((free || []).map((v) => v.id));
-      return ready.map((v) => Object.assign({}, v, { available: freeIds.has(v.id) }));
-    } catch (error) {
-      return ready.map((v) => Object.assign({}, v, { available: true }));
-    }
-  }
-
-  function applyAvailabilitySelection() {
-    const range = currentRange();
-    if (!range.valid || availabilityState !== 'ready') return;
-    const availableIds = new Set(availabilityList.filter((v) => v.available).map((v) => v.id));
-    if (selectedVehicleId && !availableIds.has(selectedVehicleId)) {
-      const previous = findVehicleById(selectedVehicleId);
-      const previousName = previous && previous.name ? previous.name : 'รถที่เลือกไว้';
-      selectedVehicleId = '';
-      setVehicleNotice('รถที่คุณเลือกไว้ (' + previousName + ') ไม่ว่างในช่วงวันที่เลือก กรุณาเลือกคันที่ว่างแทน', 'warn');
-      if (!preview.hidden) hidePreview();
-    }
-    if (!selectedVehicleId && initialVehicleQueryPending) {
-      const linked = matchVehicleQuery(initialVehicleQueryPending, availabilityList);
-      if (linked && availableIds.has(linked.id)) {
-        selectedVehicleId = linked.id;
-        setVehicleNotice('เลือกรถ ' + linked.name + ' จากลิงก์ให้แล้ว', 'info');
-      } else if (linked) {
-        setVehicleNotice('รถที่ระบุในลิงก์ (' + linked.name + ') ไม่ว่างในช่วงวันที่เลือก กรุณาเลือกคันที่ว่างแทน', 'warn');
-      } else {
-        setVehicleNotice('ไม่พบรถตามลิงก์ที่ระบุในช่วงวันที่เลือก กรุณาเลือกคันที่ว่างแทน', 'warn');
-      }
-    }
-    initialVehicleQueryPending = '';
+  function applyLiveAvailability(rows) {
+    const row = rows.find((vehicle) => vehicle?.id === LIVE_MODEL_ID && vehicle.demo === false && typeof vehicle.available === 'boolean');
+    availabilityList = row ? [normalizeVehicle(row)] : [];
+    availabilityState = row ? 'ready' : 'error';
+    if (selectedVehicle()?.live && row?.available !== true && !preview.hidden) hidePreview();
   }
 
   async function refreshAvailability() {
@@ -556,23 +481,18 @@
         if (!res || !res.ok || !Array.isArray(res.vehicles)) {
           availabilityState = 'error';
           availabilityList = [];
-          setVehicleNotice('ตรวจสอบรถว่างไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือทัก LINE @safeway789', 'error');
-          if (!preview.hidden) hidePreview();
+          if (selectedVehicle()?.live && !preview.hidden) hidePreview();
           updateSummary();
           return;
         }
-        availabilityState = 'ready';
-        availabilityList = res.vehicles.map(normalizeVehicle).filter((v) => v.id && (!exactCalendarCar || !v.demo));
-        applyAvailabilitySelection();
+        applyLiveAvailability(res.vehicles);
         updateSummary();
       })();
       availabilityPromise = pending;
       await pending;
       return;
     }
-    availabilityState = 'ready';
-    availabilityList = computeLocalAvailability(range);
-    applyAvailabilitySelection();
+    applyLiveAvailability([]);
     availabilityPromise = Promise.resolve();
     updateSummary();
   }
@@ -590,7 +510,7 @@
     let text = '';
     if (!vehicle) {
       if (range.valid && availabilityState === 'ready' && availabilityList.length && !availabilityList.some((v) => v.available)) {
-        text = 'ไม่มีรถว่างในช่วงวันที่เลือก — เปลี่ยนวันหรือทัก LINE @safeway789';
+        text = 'Yaris ไม่ว่างในช่วงวันที่เลือก รุ่นอื่นยังสอบถามคิวกับร้านได้';
       } else if (range.valid && availabilityState === 'loading') {
         text = 'กำลังตรวจสอบรถว่างในช่วงวันที่เลือก…';
       } else {
@@ -602,6 +522,11 @@
     }
     const type = selectedRentalType();
     const unitLabel = type === 'monthly' ? 'เดือน' : 'วัน';
+    if (!vehicle.live || !vehicle.dailyRate) {
+      priceEstimate.textContent = 'สอบถามราคาและคิวของ ' + vehicle.name + ' กับร้าน';
+      priceEstimate.hidden = false;
+      return;
+    }
     const multiplierText = multiplier.toFixed(2);
     if (range.valid) {
       const rate = vehicleEffectiveRate(vehicle);
@@ -881,7 +806,7 @@
     const chosenFromState = selectedVehicle();
     const wantedId = String(payload.vehicleId || selectedVehicleId || (chosenFromState && chosenFromState.id) || '').trim();
     const chosen = wantedId
-      ? (vehicles.find((v) => v.id === wantedId) || readyVehiclesList().find((v) => v.id === wantedId) || chosenFromState)
+      ? (vehicles.find((v) => v.id === wantedId) || findVehicleById(wantedId) || chosenFromState)
       : chosenFromState;
     const vehicleId = wantedId || (chosen && chosen.id) || '';
     const vehicleName = String((chosen && chosen.name) || payload.preferredModel || '').trim();
@@ -1100,7 +1025,7 @@
     updateSummary();
     validateContactFields();
     if (!form.reportValidity()) return;
-    if (!validateVehicleSelection(true)) return;
+    if (!validateVehicleSelection(true, { allowInquiry: false })) return;
 
     savingDemoRequest = true;
     submitDemoButton.disabled = true;
@@ -1235,6 +1160,7 @@
     message.value = buildMessage();
     lineLink.href = shopLine + '/?' + encodeURIComponent(message.value);
     updatePreviewContactWarning();
+    if (submitDemoButton) submitDemoButton.hidden = !selectedVehicle()?.live;
     preview.hidden = false;
     previewSnapshot = currentFormSnapshot();
     fitMessageHeight();
@@ -1309,14 +1235,6 @@
     const config = event && event.detail && event.detail.config;
     if (!config) return;
     if (currentRange().valid) return;
-    if (initialVehicleQueryPending) {
-      const linked = matchVehicleQuery(initialVehicleQueryPending, readyVehiclesFromConfig());
-      selectedVehicleId = linked ? linked.id : '';
-      if (linked) {
-        initialVehicleQueryPending = '';
-        if (prefillNote) prefillNote.hidden = false;
-      }
-    }
     updateSummary();
   });
 
@@ -1407,7 +1325,7 @@
     .map((value) => String(value || '').trim())
     .filter(Boolean);
   if (requestedVehicleQueries.length) {
-    const initialList = readyVehiclesList();
+    const initialList = catalogueVehicles();
     let matched = null;
     for (let i = 0; i < requestedVehicleQueries.length && !matched; i += 1) {
       matched = matchVehicleQuery(requestedVehicleQueries[i], initialList);
@@ -1415,9 +1333,6 @@
     if (matched) {
       selectedVehicleId = matched.id;
       prefilled = true;
-    }
-    if (!matched || (LineBridge && LineBridge.enabled && !readyVehiclesFromConfig())) {
-      initialVehicleQueryPending = requestedVehicleQueries[0];
     }
   }
 

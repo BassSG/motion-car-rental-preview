@@ -14,7 +14,7 @@
       try { saved = window.localStorage.getItem('safeway-theme'); } catch (error) {}
       var theme = saved === 'light' || saved === 'dark'
         ? saved
-        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        : 'light';
       root.dataset.theme = theme;
       var savedRole = null;
       try { savedRole = window.localStorage.getItem('safeway-role'); } catch (error) {}
@@ -67,12 +67,12 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css?v=showroom-1">
-  <link rel="stylesheet" href="showroom.css?v=7">
-  <link rel="stylesheet" href="edition.css?v=4">
-  <script src="site.js" defer></script>
+  <link rel="stylesheet" href="showroom.css?v=8">
+  <link rel="stylesheet" href="edition.css?v=6">
+  <script src="site.js?v=ui-1" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=line-booking-1" defer></script>
-  <script src="booking.js?v=showroom-2" defer></script>
+  <script src="booking.js?v=showroom-3" defer></script>
   <script src="booking-line.js?v=1" defer></script>
 </head>
 <body class="showroom" data-page="booking">
@@ -269,8 +269,8 @@
                   </div>
                   <fieldset class="field field--full vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-picker-hint vehicle-availability-status">
                     <legend class="field-label">เลือกรถที่ต้องการ <span>(จำเป็น)</span></legend>
-                    <p class="field-hint" id="vehicle-picker-hint">จำนวนรถว่างด้านล่างนับเฉพาะรุ่นที่เชื่อมปฏิทินกับเว็บ รุ่นอื่นต้องให้ร้านตรวจคิวก่อน</p>
-                    <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">เลือกวันรับ–คืนเพื่อคัดเฉพาะรถที่ว่างจริง</p>
+                    <p class="field-hint" id="vehicle-picker-hint">เลือกจากรถ 6 รุ่น รุ่นที่ต้องให้ร้านตรวจคิวจะแสดงป้าย «ร้านยืนยันคิว»</p>
+                    <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">เลือกวันรับ–คืนเพื่อเช็กคิว</p>
                     <div class="vehicle-picker-grid" id="vehicle-grid" role="radiogroup" aria-label="เลือกรถที่ต้องการ" aria-required="true"></div>
                     <p class="vehicle-picker-msg" id="vehicle-picker-msg" role="alert" hidden></p>
                     <input type="hidden" id="selected-vehicle-id" name="vehicleId" value="">

@@ -20,7 +20,7 @@
   const timeZone = 'Asia/Bangkok';
   const thaiDay = new Intl.DateTimeFormat('th-TH', { timeZone, weekday: 'short', day: 'numeric', month: 'short' });
   const thaiMonth = new Intl.DateTimeFormat('th-TH', { timeZone, month: 'long', year: 'numeric' });
-  const thaiShortMonth = new Intl.DateTimeFormat('th-TH', { timeZone, month: 'short' });
+  const thaiShortMonthYear = new Intl.DateTimeFormat('th-TH', { timeZone: 'UTC', month: 'short', year: 'numeric' });
   const bangkokDay = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   const bangkokTime = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const requestedCar = new URLSearchParams(location.search).get('vehicle');
@@ -88,8 +88,13 @@
     return thaiMonth.format(new Date(Date.UTC(year, monthIndex, 1)));
   }
 
-  function shortMonthLabel(year, monthIndex) {
-    return thaiShortMonth.format(new Date(Date.UTC(year, monthIndex, 1)));
+  // Chips use the same full Buddhist-era year as the month heading, e.g. "ธ.ค. 2569".
+  function monthChipLabel(year, monthIndex) {
+    return thaiShortMonthYear.format(new Date(Date.UTC(year, monthIndex, 1)));
+  }
+
+  function todayISO() {
+    return bangkokDay.format(new Date());
   }
 
   function bookingLink(car, start = '', end = '') {
@@ -126,10 +131,11 @@
       legendRow.className = 'show-cal-legend';
       legendRow.setAttribute('aria-label', 'คำอธิบายสีปฏิทิน');
       const items = [
-        ['free', 'ว่าง / เลือกได้'],
-        ['busy', 'ไม่ว่าง'],
+        ['free', 'ว่าง เลือกได้'],
+        ['busy', 'ไม่ว่าง จองไม่ได้'],
         ['selected', 'วันที่เลือก'],
-        ['inquiry', 'เลือกเพื่อถามคิว'],
+        ['inquiry', 'ถามคิว (ร้านยืนยันคิว)'],
+        ['today', 'วันนี้ (ขีดเส้นใต้)'],
       ];
       for (const [kind, text] of items) {
         const item = document.createElement('span');
@@ -151,15 +157,23 @@
 
   function renderQuickMonths(minDate) {
     const start = parseISO(minDate);
+    const minTotal = start.year * 12 + start.monthIndex;
+    const viewTotal = viewYear * 12 + viewMonth;
+    const baseTotal = Math.min(minTotal, viewTotal);
+    // Always offer at least the next two months beyond the month on screen (up to 12 chips).
+    const count = Math.min(12, Math.max(maxQuickMonths, viewTotal - baseTotal + 3));
     quickBar.replaceChildren();
-    for (let i = 0; i < maxQuickMonths; i += 1) {
-      const target = shiftMonth(start.year, start.monthIndex, i);
+    for (let i = 0; i < count; i += 1) {
+      const total = baseTotal + i;
+      const target = { year: Math.floor(total / 12), monthIndex: ((total % 12) + 12) % 12 };
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'show-cal-month-chip';
+      chip.dataset.month = formatISO(target.year, target.monthIndex, 1).slice(0, 7);
       const active = target.year === viewYear && target.monthIndex === viewMonth;
       chip.setAttribute('aria-pressed', String(active));
-      chip.textContent = shortMonthLabel(target.year, target.monthIndex) + ' ' + String(target.year + 543).slice(-2);
+      chip.setAttribute('aria-label', 'ดูเดือน' + monthLabel(target.year, target.monthIndex));
+      chip.textContent = monthChipLabel(target.year, target.monthIndex);
       chip.addEventListener('click', () => {
         if (loading || active) return;
         viewYear = target.year;
@@ -197,6 +211,7 @@
     const currentRequest = ++requestNumber;
     const car = selected;
     const from = pickup;
+    const today = todayISO();
     const totalDays = daysInMonth(viewYear, viewMonth);
     const offset = mondayOffset(viewYear, viewMonth);
 
@@ -231,6 +246,8 @@
       button.type = 'button';
       button.className = 'show-calendar-day show-cal-cell';
       button.dataset.date = date;
+      const isToday = date === today;
+      if (isToday) button.dataset.today = 'true';
       const isPickup = Boolean(from && date === from);
       const isPast = date < minimum;
       button.disabled = true;
@@ -242,6 +259,7 @@
       } else {
         button.dataset.state = 'loading';
       }
+      button.setAttribute('aria-label', (isToday ? 'วันนี้ ' : '') + label(date) + (isPickup ? ' วันที่รับรถที่เลือก' : isPast ? ' ผ่านแล้ว' : ' กำลังเช็กคิว'));
       const num = document.createElement('strong');
       num.textContent = String(d);
       const detail = document.createElement('small');
@@ -265,24 +283,47 @@
       unknown: 'เช็กไม่ได้',
       inquiry: 'ถามคิว',
     };
+    // Spoken labels carry the state in words so colour is never the only signal.
+    const spoken = {
+      free: 'ว่าง กดเพื่อเลือกวันนี้',
+      busy: 'ไม่ว่าง จองไม่ได้',
+      unknown: 'เช็กคิวไม่ได้',
+      inquiry: 'ร้านยืนยันคิว กดเพื่อเลือกวันนี้',
+    };
 
     for (const [index, state] of results.entries()) {
       const date = checkable[index];
       const entry = buttonMap.get(date);
       if (!entry) continue;
       const { button, detail } = entry;
-      button.dataset.state = state;
       const selectable = state === 'free' || state === 'inquiry';
-      button.disabled = !selectable;
+      const isPickupDate = Boolean(from && date === from);
+      const isReturnDate = Boolean(from && returnDate && date === returnDate && selectable);
+      const todayWord = date === today ? 'วันนี้ ' : '';
+      button.disabled = isPickupDate ? true : !selectable;
+      if (!selectable) button.setAttribute('aria-disabled', 'true');
+      else button.removeAttribute('aria-disabled');
+      if (isPickupDate) {
+        button.dataset.state = 'pickup';
+        button.setAttribute('aria-pressed', 'true');
+        detail.textContent = 'วันรับ';
+        button.setAttribute('aria-label', todayWord + label(date) + ' วันที่รับรถที่เลือก');
+        continue;
+      }
+      button.dataset.state = state;
+      button.dataset.base = state;
+      button.removeAttribute('aria-pressed');
       detail.textContent = statuses[state];
-      if (from && returnDate && date === returnDate && selectable) {
+      let spokenText = spoken[state];
+      if (isReturnDate) {
         button.setAttribute('aria-pressed', 'true');
         button.dataset.state = 'return';
         detail.textContent = 'วันคืน';
+        spokenText = 'วันที่คืนรถที่เลือก';
       } else if (from && returnDate && date > from && date < returnDate) {
         button.dataset.inRange = 'true';
       }
-      button.setAttribute('aria-label', `${label(date)} ${statuses[state]}`);
+      button.setAttribute('aria-label', todayWord + label(date) + ' ' + spokenText);
     }
 
     loading = false;
@@ -299,20 +340,38 @@
   }
 
   function updateRangeStyles() {
+    const today = todayISO();
+    const shortByBase = { free: 'ว่าง', inquiry: 'ถามคิว', busy: 'ไม่ว่าง', unknown: 'เช็กไม่ได้' };
+    const spokenByBase = {
+      free: 'ว่าง กดเพื่อเลือกวันนี้',
+      inquiry: 'ร้านยืนยันคิว กดเพื่อเลือกวันนี้',
+      busy: 'ไม่ว่าง จองไม่ได้',
+      unknown: 'เช็กคิวไม่ได้',
+    };
     for (const button of days.querySelectorAll('.show-cal-cell')) {
       const date = button.dataset.date;
+      const base = button.dataset.base || button.dataset.state;
+      const todayWord = date === today ? 'วันนี้ ' : '';
       button.removeAttribute('data-in-range');
       if (pickup && date === pickup) {
         button.dataset.state = 'pickup';
         button.setAttribute('aria-pressed', 'true');
+        button.setAttribute('aria-label', todayWord + label(date) + ' วันที่รับรถที่เลือก');
       } else if (pickup && returnDate && date === returnDate) {
         button.dataset.state = 'return';
         button.setAttribute('aria-pressed', 'true');
-      } else if (pickup && returnDate && date > pickup && date < returnDate) {
+        button.setAttribute('aria-label', todayWord + label(date) + ' วันที่คืนรถที่เลือก');
+      } else if (pickup && returnDate && date > pickup && date < returnDate && shortByBase[base]) {
+        button.dataset.state = base;
         button.dataset.inRange = 'true';
         button.removeAttribute('aria-pressed');
+        button.setAttribute('aria-label', todayWord + label(date) + ' ' + spokenByBase[base] + ' อยู่ในช่วงที่เลือก');
       } else {
         button.removeAttribute('aria-pressed');
+        if (shortByBase[base] && date > pickup) {
+          button.dataset.state = base;
+          button.setAttribute('aria-label', todayWord + label(date) + ' ' + spokenByBase[base]);
+        }
       }
     }
   }

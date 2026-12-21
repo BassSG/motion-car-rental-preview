@@ -356,10 +356,8 @@ body.showroom {
   .show-steps { gap: .75rem; }
   .show-page-intro { padding-block: 1.4rem 1rem; }
   .show-vehicle { gap: .9rem; }
-  .show-calendar-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .show-calendar-nav { gap: .35rem; font-size: .82rem; }
-  .show-calendar-nav button { padding-inline: .4rem; }
-  .showroom .show-calendar-days small { font-size: .72rem; }
+  .show-calendar-nav { flex-wrap: wrap; gap: .35rem; font-size: .86rem; }
+  .show-calendar-nav button { padding-inline: .45rem; }
   .showroom[data-page="booking"] .booking-wrap { padding-bottom: 2rem; }
   .showroom[data-page="booking"] .form-card { padding: 1rem; }
   .showroom[data-page="booking"] .form-grid { gap: .75rem; }

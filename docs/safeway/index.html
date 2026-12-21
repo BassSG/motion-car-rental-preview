@@ -14,7 +14,7 @@
       try { saved = window.localStorage.getItem('safeway-theme'); } catch (error) {}
       var theme = saved === 'light' || saved === 'dark'
         ? saved
-        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        : 'light';
       root.dataset.theme = theme;
       var savedRole = null;
       try { savedRole = window.localStorage.getItem('safeway-role'); } catch (error) {}
@@ -113,9 +113,9 @@
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
-  <link rel="stylesheet" href="showroom.css?v=7">
-  <link rel="stylesheet" href="edition.css?v=4">
-  <script src="site.js" defer></script>
+  <link rel="stylesheet" href="showroom.css?v=8">
+  <link rel="stylesheet" href="edition.css?v=6">
+  <script src="site.js?v=ui-1" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="collection.js?v=3" defer></script>
 </head>
@@ -143,16 +143,17 @@
         <p class="edition">Safeway &nbsp; / &nbsp; Bangkok</p>
         <h1 id="hero-title">รถเช่ากรุงเทพฯ<br><span>ขับในแบบคุณ</span></h1>
         <p class="dusk-lead">เช่าขับเองรายวันและรายเดือน<br>เลือกได้ทั้งรถน้ำมัน ไฮบริด และไฟฟ้า</p>
-        <a class="reserve" href="cars.html">เลือกดูรถเช่า <span>→</span></a>
+        <a class="reserve" href="cars.html">ดูรถเช่าและวันว่าง</a>
         <a class="dusk-link" href="cars.html?vehicle=v-yaris#car-calendar">เช็กวันว่าง Yaris</a>
       </div>
     </section>
     <section id="choose-dates" class="itinerary show-shell" aria-label="วันเดินทาง">
       <div><small>พื้นที่ให้บริการ</small><strong>กรุงเทพมหานคร</strong></div>
       <form action="booking.html" method="get" data-quick-dates>
-        <label>วันรับรถ<input id="quick-pickup" name="pickup" type="date" required></label>
-        <label>วันคืนรถ<input id="quick-return" name="return" type="date" required></label>
-        <button class="reserve" type="submit">สอบถามคิวรถ <span>→</span></button>
+        <label><span>วันรับรถ</span><input id="quick-pickup" name="pickup" type="date" lang="th" required></label>
+        <label><span>วันคืนรถ</span><input id="quick-return" name="return" type="date" lang="th" required></label>
+        <button class="reserve" type="submit">สอบถามคิวรถ</button>
+        <small class="itinerary-help">กดช่องวันที่เพื่อเปิดปฏิทิน</small>
       </form>
     </section>
     <section id="powertrain" class="drive show-shell" aria-label="เลือกรถเช่า">

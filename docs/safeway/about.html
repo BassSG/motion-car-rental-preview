@@ -14,7 +14,7 @@
       try { saved = window.localStorage.getItem('safeway-theme'); } catch (error) {}
       var theme = saved === 'light' || saved === 'dark'
         ? saved
-        : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        : 'light';
       root.dataset.theme = theme;
       var savedRole = null;
       try { savedRole = window.localStorage.getItem('safeway-role'); } catch (error) {}
@@ -66,9 +66,9 @@
   <link rel="icon" href="assets/safeway-profile.jpg" type="image/jpeg">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
-  <link rel="stylesheet" href="showroom.css?v=7">
-  <link rel="stylesheet" href="edition.css?v=4">
-  <script src="site.js" defer></script>
+  <link rel="stylesheet" href="showroom.css?v=8">
+  <link rel="stylesheet" href="edition.css?v=6">
+  <script src="site.js?v=ui-1" defer></script>
   <script src="showroom.js?v=1" defer></script>
 </head>
 <body class="showroom" data-page="about">

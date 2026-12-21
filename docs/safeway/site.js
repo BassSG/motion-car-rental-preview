@@ -1668,11 +1668,12 @@
 
   if (isIos) showInstallBanner('ios');
 
-  // Light / dark theme switch: manual choice is saved; otherwise follow the device.
+  // Customer pages start in light mode. The admin keeps its device-based default.
   const THEME_KEY = 'safeway-theme';
   const themeMeta = document.querySelector('meta[name="theme-color"]');
   const themeButtons = Array.from(document.querySelectorAll('[data-theme-set]'));
   const themeSwitches = Array.from(document.querySelectorAll('.theme-switch'));
+  const useDeviceTheme = !document.body.classList.contains('showroom');
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
   function getSavedTheme() {
@@ -1759,7 +1760,7 @@
   });
 
   const onSystemThemeChange = (event) => {
-    if (getSavedTheme()) return;
+    if (!useDeviceTheme || getSavedTheme()) return;
     activeTheme = event.matches ? 'dark' : 'light';
     applyTheme(activeTheme);
   };
@@ -1779,7 +1780,7 @@
 
   window.addEventListener('pageshow', () => {
     const saved = getSavedTheme();
-    activeTheme = saved || (darkQuery.matches ? 'dark' : 'light');
+    activeTheme = saved || (useDeviceTheme && darkQuery.matches ? 'dark' : 'light');
     applyTheme(activeTheme);
   });
 
