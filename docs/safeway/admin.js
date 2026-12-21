@@ -172,6 +172,7 @@
     alertsExpanded: false,
     showDemoInLive: false,
     publicFleetSynced: false,
+    publicFleetLoading: false,
     publicConfig: null,
     calMonth: Store.todayIso().slice(0, 7),
     reportMonth: Store.todayIso().slice(0, 7),
@@ -539,12 +540,12 @@
   async function syncPublicFleet() {
     if (!LineBridge || !LineBridge.enabled) return;
     if (state.publicConfig) {
-      if (applyPublicConfigToDb(state.db, state.publicConfig)) {
-        state.publicFleetSynced = true;
-        if (state.started) renderAll();
-      }
+      applyPublicConfigToDb(state.db, state.publicConfig);
+      state.publicFleetSynced = true;
       return;
     }
+    if (state.publicFleetLoading) return;
+    state.publicFleetLoading = true;
     try {
       const cfg = await LineBridge.loadConfig();
       if (!cfg || !cfg.ok || !Array.isArray(cfg.vehicles)) return;
@@ -553,6 +554,9 @@
       state.publicFleetSynced = true;
       if (state.started) renderAll();
     } catch (error) { /* keep local fallback silently */ }
+    finally {
+      state.publicFleetLoading = false;
+    }
   }
 
   function updateChromeStatus() {
@@ -5692,7 +5696,7 @@
   }
 
   function maybeAutoSyncLineHub() {
-    void syncPublicFleet();
+    if (!state.publicConfig && !state.publicFleetLoading) void syncPublicFleet();
     if (!LineBridge || !LineBridge.enabled) return;
     if (lineState.syncing || lineState.bootstrap || lineState.autoSyncStarted) return;
     lineState.autoSyncStarted = true;
