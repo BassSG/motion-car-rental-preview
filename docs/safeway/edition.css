@@ -1891,3 +1891,43 @@ body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-c
     animation: none;
   }
 }
+
+/* Phone landscape keeps the narrow, stacked booking flow; tablet landscape stays wide. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 980px) and (pointer: coarse) {
+  body.showroom[data-page="booking"] .show-shell,
+  body.showroom[data-page="booking"] .booking-wrap > .shell {
+    width: min(620px, calc(100% - 2rem));
+  }
+  body.showroom[data-page="booking"] .show-page-intro--booking {
+    padding-block: .8rem .6rem;
+  }
+  body.showroom[data-page="booking"] .show-page-intro--booking h1 {
+    font-size: clamp(1.8rem, 5vw, 2.35rem);
+  }
+  body.showroom[data-page="booking"] .show-page-intro--booking p {
+    font-size: .9rem;
+  }
+  body.showroom[data-page="booking"] .booking-layout,
+  body.showroom[data-page="booking"] .booking-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid,
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.showroom[data-page="booking"] .booking-details-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.showroom[data-page="booking"] .booking-details-summary {
+    position: static;
+  }
+  body.showroom[data-page="booking"] .side-stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.showroom[data-page="booking"] .vehicle-card-flow-desktop {
+    display: none;
+  }
+  body.showroom[data-page="booking"] .vehicle-card-flow-mobile {
+    display: inline;
+  }
+}
