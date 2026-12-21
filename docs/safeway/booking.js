@@ -427,6 +427,9 @@
     const price = vehicle.live && displayRate > 0
       ? `<span class="vehicle-card-price"><strong>${Store.money(displayRate)} <small>${rateUnit}</small></strong>${multiplier !== 1 ? `<span class="vehicle-card-zone">${escapeHtml(province.name)} ×${multiplier.toFixed(2)}</span>` : ''}</span>`
       : '<span class="vehicle-card-meta">สอบถามราคากับร้าน</span>';
+    const flowHint = selected && !range.valid
+      ? '<span class="vehicle-card-flow-hint"><span class="vehicle-card-flow-desktop">เลือกวันใช้งานในปฏิทินด้านขวา →</span><span class="vehicle-card-flow-mobile">เลือกวันใช้งานในปฏิทินด้านล่าง ↓</span></span>'
+      : '';
     return `<label class="vehicle-card${selected ? ' is-selected' : ''}${showLiveQueue && vehicle.queueLabel === 'ไม่ว่าง' ? ' is-busy' : ''}" data-vehicle-card data-vehicle-id="${escapeHtml(vehicle.id)}">
       <input type="radio" name="vehicle-choice" value="${escapeHtml(vehicle.id)}" class="vehicle-radio" aria-label="${escapeHtml(vehicle.name)}"${selected ? ' checked' : ''}>
       <span class="vehicle-card-media">
@@ -435,10 +438,12 @@
         <span class="vehicle-card-check" aria-hidden="true">✓</span>
       </span>
       <span class="vehicle-card-body">
+        ${selected ? '<span class="vehicle-card-selected-tag">✓ เลือกคันนี้</span>' : ''}
         <span class="vehicle-card-name">${escapeHtml(vehicle.shortName)}</span>
         ${subMeta ? `<span class="vehicle-card-meta">${escapeHtml(subMeta)}</span>` : ''}
         ${price}
         ${range.valid && vehicle.available && total > 0 ? `<span class="vehicle-card-total">รวม ${units} ${escapeHtml(unitLabel)} ≈ ${Store.money(total)} บ.</span>` : ''}
+        ${flowHint}
       </span>
     </label>`;
   }
@@ -464,24 +469,96 @@
     }
   }
 
+  const mobileBookingQuery = window.matchMedia('(max-width: 979px)');
+  let calendarGuideTimer = 0;
+
+  function isMobileBookingLayout() {
+    return mobileBookingQuery.matches;
+  }
+
+  function scrollElementToTop(el, offset = 12) {
+    if (!el) return;
+    const targetTop = Math.max(0, window.scrollY + el.getBoundingClientRect().top - offset);
+    try {
+      window.scrollTo({ top: targetTop, behavior: reduceMotion.matches ? 'auto' : 'smooth' });
+    } catch {
+      window.scrollTo(0, targetTop);
+    }
+  }
+
+  function guideToBookingCalendar({ scroll = false } = {}) {
+    const cal = document.querySelector('#booking-calendar');
+    if (!cal) return;
+    cal.classList.remove('is-flow-ready');
+    void cal.offsetWidth;
+    cal.classList.add('is-flow-ready');
+    if (calendarGuideTimer) {
+      window.clearTimeout(calendarGuideTimer);
+      calendarGuideTimer = 0;
+    }
+    if (!scroll) return;
+    const delay = reduceMotion.matches ? 0 : 120;
+    calendarGuideTimer = window.setTimeout(() => {
+      calendarGuideTimer = 0;
+      window.requestAnimationFrame(() => {
+        scrollElementToTop(cal, 12);
+      });
+    }, delay);
+  }
+
+  function scrollToVehiclePicker() {
+    const picker = document.querySelector('#vehicle-picker');
+    if (!picker) return;
+    scrollElementToTop(picker, 12);
+  }
+
+  function syncBookingCalSelectedCar() {
+    const bar = document.querySelector('[data-bcal-selected-car]');
+    if (!bar) return;
+    const vehicle = selectedVehicle();
+    if (!vehicle) {
+      bar.hidden = true;
+      return;
+    }
+    const img = bar.querySelector('[data-bcal-car-img]');
+    const nameEl = bar.querySelector('[data-bcal-car-name]');
+    const rateEl = bar.querySelector('[data-bcal-car-rate]');
+    if (img) img.src = vehicle.imageUrl;
+    if (nameEl) nameEl.textContent = vehicle.shortName;
+    if (rateEl) {
+      const Store = window.SafewayStore;
+      const type = selectedRentalType();
+      const isMonthlyRate = type === 'monthly' && Number(vehicle.monthlyRate) > 0;
+      const rate = isMonthlyRate ? vehicleEffectiveRate(vehicle) : vehicleDailyAdjusted(vehicle);
+      const unit = isMonthlyRate ? 'บ./เดือน' : 'บ./วัน';
+      rateEl.textContent = vehicle.live && rate > 0 && Store
+        ? Store.money(rate) + ' ' + unit
+        : 'สอบถามราคากับร้าน';
+    }
+    bar.hidden = false;
+  }
+
   function renderVehiclePicker() {
     if (!vehicleGrid || !vehicleStatus) return;
     const range = currentRange();
     const chosen = selectedVehicle();
+    const pickerEl = document.querySelector('#vehicle-picker');
+    vehicleGrid.classList.toggle('has-selection', Boolean(chosen));
+    if (pickerEl) pickerEl.dataset.hasSelection = chosen ? 'true' : 'false';
     if (range.bothDates && range.start && range.end && range.end <= range.start) {
       vehicleStatus.textContent = 'กรุณาเลือกวันคืนรถหลังวันรับรถอย่างน้อย 1 วัน';
     } else if (!chosen) {
-      vehicleStatus.textContent = 'แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทินด้านล่าง';
+      vehicleStatus.textContent = 'แตะรุ่นที่สนใจเพื่อเลือกและดูวันว่างในปฏิทิน';
     } else if (!range.valid) {
-      vehicleStatus.textContent = 'เลือก ' + chosen.shortName + ' แล้ว · ดูวันว่างสีเขียวในปฏิทินด้านล่าง';
+      vehicleStatus.textContent = 'เลือก ' + chosen.shortName + ' แล้ว · เลือกวันใช้งานในปฏิทินต่อได้เลย';
     } else if (availabilityState === 'loading') {
       vehicleStatus.textContent = 'กำลังเช็กคิว ' + chosen.shortName + '…';
     } else if (chosen.available) {
       vehicleStatus.textContent = chosen.shortName + ' ว่างในช่วงวันที่เลือก';
     } else if (chosen.queueLabel === 'ไม่ว่าง') {
-      vehicleStatus.textContent = chosen.shortName + ' ไม่ว่างในช่วงวันที่เลือก · เลือกวันสีเขียวใหม่ในปฏิทินด้านล่าง';
+      vehicleStatus.textContent = chosen.shortName + ' ไม่ว่างในช่วงวันที่เลือก · แตะวันสีเขียวใหม่ในปฏิทิน';
     } else {
-      vehicleStatus.textContent = 'แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทินด้านล่าง';
+      vehicleStatus.textContent = 'แตะรุ่นที่สนใจเพื่อเลือกและดูวันว่างในปฏิทิน';
     }
     const gridHtml = catalogueVehicles().map((vehicle) => vehicleCardHtml(vehicle, range)).join('');
     if (vehicleGrid.dataset.renderHtml !== gridHtml) {
@@ -502,20 +579,26 @@
       }
     }
     renderVehicleMessage();
+    syncBookingCalSelectedCar();
   }
 
-  function chooseVehicle(id) {
-    if (!id || id === selectedVehicleId) return;
+  function chooseVehicle(id, { userInitiated = false } = {}) {
+    if (!id) return;
     const candidate = findVehicleById(id);
     if (!candidate?.selectable) return;
-    selectedVehicleId = candidate.id;
-    calendarViewAll = false;
-    setVehicleNotice('');
-    updateSummary();
-    void renderBookingCalendar();
-    if (!preview.hidden) {
-      if (previewSnapshot && currentFormSnapshot() === previewSnapshot) return;
-      hidePreview();
+    const changed = id !== selectedVehicleId;
+    if (changed) {
+      selectedVehicleId = candidate.id;
+      calendarViewAll = false;
+      setVehicleNotice('');
+      updateSummary();
+      void renderBookingCalendar();
+      if (!preview.hidden) {
+        if (!previewSnapshot || currentFormSnapshot() !== previewSnapshot) hidePreview();
+      }
+    }
+    if (userInitiated) {
+      guideToBookingCalendar({ scroll: isMobileBookingLayout() });
     }
   }
 
@@ -1343,7 +1426,7 @@
   function handleFormEdited(event) {
     const target = event && event.target;
     if (target && target.matches && target.matches('input[name="vehicle-choice"]')) {
-      chooseVehicle(target.value);
+      chooseVehicle(target.value, { userInitiated: true });
       return;
     }
     updateSummary();
@@ -1355,6 +1438,23 @@
   }
   form.addEventListener('input', handleFormEdited);
   form.addEventListener('change', handleFormEdited);
+  if (vehicleGrid) {
+    vehicleGrid.addEventListener('click', (event) => {
+      if (event.target instanceof HTMLInputElement && event.target.name === 'vehicle-choice') return;
+      const card = event.target instanceof Element ? event.target.closest('[data-vehicle-card]') : null;
+      if (!card) return;
+      const id = card.dataset.vehicleId || '';
+      if (id && id === selectedVehicleId && isMobileBookingLayout()) {
+        guideToBookingCalendar({ scroll: true });
+      }
+    });
+  }
+  const bcalChangeCarBtn = document.querySelector('[data-bcal-change-car]');
+  if (bcalChangeCarBtn) {
+    bcalChangeCarBtn.addEventListener('click', () => {
+      scrollToVehiclePicker();
+    });
+  }
   /* ---------- Interactive availability calendar inside booking.html ---------- */
 
   const bookingCal = document.querySelector('#booking-calendar');
@@ -1482,8 +1582,9 @@
       });
       bcalMonths.append(chip);
     }
-    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
-      try { activeChip.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch {}
+    if (activeChip && bcalMonths) {
+      const left = activeChip.offsetLeft - Math.max(0, (bcalMonths.clientWidth - activeChip.offsetWidth) / 2);
+      bcalMonths.scrollLeft = Math.max(0, left);
     }
   }
 
@@ -1603,7 +1704,7 @@
       } else if (pVal && rVal) {
         bcalStep.textContent = 'เลือกช่วงวันเรียบร้อย · แตะวันใหม่หากต้องการเปลี่ยน';
       } else if (!car) {
-        bcalStep.textContent = 'เลือกรถด้านบน หรือแตะวันสีเขียวเพื่อเลือกวันรับรถ';
+        bcalStep.textContent = 'เลือกรถที่ต้องการ หรือแตะวันสีเขียวเพื่อเลือกวันรับรถ';
       } else {
         bcalStep.textContent = 'แตะวันสีเขียวเพื่อเลือกวันรับรถของ ' + car.shortName;
       }

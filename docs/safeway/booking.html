@@ -68,11 +68,11 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css?v=showroom-1">
   <link rel="stylesheet" href="showroom.css?v=8">
-  <link rel="stylesheet" href="edition.css?v=9">
+  <link rel="stylesheet" href="edition.css?v=10">
   <script src="site.js?v=ui-2" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=line-booking-3" data-fixed-api defer></script>
-  <script src="booking.js?v=line-request-6" defer></script>
+  <script src="booking.js?v=line-request-7" defer></script>
   <script src="booking-line.js?v=5" defer></script>
 </head>
 <body class="showroom" data-page="booking">
@@ -140,29 +140,37 @@
               <form id="inquiry" class="js-booking-dates" action="booking.html" method="post" aria-label="แบบฟอร์มส่งคำขอจองรถ">
                 <input id="pickup" name="pickup" type="hidden" value="">
                 <input id="return" name="return" type="hidden" value="">
-                <div class="form-grid">
-                  <fieldset class="field field--full bform-rental-type">
-                    <legend class="field-label">ระยะเวลาเช่า</legend>
-                    <div class="segmented">
-                      <label><input type="radio" name="rental-type" value="daily" checked><span>รายวัน</span></label>
-                      <label><input type="radio" name="rental-type" value="monthly"><span>รายเดือน</span></label>
-                    </div>
-                  </fieldset>
-                  <fieldset class="field field--full vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-availability-status">
-                    <legend class="field-label bstep-head"><span class="bstep-num" aria-hidden="true">1</span><span>เลือกรถที่ต้องการ</span> <span class="bstep-req">(จำเป็น)</span></legend>
-                    <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทินด้านล่าง</p>
+                <fieldset class="field field--full bform-rental-type">
+                  <legend class="field-label">ระยะเวลาเช่า</legend>
+                  <div class="segmented">
+                    <label><input type="radio" name="rental-type" value="daily" checked><span>รายวัน</span></label>
+                    <label><input type="radio" name="rental-type" value="monthly"><span>รายเดือน</span></label>
+                  </div>
+                </fieldset>
+                <div class="booking-stage" id="booking-stage">
+                  <fieldset class="field vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-availability-status">
+                    <legend class="field-label bstage-head"><span>เลือกรถที่ต้องการ</span> <span class="bstep-req">(จำเป็น)</span></legend>
+                    <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทิน</p>
                     <div class="vehicle-picker-grid" id="vehicle-grid" role="radiogroup" aria-label="เลือกรถที่ต้องการ" aria-required="true"></div>
                     <p class="vehicle-picker-msg" id="vehicle-picker-msg" role="alert" hidden></p>
                     <input type="hidden" id="selected-vehicle-id" name="vehicleId" value="">
                   </fieldset>
-                  <div class="field field--full">
+                  <div class="field booking-stage-calendar">
                     <section class="show-calendar booking-calendar" id="booking-calendar" tabindex="-1" aria-labelledby="booking-cal-title">
                       <div class="bcal-head">
                         <div class="bcal-head-title">
-                          <h3 id="booking-cal-title" class="bstep-head"><span class="bstep-num" aria-hidden="true">2</span><span>เลือกวันรับ–คืนรถ</span></h3>
+                          <h3 id="booking-cal-title" class="bstage-head"><span>เลือกวันรับ–คืนรถ</span></h3>
                           <span class="booking-cal-target" data-bcal-target>ทุกรุ่น (6 คัน)</span>
                         </div>
                         <button type="button" class="bcal-clear-btn" data-bcal-reset hidden>ล้างวัน</button>
+                      </div>
+                      <div class="bcal-selected-car" data-bcal-selected-car hidden>
+                        <img class="bcal-selected-car-img" data-bcal-car-img src="assets/safeway-profile.jpg" alt="" width="48" height="32">
+                        <div class="bcal-selected-car-copy">
+                          <strong data-bcal-car-name></strong>
+                          <span data-bcal-car-rate></span>
+                        </div>
+                        <button type="button" class="bcal-change-car-btn" data-bcal-change-car>เปลี่ยนรถ ↑</button>
                       </div>
                       <div class="bcal-range-bar" data-bcal-range-bar>
                         <div class="bcal-range-slot" data-bcal-slot="pickup" data-active="true">
@@ -178,7 +186,7 @@
                           <strong class="bcal-range-value is-placeholder" data-bcal-return-display>ยังไม่เลือก</strong>
                         </div>
                       </div>
-                      <p class="bcal-step-hint" data-bcal-step>เลือกรถด้านบน หรือแตะวันสีเขียวเพื่อเลือกวันรับรถ</p>
+                      <p class="bcal-step-hint" data-bcal-step>เลือกรถที่ต้องการ หรือแตะวันสีเขียวเพื่อเลือกวันรับรถ</p>
                       <div class="bcal-month-bar">
                         <button type="button" class="bcal-nav-btn" data-bcal-prev aria-label="เดือนก่อนหน้า">‹</button>
                         <strong class="bcal-period" data-bcal-period></strong>
@@ -199,10 +207,14 @@
                       <button type="button" class="bcal-retry-btn" data-bcal-retry hidden>ลองเช็กคิวอีกครั้ง</button>
                     </section>
                   </div>
-                  <div class="field field--full bstep-divider">
-                    <h3 class="bstep-head"><span class="bstep-num" aria-hidden="true">3</span><span>เวลา จังหวัด และข้อมูลผู้จอง</span></h3>
-                  </div>
-                  <div class="field field--full bform-time-pair">
+                </div>
+                <div class="booking-details-layout">
+                  <div class="booking-details-fields">
+                    <div class="form-grid">
+                      <div class="field field--full bstep-divider">
+                        <h3 class="bstage-head"><span>เวลา จังหวัด และข้อมูลผู้จอง</span></h3>
+                      </div>
+                      <div class="field field--full bform-time-pair">
                     <div class="field">
                       <label class="field-label" for="pickup-time">เวลารับรถ</label>
                       <select class="input" id="pickup-time" name="pickupTime" required>
@@ -336,7 +348,9 @@
                     <label class="field-label" for="trip-note">หมายเหตุ / รายละเอียดทริปเพิ่มเติม <span>(ไม่บังคับ)</span></label>
                     <input id="trip-note" name="trip-note" type="text" maxlength="100" placeholder="เช่น จำนวนผู้เดินทาง / รับที่สนามบิน / ความต้องการพิเศษ" autocomplete="off">
                   </div>
-                </div>
+                    </div>
+                  </div>
+                  <div class="booking-details-summary">
             <section class="summary-card" aria-labelledby="summary-title">
               <h2 id="summary-title">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
@@ -354,6 +368,8 @@
                 <button class="btn btn-navy btn-lg btn-block form-submit" type="submit" id="send-request"><span>ส่งคำขอให้ร้าน</span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                 </button>
+                  </div>
+                </div>
               </form>
               <div class="line-sync-result" id="line-sync-result" role="status" aria-live="polite" tabindex="-1" hidden></div>
 

@@ -1178,7 +1178,8 @@ body.showroom[data-page="booking"] .line-connected-pill i {
   background: #10b981;
   box-shadow: 0 0 0 3px rgba(16, 185, 129, .22);
 }
-body.showroom[data-page="booking"] .bstep-head {
+body.showroom[data-page="booking"] .bstep-head,
+body.showroom[data-page="booking"] .bstage-head {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1489,5 +1490,404 @@ body.showroom[data-page="booking"] .price-estimate {
   }
   body.showroom[data-page="booking"] .vehicle-card-price strong {
     font-size: .82rem;
+  }
+}
+
+/* Car spotlight focus + unified car & calendar stage (desktop side-by-side, mobile auto-scroll flow) */
+@keyframes bcarSpotlightIn {
+  from { opacity: .78; transform: scale(.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes bcalFlowPulse {
+  0% { box-shadow: 0 0 0 0 rgba(239, 203, 144, .58); border-color: var(--show-gold); }
+  55% { box-shadow: 0 0 0 6px rgba(239, 203, 144, .18); border-color: var(--show-gold); }
+  100% { box-shadow: 0 10px 30px -22px rgba(10, 24, 42, .45); }
+}
+body.showroom[data-page="booking"] .booking-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 16px;
+}
+body.showroom[data-page="booking"] .booking-stage > * {
+  grid-column: auto;
+  min-width: 0;
+}
+body.showroom[data-page="booking"] .booking-stage-calendar {
+  min-width: 0;
+}
+body.showroom[data-page="booking"] .booking-details-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+body.showroom[data-page="booking"] .booking-details-fields,
+body.showroom[data-page="booking"] .booking-details-summary {
+  min-width: 0;
+}
+body.showroom[data-page="booking"] .booking-calendar.is-flow-ready {
+  animation: bcalFlowPulse .75s ease-out;
+}
+body.showroom[data-page="booking"] .vehicle-card-selected-tag {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  margin-bottom: 2px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--show-gold);
+  color: #101825;
+  font-size: .72rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+body.showroom[data-page="booking"] .vehicle-card-flow-hint {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--sea);
+  line-height: 1.3;
+}
+:root[data-theme="dark"] body.showroom[data-page="booking"] .vehicle-card-flow-hint {
+  color: var(--show-gold);
+}
+body.showroom[data-page="booking"] .vehicle-card-flow-desktop {
+  display: none;
+}
+body.showroom[data-page="booking"] .vehicle-card-flow-mobile {
+  display: inline;
+}
+body.showroom[data-page="booking"] .bcal-selected-car {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--show-gold) 58%, var(--show-line));
+  background: color-mix(in srgb, var(--show-gold) 12%, var(--show-card));
+}
+body.showroom[data-page="booking"] .bcal-selected-car[hidden] {
+  display: none;
+}
+:root[data-theme="dark"] body.showroom[data-page="booking"] .bcal-selected-car {
+  border-color: rgba(239, 203, 144, .42);
+  background: rgba(239, 203, 144, .1);
+}
+body.showroom[data-page="booking"] .bcal-selected-car-img {
+  width: 52px;
+  height: 34px;
+  flex: none;
+  border-radius: 7px;
+  object-fit: cover;
+  background: #0b1828;
+}
+body.showroom[data-page="booking"] .bcal-selected-car-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+body.showroom[data-page="booking"] .bcal-selected-car-copy strong {
+  font-size: .88rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--show-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.showroom[data-page="booking"] .bcal-selected-car-copy span {
+  font-size: .76rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--show-muted);
+}
+:root[data-theme="dark"] body.showroom[data-page="booking"] .bcal-selected-car-copy span {
+  color: var(--show-gold);
+}
+body.showroom[data-page="booking"] .bcal-change-car-btn {
+  appearance: none;
+  flex: none;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--show-line);
+  background: var(--show-card);
+  color: var(--show-ink);
+  font-size: .76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+body.showroom[data-page="booking"] .bcal-change-car-btn:hover {
+  border-color: var(--show-gold);
+}
+
+/* Spotlight state when a vehicle is selected: selected car expands big, others shrink small */
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected {
+  grid-column: 1 / -1;
+  order: -1;
+  border-width: 2.5px;
+  border-radius: 16px;
+  box-shadow: 0 14px 30px -14px rgba(201, 152, 79, .7), 0 0 0 2px rgba(239, 203, 144, .28);
+  animation: bcarSpotlightIn .24s cubic-bezier(.22, 1, .36, 1);
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-check {
+  display: none;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-media {
+  aspect-ratio: 16 / 9;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-body {
+  padding: 11px 13px 12px;
+  gap: 3px;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-selected-tag,
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-flow-hint {
+  display: inline-flex;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-name {
+  font-size: 1.12rem;
+  white-space: normal;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-meta {
+  font-size: .82rem;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-price strong {
+  font-size: 1.14rem;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) {
+  border-radius: 10px;
+  opacity: .72;
+  transform: scale(.98);
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected):hover {
+  opacity: 1;
+  transform: translateY(-2px) scale(1);
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-check,
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-queue[data-queue="fuel"],
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-meta,
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-zone,
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-total {
+  display: none;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-queue {
+  top: 4px;
+  left: 4px;
+  padding: 1px 5px;
+  font-size: 9.5px;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-body {
+  padding: 5px 6px 6px;
+  gap: 1px;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-name {
+  font-size: .74rem;
+  font-weight: 700;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-price {
+  padding-top: 2px;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-price strong {
+  font-size: .74rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-price strong small {
+  font-size: .6rem;
+}
+
+@media (min-width: 720px) {
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected {
+    display: grid;
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-media {
+    height: 100%;
+    min-height: 184px;
+    aspect-ratio: 16 / 10;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-body {
+    padding: 14px 16px;
+    justify-content: center;
+    gap: 4px;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-name {
+    font-size: 1.24rem;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected .vehicle-card-price strong {
+    font-size: 1.26rem;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-body {
+    padding: 6px 6px 7px;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-name {
+    font-size: .73rem;
+  }
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card:not(.is-selected) .vehicle-card-price strong {
+    font-size: .72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Desktop side-by-side stage: Cars (left) + Full Calendar (right) visible in the same viewport */
+@media (min-width: 980px) {
+  body.showroom[data-page="booking"] .show-page-intro--booking {
+    padding-block: 12px 10px;
+  }
+  body.showroom[data-page="booking"] .show-page-intro--booking h1 {
+    font-size: clamp(1.65rem, 2.2vw, 2.05rem);
+    line-height: 1.2;
+  }
+  body.showroom[data-page="booking"] .show-page-intro--booking p {
+    margin-top: 2px;
+    font-size: .9rem;
+  }
+  body.showroom[data-page="booking"] .booking-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  body.showroom[data-page="booking"] .side-stack {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  body.showroom[data-page="booking"] .side-stack .side-card + .side-card {
+    margin-top: 0;
+  }
+  body.showroom[data-page="booking"] .form-card {
+    padding: 14px 20px 20px;
+  }
+  body.showroom[data-page="booking"] .line-connected-banner {
+    min-height: 40px;
+    margin-bottom: 8px;
+  }
+  body.showroom[data-page="booking"] .bform-rental-type {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--show-line) 65%, transparent);
+  }
+  body.showroom[data-page="booking"] .bform-rental-type .field-label {
+    float: left;
+    margin: 0;
+    white-space: nowrap;
+  }
+  body.showroom[data-page="booking"] .bform-rental-type .segmented {
+    width: 260px;
+    flex: none;
+    margin-left: auto;
+  }
+  body.showroom[data-page="booking"] .bform-rental-type .segmented label {
+    min-height: 36px;
+    padding-block: 5px;
+    font-size: .9rem;
+  }
+  body.showroom[data-page="booking"] .booking-stage {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 18px;
+  }
+  body.showroom[data-page="booking"] .vehicle-card-flow-desktop {
+    display: inline;
+  }
+  body.showroom[data-page="booking"] .vehicle-card-flow-mobile {
+    display: none;
+  }
+  body.showroom[data-page="booking"] .bcal-selected-car {
+    display: none;
+  }
+  body.showroom[data-page="booking"] .show-calendar.booking-calendar {
+    margin-block: 0;
+    padding: 14px 16px;
+  }
+  body.showroom[data-page="booking"] .bcal-head {
+    margin-bottom: 8px;
+  }
+  body.showroom[data-page="booking"] .bcal-range-bar {
+    padding: 7px 10px;
+  }
+  body.showroom[data-page="booking"] .bcal-range-slot {
+    padding: 4px 8px;
+  }
+  body.showroom[data-page="booking"] .bcal-step-hint {
+    margin-top: 6px;
+    font-size: .8rem;
+  }
+  body.showroom[data-page="booking"] .bcal-month-bar {
+    margin: 10px 0 6px;
+  }
+  body.showroom[data-page="booking"] .bcal-months-strip {
+    margin: 0 0 8px;
+  }
+  body.showroom[data-page="booking"] .show-calendar.booking-calendar .bcal-blank {
+    min-height: 44px;
+  }
+  body.showroom[data-page="booking"] .show-calendar.booking-calendar .bcal-cell {
+    min-height: 44px;
+    padding: 3px 2px;
+    border-radius: 10px;
+    gap: 1px;
+  }
+  body.showroom[data-page="booking"] .show-calendar.booking-calendar .bcal-cell strong {
+    font-size: 14.5px;
+  }
+  body.showroom[data-page="booking"] .show-calendar.booking-calendar .bcal-cell small {
+    font-size: 10px;
+  }
+  body.showroom[data-page="booking"] .bcal-legend {
+    margin-top: 8px;
+    padding-top: 8px;
+    font-size: 12px;
+  }
+  body.showroom[data-page="booking"] .booking-details-layout {
+    grid-template-columns: minmax(0, 1.25fr) minmax(300px, .85fr);
+    gap: 20px;
+    align-items: start;
+    padding-top: 14px;
+    border-top: 1px solid color-mix(in srgb, var(--show-line) 75%, transparent);
+  }
+  body.showroom[data-page="booking"] .booking-details-layout .bstep-divider {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  body.showroom[data-page="booking"] .booking-details-summary {
+    position: sticky;
+    top: 18px;
+  }
+  body.showroom[data-page="booking"] .booking-details-summary .summary-card {
+    margin-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-card.is-selected,
+  body.showroom[data-page="booking"] .booking-calendar.is-flow-ready {
+    animation: none;
   }
 }
