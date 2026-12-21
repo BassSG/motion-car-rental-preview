@@ -68,12 +68,12 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css?v=showroom-1">
   <link rel="stylesheet" href="showroom.css?v=8">
-  <link rel="stylesheet" href="edition.css?v=8">
+  <link rel="stylesheet" href="edition.css?v=9">
   <script src="site.js?v=ui-2" defer></script>
   <script src="showroom.js?v=1" defer></script>
   <script src="line-sync.js?v=line-booking-3" data-fixed-api defer></script>
-  <script src="booking.js?v=line-request-5" defer></script>
-  <script src="booking-line.js?v=4" defer></script>
+  <script src="booking.js?v=line-request-6" defer></script>
+  <script src="booking-line.js?v=5" defer></script>
 </head>
 <body class="showroom" data-page="booking">
   <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
@@ -103,11 +103,7 @@
         <div class="booking-layout">
           <div class="booking-main-col">
             <div class="form-card">
-              <div class="form-head">
-                <h2>วันเดินทางและรถที่สนใจ</h2>
-              </div>
-
-              <div class="show-line-gate" id="line-login-gate" tabindex="-1" role="region" aria-label="เชื่อมต่อ LINE และแอด LINE OA">
+              <div class="show-line-gate" id="line-login-gate" tabindex="-1" role="region" aria-label="เชื่อมต่อ LINE และแอด LINE OA" hidden>
                 <div class="show-line-gate-head">
                   <strong>เชื่อมต่อ LINE เพื่อยืนยันการจอง</strong>
                   <span>จำเป็นสำหรับการรับใบจอง เลขคิว และการแจ้งเตือนรับ–คืนรถ</span>
@@ -123,11 +119,11 @@
                 <p class="show-line-gate-note" id="line-gate-note" role="status">กำลังเชื่อมต่อ LINE</p>
               </div>
               <div class="line-connected-banner" id="line-connected-banner" hidden>
-                <img class="line-connected-avatar" id="line-connected-avatar" src="assets/safeway-profile.jpg" alt="" width="44" height="44">
+                <img class="line-connected-avatar" id="line-connected-avatar" src="assets/safeway-profile.jpg" alt="" width="30" height="30">
                 <div class="line-connected-copy">
-                  <strong>เชื่อมต่อ LINE แล้ว · <span id="line-connected-name">ลูกค้า LINE</span></strong>
-                  <span>ระบบผูกบัญชี LINE ของคุณกับการจองนี้อัตโนมัติ แอดมินจะเห็นว่าเป็นผู้จองคนนี้ และส่ง Flex แจ้งเตือนทุกขั้นตอนเข้าแชตส่วนตัว (เติมชื่อผู้จองให้แล้ว กรุณากรอกเบอร์โทรและอีเมลให้ครบ)</span>
+                  <strong id="line-connected-name">ลูกค้า LINE</strong>
                 </div>
+                <span class="line-connected-pill"><i aria-hidden="true"></i>LINE พร้อมส่ง</span>
               </div>
 
               <div class="prefill-note" id="prefill-note" hidden>
@@ -142,22 +138,29 @@
               </p>
               <noscript><p>เปิดใช้ JavaScript เพื่อส่งคำขอจอง หรือ <a href="https://line.me/R/oaMessage/%40603cjcmq">ติดต่อร้านทาง LINE</a></p></noscript>
               <form id="inquiry" class="js-booking-dates" action="booking.html" method="post" aria-label="แบบฟอร์มส่งคำขอจองรถ">
+                <input id="pickup" name="pickup" type="hidden" value="">
+                <input id="return" name="return" type="hidden" value="">
                 <div class="form-grid">
-                  <fieldset class="field field--full">
+                  <fieldset class="field field--full bform-rental-type">
                     <legend class="field-label">ระยะเวลาเช่า</legend>
                     <div class="segmented">
                       <label><input type="radio" name="rental-type" value="daily" checked><span>รายวัน</span></label>
                       <label><input type="radio" name="rental-type" value="monthly"><span>รายเดือน</span></label>
                     </div>
                   </fieldset>
-                  <input id="pickup" name="pickup" type="hidden" value="">
-                  <input id="return" name="return" type="hidden" value="">
+                  <fieldset class="field field--full vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-availability-status">
+                    <legend class="field-label bstep-head"><span class="bstep-num" aria-hidden="true">1</span><span>เลือกรถที่ต้องการ</span> <span class="bstep-req">(จำเป็น)</span></legend>
+                    <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทินด้านล่าง</p>
+                    <div class="vehicle-picker-grid" id="vehicle-grid" role="radiogroup" aria-label="เลือกรถที่ต้องการ" aria-required="true"></div>
+                    <p class="vehicle-picker-msg" id="vehicle-picker-msg" role="alert" hidden></p>
+                    <input type="hidden" id="selected-vehicle-id" name="vehicleId" value="">
+                  </fieldset>
                   <div class="field field--full">
                     <section class="show-calendar booking-calendar" id="booking-calendar" tabindex="-1" aria-labelledby="booking-cal-title">
                       <div class="bcal-head">
                         <div class="bcal-head-title">
-                          <h3 id="booking-cal-title">เลือกวันรับ–คืนรถ</h3>
-                          <span class="booking-cal-target" data-bcal-target>ทุกรุ่น</span>
+                          <h3 id="booking-cal-title" class="bstep-head"><span class="bstep-num" aria-hidden="true">2</span><span>เลือกวันรับ–คืนรถ</span></h3>
+                          <span class="booking-cal-target" data-bcal-target>ทุกรุ่น (6 คัน)</span>
                         </div>
                         <button type="button" class="bcal-clear-btn" data-bcal-reset hidden>ล้างวัน</button>
                       </div>
@@ -175,8 +178,7 @@
                           <strong class="bcal-range-value is-placeholder" data-bcal-return-display>ยังไม่เลือก</strong>
                         </div>
                       </div>
-                      <p class="bcal-step-hint" data-bcal-step>แตะวันสีเขียวเพื่อเลือกวันรับรถ</p>
-                      <div class="booking-cal-cars" data-bcal-cars role="group" aria-label="ดูวันว่างตามรุ่นรถ"></div>
+                      <p class="bcal-step-hint" data-bcal-step>เลือกรถด้านบน หรือแตะวันสีเขียวเพื่อเลือกวันรับรถ</p>
                       <div class="bcal-month-bar">
                         <button type="button" class="bcal-nav-btn" data-bcal-prev aria-label="เดือนก่อนหน้า">‹</button>
                         <strong class="bcal-period" data-bcal-period></strong>
@@ -197,17 +199,22 @@
                       <button type="button" class="bcal-retry-btn" data-bcal-retry hidden>ลองเช็กคิวอีกครั้ง</button>
                     </section>
                   </div>
-                  <div class="field">
-                    <label class="field-label" for="pickup-time">เวลารับรถ (เวลาไทย)</label>
-                    <select class="input" id="pickup-time" name="pickupTime" required>
-                      <option value="09:00">09:00 น.</option>
-                    </select>
+                  <div class="field field--full bstep-divider">
+                    <h3 class="bstep-head"><span class="bstep-num" aria-hidden="true">3</span><span>เวลา จังหวัด และข้อมูลผู้จอง</span></h3>
                   </div>
-                  <div class="field">
-                    <label class="field-label" for="return-time">เวลาคืนรถ (เวลาไทย)</label>
-                    <select class="input" id="return-time" name="returnTime" required>
-                      <option value="09:00">09:00 น.</option>
-                    </select>
+                  <div class="field field--full bform-time-pair">
+                    <div class="field">
+                      <label class="field-label" for="pickup-time">เวลารับรถ</label>
+                      <select class="input" id="pickup-time" name="pickupTime" required>
+                        <option value="09:00">09:00 น.</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label class="field-label" for="return-time">เวลาคืนรถ</label>
+                      <select class="input" id="return-time" name="returnTime" required>
+                        <option value="09:00">09:00 น.</option>
+                      </select>
+                    </div>
                   </div>
                   <div class="field field--full">
                     <label class="field-label" for="destination-province">จังหวัดปลายทางที่จะนำรถไป <span>(จำเป็น)</span></label>
@@ -304,21 +311,8 @@
                         <option value="narathiwat">นราธิวาส</option>
                       </optgroup>
                     </select>
-                    <p class="field-hint" id="destination-province-hint">กรุงเทพฯ (กรุงเทพมหานคร นนทบุรี ปทุมธานี สมุทรปราการ สมุทรสาคร นครปฐม) ราคาเดียวกัน · ต่างจังหวัดคิดราคาตามจังหวัดที่เลือก — ระบบประเมินจากอัตรารถในระบบ ราคาจริงร้านยืนยันอีกครั้ง</p>
-                  </div>
-                  <fieldset class="field field--full vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-picker-hint vehicle-availability-status">
-                    <legend class="field-label">เลือกรถที่ต้องการ <span>(จำเป็น)</span></legend>
-                    <p class="field-hint" id="vehicle-picker-hint">เลือกจากรถ 6 รุ่น รุ่นที่ต้องให้ร้านตรวจคิวจะแสดงป้าย «ร้านยืนยันคิว»</p>
-                    <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">เลือกวันรับ–คืนเพื่อเช็กคิว</p>
-                    <div class="vehicle-picker-grid" id="vehicle-grid" role="radiogroup" aria-label="เลือกรถที่ต้องการ" aria-required="true"></div>
-                    <p class="vehicle-picker-msg" id="vehicle-picker-msg" role="alert" hidden></p>
-                    <input type="hidden" id="selected-vehicle-id" name="vehicleId" value="">
+                    <p class="field-hint" id="destination-province-hint">กรุงเทพฯ และปริมณฑลราคาเดียวกัน · ต่างจังหวัดคิดราคาตามจังหวัดที่เลือก (ราคาจริงร้านยืนยันอีกครั้ง)</p>
                     <p class="price-estimate" id="price-estimate" aria-live="polite" hidden></p>
-                  </fieldset>
-                  <div class="field field--full">
-                    <label class="field-label" for="trip-note">หมายเหตุ / รายละเอียดทริปเพิ่มเติม <span>(ไม่บังคับ)</span></label>
-                    <input id="trip-note" name="trip-note" type="text" maxlength="100" placeholder="เช่น จำนวนผู้เดินทาง / รับที่สนามบิน / ความต้องการพิเศษ" autocomplete="off">
-                    <p class="field-hint">ไม่บังคับ — ใช้สำหรับรายละเอียดเพิ่มเติม ร้านจะเห็นในข้อความและรายการจอง</p>
                   </div>
                   <div class="field">
                     <label class="field-label" for="customer-name">ชื่อผู้จอง <span>(จำเป็น)</span></label>
@@ -337,6 +331,10 @@
                     <label class="field-label" for="customer-line">LINE ID <span>(ไม่บังคับ)</span></label>
                     <input id="customer-line" name="customer-line" type="text" maxlength="60" placeholder="เช่น @yourline" autocomplete="off">
                     <p class="field-hint">เว้นว่างได้ ระบบใช้บัญชี LINE ที่คุณเชื่อมไว้เพื่อแจ้งสถานะการจอง</p>
+                  </div>
+                  <div class="field field--full">
+                    <label class="field-label" for="trip-note">หมายเหตุ / รายละเอียดทริปเพิ่มเติม <span>(ไม่บังคับ)</span></label>
+                    <input id="trip-note" name="trip-note" type="text" maxlength="100" placeholder="เช่น จำนวนผู้เดินทาง / รับที่สนามบิน / ความต้องการพิเศษ" autocomplete="off">
                   </div>
                 </div>
             <section class="summary-card" aria-labelledby="summary-title">

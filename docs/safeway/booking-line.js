@@ -9,6 +9,12 @@
   const note = document.querySelector('#line-gate-note');
   let checking = null;
 
+  function setGateState(showGate, state) {
+    gate.hidden = !showGate;
+    if (document.body) document.body.dataset.lineGateState = state;
+  }
+  setGateState(false, 'checking');
+
   function getTestOaId() {
     const cfg = bridge?.getConfig?.();
     const raw = String(cfg?.lineBasicId || cfg?.lineId || '@603cjcmq').trim();
@@ -34,6 +40,7 @@
   }
 
   function showLoginAction(label, message, { disabled = false } = {}) {
+    setGateState(true, 'action');
     login.hidden = false;
     login.disabled = disabled;
     login.textContent = label;
@@ -89,10 +96,12 @@
       if (friendFlag === true) {
         addFriend.hidden = true;
         note.textContent = 'ยืนยันบัญชีและตรวจสถานะเพื่อน ' + oaId + ' แล้ว';
+        setGateState(false, 'ready');
         return true;
       }
       addFriend.hidden = false;
       note.textContent = 'เพิ่มเพื่อน ' + oaId + ' แล้วกลับมาหน้านี้ ระบบจะตรวจให้อีกครั้ง';
+      setGateState(true, 'action');
       return false;
     } catch {
       if (!inClient) {
@@ -104,6 +113,7 @@
       } else {
         addFriend.hidden = false;
         note.textContent = 'ตรวจสถานะเพื่อน LINE ไม่สำเร็จ กรุณาโหลดหน้าใหม่หรือกดเพิ่มเพื่อน ' + oaId + ' อีกครั้ง';
+        setGateState(true, 'action');
       }
       return false;
     }

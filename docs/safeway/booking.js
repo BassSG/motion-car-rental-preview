@@ -344,7 +344,7 @@
         monthlyRate: pricing?.monthlyRate || 0,
         available,
         queueLabel,
-        selectable: !live || available || availabilityState === 'dates_missing',
+        selectable: true,
       };
     });
   }
@@ -409,26 +409,37 @@
     const pricing = currentProvincePricing();
     const multiplier = Number(pricing[province.code]) > 0 ? Number(pricing[province.code]) : 1;
     const selected = vehicle.id === selectedVehicleId;
-    const daily = vehicleDailyAdjusted(vehicle);
     const type = selectedRentalType();
+    const isMonthlyRate = type === 'monthly' && Number(vehicle.monthlyRate) > 0;
+    const displayRate = isMonthlyRate ? vehicleEffectiveRate(vehicle) : vehicleDailyAdjusted(vehicle);
+    const rateUnit = isMonthlyRate ? 'บาท/เดือน' : 'บาท/วัน';
     const unitLabel = type === 'monthly' ? 'เดือน' : 'วัน';
     const units = range.valid ? rentalUnitsFor(type, range) : 0;
     const total = units > 0 ? Store.round2(vehicleEffectiveRate(vehicle) * units) : 0;
-    const metaBits = [vehicle.color || '', vehicle.plate ? 'ทะเบียน ' + vehicle.plate : ''].filter(Boolean).join(' · ');
-    const price = vehicle.live && daily > 0
-      ? `<span class="vehicle-card-price"><strong>${Store.money(daily)} บาท/วัน</strong><small>${escapeHtml(province.name)}${multiplier !== 1 ? ' · ×' + multiplier.toFixed(2) : ''}</small></span>`
+    const showLiveQueue = range.valid && vehicle.live && (availabilityState === 'ready' || availabilityState === 'loading');
+    const badgeState = showLiveQueue
+      ? (vehicle.available ? 'free' : vehicle.queueLabel === 'ไม่ว่าง' ? 'busy' : 'unconfirmed')
+      : 'fuel';
+    const badgeLabel = showLiveQueue
+      ? (availabilityState === 'loading' ? 'เช็กคิว…' : vehicle.queueLabel)
+      : vehicle.fuel;
+    const subMeta = vehicle.color ? ('สี' + vehicle.color.replace(/^สี/, '')) : '';
+    const price = vehicle.live && displayRate > 0
+      ? `<span class="vehicle-card-price"><strong>${Store.money(displayRate)} <small>${rateUnit}</small></strong>${multiplier !== 1 ? `<span class="vehicle-card-zone">${escapeHtml(province.name)} ×${multiplier.toFixed(2)}</span>` : ''}</span>`
       : '<span class="vehicle-card-meta">สอบถามราคากับร้าน</span>';
-    return `<label class="vehicle-card${selected ? ' is-selected' : ''}" data-vehicle-card data-vehicle-id="${escapeHtml(vehicle.id)}">
-      <input type="radio" name="vehicle-choice" value="${escapeHtml(vehicle.id)}" class="vehicle-radio"${selected ? ' checked' : ''}${vehicle.selectable ? '' : ' disabled'}>
-      <span class="vehicle-card-head">
-        <span class="vehicle-card-name">${escapeHtml(vehicle.name)}</span>
+    return `<label class="vehicle-card${selected ? ' is-selected' : ''}${showLiveQueue && vehicle.queueLabel === 'ไม่ว่าง' ? ' is-busy' : ''}" data-vehicle-card data-vehicle-id="${escapeHtml(vehicle.id)}">
+      <input type="radio" name="vehicle-choice" value="${escapeHtml(vehicle.id)}" class="vehicle-radio" aria-label="${escapeHtml(vehicle.name)}"${selected ? ' checked' : ''}>
+      <span class="vehicle-card-media">
+        <img src="${escapeHtml(vehicle.imageUrl)}" alt="" loading="lazy">
+        <span class="vehicle-card-queue" data-queue="${badgeState}">${escapeHtml(badgeLabel)}</span>
         <span class="vehicle-card-check" aria-hidden="true">✓</span>
       </span>
-      <span class="vehicle-card-media"><img src="${escapeHtml(vehicle.imageUrl)}" alt="" loading="lazy"></span>
-      <span class="vehicle-card-queue" data-queue="${vehicle.available ? 'free' : vehicle.queueLabel === 'ไม่ว่าง' ? 'busy' : 'unconfirmed'}">${escapeHtml(vehicle.queueLabel)}</span>
-      <span class="vehicle-card-meta">${escapeHtml(metaBits || vehicle.note)}</span>
-      ${price}
-      ${range.valid && vehicle.available && total > 0 ? `<span class="vehicle-card-total">รวม ${units} ${escapeHtml(unitLabel)} ≈ ${Store.money(total)} บาท</span>` : ''}
+      <span class="vehicle-card-body">
+        <span class="vehicle-card-name">${escapeHtml(vehicle.shortName)}</span>
+        ${subMeta ? `<span class="vehicle-card-meta">${escapeHtml(subMeta)}</span>` : ''}
+        ${price}
+        ${range.valid && vehicle.available && total > 0 ? `<span class="vehicle-card-total">รวม ${units} ${escapeHtml(unitLabel)} ≈ ${Store.money(total)} บ.</span>` : ''}
+      </span>
     </label>`;
   }
 
@@ -456,9 +467,22 @@
   function renderVehiclePicker() {
     if (!vehicleGrid || !vehicleStatus) return;
     const range = currentRange();
-    vehicleStatus.textContent = range.bothDates && range.start && range.end && range.end <= range.start
-      ? 'กรุณาเลือกวันคืนรถหลังวันรับรถอย่างน้อย 1 วัน'
-      : 'รุ่นที่เปิดรับจองจะแสดงผลเช็กคิวตามวันรับ–คืน';
+    const chosen = selectedVehicle();
+    if (range.bothDates && range.start && range.end && range.end <= range.start) {
+      vehicleStatus.textContent = 'กรุณาเลือกวันคืนรถหลังวันรับรถอย่างน้อย 1 วัน';
+    } else if (!chosen) {
+      vehicleStatus.textContent = 'แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทินด้านล่าง';
+    } else if (!range.valid) {
+      vehicleStatus.textContent = 'เลือก ' + chosen.shortName + ' แล้ว · ดูวันว่างสีเขียวในปฏิทินด้านล่าง';
+    } else if (availabilityState === 'loading') {
+      vehicleStatus.textContent = 'กำลังเช็กคิว ' + chosen.shortName + '…';
+    } else if (chosen.available) {
+      vehicleStatus.textContent = chosen.shortName + ' ว่างในช่วงวันที่เลือก';
+    } else if (chosen.queueLabel === 'ไม่ว่าง') {
+      vehicleStatus.textContent = chosen.shortName + ' ไม่ว่างในช่วงวันที่เลือก · เลือกวันสีเขียวใหม่ในปฏิทินด้านล่าง';
+    } else {
+      vehicleStatus.textContent = 'แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทินด้านล่าง';
+    }
     const gridHtml = catalogueVehicles().map((vehicle) => vehicleCardHtml(vehicle, range)).join('');
     if (vehicleGrid.dataset.renderHtml !== gridHtml) {
       // Re-rendering replaces the radio the visitor just activated; restore keyboard focus on
@@ -920,6 +944,7 @@
         const gate = document.querySelector('#line-login-gate');
         const gateNote = document.querySelector('#line-gate-note');
         if (gate) {
+          gate.hidden = false;
           gate.classList.remove('is-attention');
           void gate.offsetWidth;
           gate.classList.add('is-attention');
@@ -1577,8 +1602,10 @@
         bcalStep.textContent = 'เลือกวันรับรถแล้ว · แตะวันสีเขียวเพื่อเลือกวันคืนรถ';
       } else if (pVal && rVal) {
         bcalStep.textContent = 'เลือกช่วงวันเรียบร้อย · แตะวันใหม่หากต้องการเปลี่ยน';
+      } else if (!car) {
+        bcalStep.textContent = 'เลือกรถด้านบน หรือแตะวันสีเขียวเพื่อเลือกวันรับรถ';
       } else {
-        bcalStep.textContent = 'แตะวันสีเขียวเพื่อเลือกวันรับรถ';
+        bcalStep.textContent = 'แตะวันสีเขียวเพื่อเลือกวันรับรถของ ' + car.shortName;
       }
     }
     if (bcalPrev) bcalPrev.disabled = calYear * 12 + calMonth <= minParts.year * 12 + minParts.monthIndex;
