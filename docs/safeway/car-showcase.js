@@ -1,6 +1,17 @@
-/* Safeway Car Rentals · Premium Showroom Showcase Modal */
+/* Safeway Car Rentals · Premium Showroom Showcase Modal (Clean Header + 360° Pilot) */
 (() => {
   'use strict';
+
+  const SPIN_LABELS = Object.freeze([
+    'หน้าเฉียงซ้าย',
+    'หน้าตรง',
+    'หน้าเฉียงขวา',
+    'ด้านข้างขวา',
+    'ท้ายเฉียงขวา',
+    'ด้านท้าย',
+    'ท้ายเฉียงซ้าย',
+    'ด้านข้างซ้าย',
+  ]);
 
   const FLEET = Object.freeze([
     {
@@ -12,6 +23,16 @@
       fuel: 'ไฮบริด',
       thumb: 'assets/drive-cross.webp',
       stage: 'assets/stage-corolla-cross.webp',
+      spinFrames: [
+        'assets/stage-corolla-cross.webp',
+        'assets/spin-corolla-cross-1.webp',
+        'assets/spin-corolla-cross-2.webp',
+        'assets/spin-corolla-cross-3.webp',
+        'assets/spin-corolla-cross-4.webp',
+        'assets/spin-corolla-cross-5.webp',
+        'assets/spin-corolla-cross-6.webp',
+        'assets/spin-corolla-cross-7.webp',
+      ],
       desc: 'SUV ไฮบริดที่ร้านแนะนำสำหรับเดินทางในเมืองและออกทริปต่างจังหวัด ขับนุ่ม ประหยัดน้ำมัน',
       containThumb: false,
     },
@@ -97,13 +118,6 @@
     return d.toISOString().slice(0, 10);
   }
 
-  function diffDays(startIso, endIso) {
-    const a = Date.parse(startIso + 'T00:00:00Z');
-    const b = Date.parse(endIso + 'T00:00:00Z');
-    if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return 0;
-    return Math.round((b - a) / 86400000);
-  }
-
   function isIso(value) {
     if (!ISO_RE.test(String(value || ''))) return false;
     const d = new Date(value + 'T00:00:00Z');
@@ -150,16 +164,132 @@
   let dialog = null;
   let currentId = FLEET[0].id;
   let rentalType = 'daily';
-  let pickupVal = '';
-  let returnVal = '';
+  let carriedPickup = '';
+  let carriedReturn = '';
   let isOpenState = false;
   let lastTrigger = null;
-  let availabilitySeq = 0;
-  let availabilityById = new Map();
-  let availabilityState = 'idle'; // idle | loading | ready | error
   let switchTimer = 0;
 
+  // 360° turntable state
+  let spinIndex = 0;
+  let hasSpunOnce = false;
+  let isDragging = false;
+  let dragPointerId = null;
+  let dragLastX = 0;
+  let dragAccum = 0;
+  let autoSpinTimer = 0;
+  const spinPreloadedIds = new Set();
+  const spinImageCache = new Map();
+  const DRAG_STEP_PX = 34;
+  const AUTO_SPIN_MS = 450;
+
   let els = {};
+
+  function getCurrentCar() {
+    return ID_TO_CAR.get(currentId) || FLEET[0];
+  }
+
+  function hasSpin(car) {
+    return Boolean(car && Array.isArray(car.spinFrames) && car.spinFrames.length > 1);
+  }
+
+  function preloadSpinFrames(car) {
+    if (!hasSpin(car) || spinPreloadedIds.has(car.id)) return;
+    spinPreloadedIds.add(car.id);
+    car.spinFrames.forEach((url) => {
+      if (spinImageCache.has(url)) return;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      spinImageCache.set(url, img);
+    });
+  }
+
+  function stopAutoSpin() {
+    if (autoSpinTimer) {
+      window.clearInterval(autoSpinTimer);
+      autoSpinTimer = 0;
+    }
+    if (els.autoSpin) {
+      els.autoSpin.setAttribute('aria-pressed', 'false');
+      els.autoSpin.textContent = '▶ หมุน 360°';
+    }
+  }
+
+  function startAutoSpin() {
+    const car = getCurrentCar();
+    if (!hasSpin(car)) return;
+    preloadSpinFrames(car);
+    stopAutoSpin();
+    hasSpunOnce = true;
+    autoSpinTimer = window.setInterval(() => {
+      const activeCar = getCurrentCar();
+      if (!isOpenState || !hasSpin(activeCar)) {
+        stopAutoSpin();
+        return;
+      }
+      setSpinFrame(spinIndex + 1, { fromInteraction: true });
+    }, AUTO_SPIN_MS);
+    if (els.autoSpin) {
+      els.autoSpin.setAttribute('aria-pressed', 'true');
+      els.autoSpin.textContent = '⏸ หยุดหมุน';
+    }
+  }
+
+  function toggleAutoSpin() {
+    if (autoSpinTimer) {
+      stopAutoSpin();
+    } else {
+      startAutoSpin();
+    }
+  }
+
+  function renderSpinHud() {
+    const car = getCurrentCar();
+    const spinEnabled = hasSpin(car);
+    els.viewport.classList.toggle('has-360', spinEnabled);
+    els.spinBadge.hidden = !spinEnabled;
+    els.spinBar.hidden = !spinEnabled;
+
+    if (!spinEnabled) return;
+
+    const label = SPIN_LABELS[spinIndex] || '';
+    els.spinBadgeText.textContent = hasSpunOnce && label
+      ? '360° · ' + label
+      : '360° · ลากหมุนดูรอบคัน';
+
+    els.angleBtns.forEach((btn) => {
+      const target = Number(btn.dataset.sfAngle);
+      let active = target === spinIndex;
+      if (!active && target === 3 && spinIndex === 7) active = true;
+      if (!active && target === 0 && spinIndex === 2) active = true;
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function setSpinFrame(nextIndex, options = {}) {
+    const car = getCurrentCar();
+    if (!hasSpin(car)) return;
+    const len = car.spinFrames.length;
+    spinIndex = ((nextIndex % len) + len) % len;
+    if (options.fromInteraction) hasSpunOnce = true;
+    const nextUrl = car.spinFrames[spinIndex];
+    if (els.stageImg.getAttribute('src') !== nextUrl) {
+      els.stageImg.classList.remove('is-switching');
+      els.stageImg.src = nextUrl;
+      const angleName = SPIN_LABELS[spinIndex] || '';
+      els.stageImg.alt = car.name + (angleName ? ' มุม' + angleName : '') + ' บนแท่นโชว์รูม Safeway';
+    }
+    renderSpinHud();
+  }
+
+  function endDrag() {
+    if (!isDragging) return;
+    isDragging = false;
+    dragPointerId = null;
+    dragAccum = 0;
+    els.viewport.classList.remove('is-dragging');
+  }
 
   function createModal() {
     if (backdrop) return;
@@ -193,23 +323,12 @@
               <span class="sf-stage-subtitle">Safeway Luxury Showroom</span>
             </div>
             <div class="sf-stage-top-actions">
+              <div class="sf-stage-rental-switch" role="group" aria-label="ประเภทการเช่า">
+                <button type="button" class="sf-stage-rental-btn" data-sf-rental="daily" aria-pressed="true">รายวัน</button>
+                <button type="button" class="sf-stage-rental-btn" data-sf-rental="monthly" aria-pressed="false">รายเดือน</button>
+              </div>
               <span class="sf-stage-counter" data-sf-counter>1 / 6</span>
               <button type="button" class="sf-stage-close" data-sf-close aria-label="ปิดหน้าต่างโชว์รถ">✕</button>
-            </div>
-          </div>
-
-          <div class="sf-stage-controls">
-            <label class="sf-stage-date-field">
-              <span>วันรับรถ</span>
-              <input type="date" data-sf-pickup lang="th" aria-label="วันรับรถ">
-            </label>
-            <label class="sf-stage-date-field">
-              <span>วันคืนรถ</span>
-              <input type="date" data-sf-return lang="th" aria-label="วันคืนรถ">
-            </label>
-            <div class="sf-stage-rental-switch" role="group" aria-label="ประเภทการเช่า">
-              <button type="button" class="sf-stage-rental-btn" data-sf-rental="daily" aria-pressed="true">รายวัน</button>
-              <button type="button" class="sf-stage-rental-btn" data-sf-rental="monthly" aria-pressed="false">รายเดือน</button>
             </div>
           </div>
 
@@ -225,7 +344,7 @@
 
               <div class="sf-stage-thumb-wrap">
                 <img class="sf-stage-thumb" data-sf-thumb src="" alt="">
-                <span class="sf-stage-queue-pill" data-sf-queue data-state="idle">เลือกวันเพื่อเช็กคิว</span>
+                <span class="sf-stage-queue-pill" data-sf-queue data-state="idle">เช็กวันว่างบนปฏิทิน</span>
               </div>
 
               <p class="sf-stage-desc" data-sf-desc></p>
@@ -242,11 +361,23 @@
             </article>
 
             <div class="sf-stage-hero">
-              <div class="sf-stage-viewport">
+              <div class="sf-stage-viewport" data-sf-viewport>
                 <span class="sf-stage-caption"><b data-sf-stage-fuel></b> · <span data-sf-stage-body></span></span>
+                <span class="sf-stage-360-badge" data-sf-360-badge hidden>
+                  <span class="sf-stage-360-icon" aria-hidden="true">↻</span>
+                  <span data-sf-360-text>360° · ลากหมุนดูรอบคัน</span>
+                </span>
                 <button type="button" class="sf-stage-nav sf-stage-nav--prev" data-sf-prev aria-label="รุ่นก่อนหน้า">‹</button>
-                <img class="sf-stage-image" data-sf-stage-img src="" alt="" width="1280" height="720">
+                <img class="sf-stage-image" data-sf-stage-img src="" alt="" width="1280" height="720" draggable="false">
                 <button type="button" class="sf-stage-nav sf-stage-nav--next" data-sf-next aria-label="รุ่นถัดไป">›</button>
+
+                <div class="sf-stage-spin-bar" data-sf-spin-bar role="group" aria-label="ควบคุมมุมมอง 360 องศา" hidden>
+                  <button type="button" class="sf-stage-spin-btn sf-stage-spin-btn--auto" data-sf-autospin aria-pressed="false">▶ หมุน 360°</button>
+                  <button type="button" class="sf-stage-spin-btn" data-sf-angle="0" aria-pressed="true">หน้าเฉียง</button>
+                  <button type="button" class="sf-stage-spin-btn" data-sf-angle="1" aria-pressed="false">หน้าตรง</button>
+                  <button type="button" class="sf-stage-spin-btn" data-sf-angle="3" aria-pressed="false">ด้านข้าง</button>
+                  <button type="button" class="sf-stage-spin-btn" data-sf-angle="5" aria-pressed="false">ด้านท้าย</button>
+                </div>
               </div>
 
               <div class="sf-stage-actions">
@@ -265,8 +396,6 @@
       models: backdrop.querySelector('[data-sf-models]'),
       counter: backdrop.querySelector('[data-sf-counter]'),
       close: backdrop.querySelector('[data-sf-close]'),
-      pickup: backdrop.querySelector('[data-sf-pickup]'),
-      ret: backdrop.querySelector('[data-sf-return]'),
       rentalBtns: Array.from(backdrop.querySelectorAll('[data-sf-rental]')),
       kicker: backdrop.querySelector('[data-sf-kicker]'),
       name: backdrop.querySelector('[data-sf-name]'),
@@ -278,9 +407,15 @@
       detailLink: backdrop.querySelector('[data-sf-detail-link]'),
       lineLink: backdrop.querySelector('[data-sf-line-link]'),
       railLine: backdrop.querySelector('[data-sf-rail-line]'),
+      viewport: backdrop.querySelector('[data-sf-viewport]'),
       stageFuel: backdrop.querySelector('[data-sf-stage-fuel]'),
       stageBody: backdrop.querySelector('[data-sf-stage-body]'),
       stageImg: backdrop.querySelector('[data-sf-stage-img]'),
+      spinBadge: backdrop.querySelector('[data-sf-360-badge]'),
+      spinBadgeText: backdrop.querySelector('[data-sf-360-text]'),
+      spinBar: backdrop.querySelector('[data-sf-spin-bar]'),
+      autoSpin: backdrop.querySelector('[data-sf-autospin]'),
+      angleBtns: Array.from(backdrop.querySelectorAll('[data-sf-angle]')),
       prev: backdrop.querySelector('[data-sf-prev]'),
       next: backdrop.querySelector('[data-sf-next]'),
       secondary: backdrop.querySelector('[data-sf-secondary]'),
@@ -295,7 +430,8 @@
       btn.dataset.carId = car.id;
       btn.dataset.fuel = car.fuel;
       btn.setAttribute('aria-pressed', 'false');
-      btn.innerHTML = `<span class="sf-stage-model-dot" aria-hidden="true"></span><span class="sf-stage-model-text">${car.shortName}</span>`;
+      const tag = hasSpin(car) ? '<span class="sf-stage-360-tag">360°</span>' : '';
+      btn.innerHTML = `<span class="sf-stage-model-dot" aria-hidden="true"></span><span class="sf-stage-model-text">${car.shortName}</span>${tag}`;
       btn.addEventListener('click', () => selectCar(car.id, true));
       return btn;
     }));
@@ -311,30 +447,66 @@
       btn.addEventListener('click', () => {
         rentalType = btn.dataset.sfRental === 'monthly' ? 'monthly' : 'daily';
         renderRentalButtons();
-        renderCarDetails();
+        renderCarDetails(false);
       });
     });
 
-    const handleDateInput = () => {
-      const today = todayIso();
-      els.pickup.min = today;
-      pickupVal = isIso(els.pickup.value) && els.pickup.value >= today ? els.pickup.value : '';
-      const minRet = pickupVal ? addDays(pickupVal, 1) : addDays(today, 1);
-      els.ret.min = minRet;
-      if (els.ret.value && els.ret.value < minRet) {
-        els.ret.value = minRet;
+    // 360° controls
+    els.autoSpin.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleAutoSpin();
+    });
+
+    els.angleBtns.forEach((btn) => {
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        stopAutoSpin();
+        const car = getCurrentCar();
+        if (!hasSpin(car)) return;
+        preloadSpinFrames(car);
+        setSpinFrame(Number(btn.dataset.sfAngle) || 0, { fromInteraction: true });
+      });
+    });
+
+    // Pointer drag-to-rotate on stage viewport
+    els.viewport.addEventListener('pointerdown', (event) => {
+      const car = getCurrentCar();
+      if (!hasSpin(car)) return;
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      if (event.target instanceof Element && event.target.closest('button, a')) return;
+      stopAutoSpin();
+      preloadSpinFrames(car);
+      isDragging = true;
+      dragPointerId = event.pointerId;
+      dragLastX = event.clientX;
+      dragAccum = 0;
+      els.viewport.classList.add('is-dragging');
+      if (typeof els.viewport.setPointerCapture === 'function') {
+        try {
+          els.viewport.setPointerCapture(event.pointerId);
+        } catch (err) {
+          // Ignore synthetic pointer capture error
+        }
       }
-      returnVal = isIso(els.ret.value) && els.ret.value >= minRet ? els.ret.value : '';
-      if (pickupVal && returnVal) {
-        void loadAvailability();
-      } else {
-        availabilityState = 'idle';
-        availabilityById = new Map();
-        renderCarDetails();
+    });
+
+    els.viewport.addEventListener('pointermove', (event) => {
+      if (!isDragging || event.pointerId !== dragPointerId) return;
+      const dx = event.clientX - dragLastX;
+      dragLastX = event.clientX;
+      dragAccum += dx;
+      if (Math.abs(dragAccum) >= DRAG_STEP_PX) {
+        const steps = Math.trunc(dragAccum / DRAG_STEP_PX);
+        dragAccum -= steps * DRAG_STEP_PX;
+        setSpinFrame(spinIndex + steps, { fromInteraction: true });
       }
-    };
-    els.pickup.addEventListener('change', handleDateInput);
-    els.ret.addEventListener('change', handleDateInput);
+    });
+
+    els.viewport.addEventListener('pointerup', (event) => {
+      if (event.pointerId === dragPointerId) endDrag();
+    });
+    els.viewport.addEventListener('pointercancel', endDrag);
+    els.viewport.addEventListener('lostpointercapture', endDrag);
 
     els.secondary.addEventListener('click', handleSecondaryAction);
     els.primary.addEventListener('click', handlePrimaryAction);
@@ -354,11 +526,21 @@
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
         stepCar(1);
+      } else if (event.key === '[' && hasSpin(getCurrentCar())) {
+        event.preventDefault();
+        stopAutoSpin();
+        preloadSpinFrames(getCurrentCar());
+        setSpinFrame(spinIndex - 1, { fromInteraction: true });
+      } else if (event.key === ']' && hasSpin(getCurrentCar())) {
+        event.preventDefault();
+        stopAutoSpin();
+        preloadSpinFrames(getCurrentCar());
+        setSpinFrame(spinIndex + 1, { fromInteraction: true });
       }
     });
 
     document.addEventListener('safeway:api-status', () => {
-      if (isOpenState) renderCarDetails();
+      if (isOpenState) renderCarDetails(false);
     });
   }
 
@@ -369,8 +551,6 @@
   }
 
   function liveVehiclePricing(carId) {
-    const slot = availabilityById.get(carId);
-    if (slot) return slot;
     const bridge = window.SafewayLine;
     const cfg = bridge && typeof bridge.getConfig === 'function' ? bridge.getConfig() : null;
     if (cfg && Array.isArray(cfg.vehicles)) {
@@ -381,55 +561,10 @@
           dailyRate: Number(found.dailyRate || found.daily_rate || 0),
           monthlyRate: Number(found.monthlyRate || found.monthly_rate || 0),
           color: found.color || '',
-          available: undefined,
         };
       }
     }
     return null;
-  }
-
-  async function loadAvailability() {
-    const bridge = window.SafewayLine;
-    if (!bridge || !bridge.enabled || !bridge.api || typeof bridge.api.availability !== 'function') {
-      availabilityState = 'idle';
-      availabilityById = new Map();
-      renderCarDetails();
-      return;
-    }
-    if (!pickupVal || !returnVal || returnVal <= pickupVal) return;
-    const seq = ++availabilitySeq;
-    availabilityState = 'loading';
-    renderCarDetails();
-    try {
-      const res = await bridge.api.availability({
-        startDate: pickupVal,
-        endDate: returnVal,
-        pickupTime: '09:00',
-        returnTime: '09:00',
-      });
-      if (seq !== availabilitySeq) return;
-      if (res && res.ok && Array.isArray(res.vehicles)) {
-        const nextMap = new Map();
-        for (const row of res.vehicles) {
-          if (!row || row.demo || !row.id) continue;
-          nextMap.set(row.id, {
-            id: row.id,
-            dailyRate: Number(row.dailyRate || row.daily_rate || 0),
-            monthlyRate: Number(row.monthlyRate || row.monthly_rate || 0),
-            color: row.color || '',
-            available: typeof row.available === 'boolean' ? row.available : undefined,
-          });
-        }
-        availabilityById = nextMap;
-        availabilityState = 'ready';
-      } else {
-        availabilityState = 'error';
-      }
-    } catch (error) {
-      if (seq !== availabilitySeq) return;
-      availabilityState = 'error';
-    }
-    renderCarDetails();
   }
 
   function renderRentalButtons() {
@@ -439,8 +574,9 @@
   }
 
   function renderCarDetails(animateImage = false) {
-    const car = ID_TO_CAR.get(currentId) || FLEET[0];
+    const car = getCurrentCar();
     const index = FLEET.findIndex((item) => item.id === car.id);
+    const spinEnabled = hasSpin(car);
 
     els.counter.textContent = (index + 1) + ' / ' + FLEET.length;
     els.kicker.textContent = car.body + ' · ' + (car.fuel === 'ไฟฟ้า' ? 'ไฟฟ้า EV' : car.fuel);
@@ -453,19 +589,25 @@
     els.thumb.alt = car.name;
     els.thumb.classList.toggle('is-contain', Boolean(car.containThumb));
 
+    const stageUrl = spinEnabled ? car.spinFrames[spinIndex] : car.stage;
     if (animateImage) {
       window.clearTimeout(switchTimer);
       els.stageImg.classList.add('is-switching');
-      els.stageImg.src = car.stage;
+      els.stageImg.src = stageUrl;
       els.stageImg.alt = car.name + ' บนแท่นโชว์รูม Safeway';
       switchTimer = window.setTimeout(() => {
         els.stageImg.classList.remove('is-switching');
       }, 90);
     } else {
       els.stageImg.classList.remove('is-switching');
-      els.stageImg.src = car.stage;
+      els.stageImg.src = stageUrl;
       els.stageImg.alt = car.name + ' บนแท่นโชว์รูม Safeway';
     }
+
+    if (spinEnabled) {
+      preloadSpinFrames(car);
+    }
+    renderSpinHud();
 
     // Update active rail button
     for (const btn of els.models.children) {
@@ -476,10 +618,8 @@
       }
     }
 
-    // Pricing & live availability
+    // Live pricing from API config (no invented rates)
     const pricing = liveVehiclePricing(car.id);
-    const hasDates = Boolean(pickupVal && returnVal && returnVal > pickupVal);
-    const days = hasDates ? diffDays(pickupVal, returnVal) : 0;
     const isMonthly = rentalType === 'monthly' && pricing && pricing.monthlyRate > 0;
     const unitRate = pricing
       ? (isMonthly ? pricing.monthlyRate : pricing.dailyRate)
@@ -488,32 +628,19 @@
 
     if (unitRate > 0) {
       els.priceMain.innerHTML = `<strong>${formatMoney(unitRate)}</strong><span>${unitLabel}</span>`;
-      if (hasDates && days > 0) {
-        const units = isMonthly ? Math.max(1, Math.ceil(days / 30)) : days;
-        const total = unitRate * units;
-        const unitWord = isMonthly ? 'เดือน' : 'วัน';
-        els.priceSub.innerHTML = `ประมาณการ ${units} ${unitWord} <strong>≈ ${formatMoney(total)} บาท</strong> · เงินประกันและคิวยืนยันโดยร้าน`;
-      } else {
-        els.priceSub.textContent = 'เลือกวันรับ–คืนด้านบนเพื่อคำนวณค่าเช่าและเช็กคิว · เงินประกันและคิวยืนยันโดยร้าน';
-      }
+      els.priceSub.textContent = 'เช็กวันว่างจริงบนปฏิทินก่อนจอง · เงินประกันและคิวยืนยันโดยร้าน';
     } else {
       els.priceMain.innerHTML = '<strong>สอบถามราคากับร้าน</strong>';
-      els.priceSub.textContent = 'เลือกวันรับ–คืนแล้วกดจองต่อ เพื่อให้ร้านยืนยันคิว ค่าเช่า และเงินประกัน';
+      els.priceSub.textContent = 'กดเช็กวันว่างหรือจองต่อ เพื่อให้ร้านยืนยันคิว ค่าเช่า และเงินประกัน';
     }
 
-    // Queue badge
-    if (!hasDates) {
-      els.queue.dataset.state = 'idle';
-      els.queue.textContent = 'เลือกวันเพื่อเช็กคิว';
-    } else if (availabilityState === 'loading') {
-      els.queue.dataset.state = 'idle';
-      els.queue.textContent = 'กำลังเช็กคิว…';
-    } else if (availabilityState === 'ready' && pricing && typeof pricing.available === 'boolean') {
-      els.queue.dataset.state = pricing.available ? 'free' : 'busy';
-      els.queue.textContent = pricing.available ? '✓ ว่างในช่วงวันที่เลือก' : 'ช่วงวันที่เลือกไม่ว่าง';
+    // Clean highlight badge on thumbnail (no date-picker prompt)
+    if (spinEnabled) {
+      els.queue.dataset.state = 'spin';
+      els.queue.textContent = '↻ หมุนดู 360° ได้';
     } else {
       els.queue.dataset.state = 'idle';
-      els.queue.textContent = 'ร้านยืนยันคิว';
+      els.queue.textContent = 'เช็กวันว่างบนปฏิทิน';
     }
 
     // Links and CTA labels per page
@@ -524,7 +651,7 @@
 
     if (page === 'booking') {
       els.secondary.textContent = 'ปิดหน้าต่าง';
-      els.primary.textContent = 'เลือกรุ่นนี้และใช้วันนี้';
+      els.primary.textContent = 'เลือกรุ่นนี้';
     } else {
       els.secondary.textContent = 'เช็กวันว่างคันนี้';
       els.primary.textContent = 'จองรุ่นนี้เลย';
@@ -532,7 +659,11 @@
   }
 
   function selectCar(carId, animate = false) {
+    stopAutoSpin();
+    endDrag();
     currentId = resolveCarId(carId);
+    spinIndex = 0;
+    hasSpunOnce = false;
     renderCarDetails(animate);
   }
 
@@ -545,15 +676,15 @@
     if (rentalType === 'monthly' || rentalType === 'daily') {
       params.set('rental-type', rentalType);
     }
-    if (pickupVal) params.set('pickup', pickupVal);
-    if (returnVal) params.set('return', returnVal);
+    if (carriedPickup) params.set('pickup', carriedPickup);
+    if (carriedReturn) params.set('return', carriedReturn);
     const currentApi = new URLSearchParams(location.search).get('api');
     if (currentApi) params.set('api', currentApi);
     return 'booking.html?' + params.toString();
   }
 
   function handleSecondaryAction() {
-    const car = ID_TO_CAR.get(currentId) || FLEET[0];
+    const car = getCurrentCar();
     const page = currentPage();
     if (page === 'booking') {
       closeModal();
@@ -574,14 +705,12 @@
   }
 
   function handlePrimaryAction() {
-    const car = ID_TO_CAR.get(currentId) || FLEET[0];
+    const car = getCurrentCar();
     const page = currentPage();
     if (page === 'booking') {
       document.dispatchEvent(new CustomEvent('safeway:showcase-apply', {
         detail: {
           vehicleId: car.id,
-          pickup: pickupVal,
-          returnDate: returnVal,
           rentalType,
         },
       }));
@@ -602,33 +731,28 @@
       p = document.querySelector('#quick-pickup')?.value || '';
       r = document.querySelector('#quick-return')?.value || '';
     }
-    if (!p && page === 'booking') {
-      p = document.querySelector('#pickup')?.value || '';
-      r = document.querySelector('#return')?.value || '';
+    if (page === 'booking') {
       const checked = document.querySelector('#inquiry input[name="rental-type"]:checked');
       if (!type && checked) type = checked.value;
     }
 
-    pickupVal = isIso(p) && p >= today ? p : '';
-    const minRet = pickupVal ? addDays(pickupVal, 1) : addDays(today, 1);
-    returnVal = isIso(r) && r >= minRet ? r : '';
+    carriedPickup = isIso(p) && p >= today ? p : '';
+    const minRet = carriedPickup ? addDays(carriedPickup, 1) : addDays(today, 1);
+    carriedReturn = isIso(r) && r >= minRet ? r : '';
     rentalType = type === 'monthly' ? 'monthly' : 'daily';
-
-    els.pickup.min = today;
-    els.pickup.value = pickupVal;
-    els.ret.min = minRet;
-    els.ret.value = returnVal;
     renderRentalButtons();
   }
 
   function openModal(carId, options = {}) {
     createModal();
+    stopAutoSpin();
+    endDrag();
     lastTrigger = options.trigger || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     currentId = resolveCarId(carId);
+    spinIndex = 0;
+    hasSpunOnce = false;
     readInitialContext(options);
 
-    availabilityById = new Map();
-    availabilityState = 'idle';
     isOpenState = true;
     backdrop.hidden = false;
     document.documentElement.style.overflow = 'hidden';
@@ -641,9 +765,7 @@
       els.close?.focus({ preventScroll: true });
     });
 
-    if (pickupVal && returnVal) {
-      void loadAvailability();
-    } else if (window.SafewayLine && window.SafewayLine.enabled && typeof window.SafewayLine.loadConfig === 'function') {
+    if (window.SafewayLine && window.SafewayLine.enabled && typeof window.SafewayLine.loadConfig === 'function') {
       void window.SafewayLine.loadConfig().then(() => {
         if (isOpenState) renderCarDetails(false);
       });
@@ -652,6 +774,8 @@
 
   function closeModal() {
     if (!isOpenState || !backdrop) return;
+    stopAutoSpin();
+    endDrag();
     isOpenState = false;
     backdrop.classList.remove('is-open');
     document.documentElement.style.overflow = '';
@@ -677,7 +801,7 @@
       });
     });
 
-    // 2. Fleet card images & titles on cars.html (keeps "ดูวันว่างของคันนี้" button untouched)
+    // 2. Fleet card images on cars.html (keeps "ดูวันว่างของคันนี้" button untouched)
     if (page === 'cars') {
       document.querySelectorAll('.show-fleet-card').forEach((card) => {
         const carId = resolveCarId(card.id);
@@ -720,6 +844,8 @@
     close: closeModal,
     isOpen: () => isOpenState,
     fleet: FLEET,
+    setSpinFrame: (idx) => setSpinFrame(idx, { fromInteraction: true }),
+    toggleAutoSpin,
   };
 
   if (document.readyState === 'loading') {

@@ -1,4 +1,4 @@
-/* Safeway Car Rentals · Premium Showroom Showcase Modal */
+/* Safeway Car Rentals · Premium Showroom Showcase Modal (Clean Header + 360° Pilot) */
 .sf-stage-backdrop {
   position: fixed;
   inset: 0;
@@ -35,7 +35,7 @@
   width: min(1140px, 100%);
   max-height: calc(100dvh - clamp(16px, 4vw, 48px));
   display: grid;
-  grid-template-columns: 176px minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
   border-radius: 26px;
   overflow: hidden;
   color: #f4f7fb;
@@ -125,7 +125,7 @@
 .showroom .sf-stage-model-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
   padding: 9px 10px;
   border-radius: 12px;
@@ -181,9 +181,22 @@
 
 .sf-stage-model-text {
   min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sf-stage-360-tag {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: linear-gradient(120deg, rgba(248, 226, 184, 0.28), rgba(216, 172, 105, 0.16));
+  color: #f8e2b8;
+  border: 1px solid rgba(239, 203, 144, 0.52);
 }
 
 .sf-stage-rail-foot {
@@ -231,8 +244,8 @@
 .sf-stage-main {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 24px 22px;
+  gap: 16px;
+  padding: 20px 24px 22px;
   overflow-y: auto;
   min-width: 0;
   background:
@@ -245,7 +258,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
   border-bottom: 1px solid rgba(239, 203, 144, 0.16);
 }
 
@@ -275,6 +289,45 @@
   align-items: center;
   gap: 10px;
   flex: none;
+  margin-left: auto;
+}
+
+.sf-stage-rental-switch {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(239, 203, 144, 0.28);
+}
+
+.showroom .sf-stage-rental-btn {
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e6d4b3;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.showroom .sf-stage-rental-btn:hover {
+  background: rgba(239, 203, 144, 0.14);
+  color: #fff;
+}
+
+.showroom .sf-stage-rental-btn[aria-pressed="true"] {
+  background: linear-gradient(120deg, #f8e2b8, #d8ac69);
+  color: #0d1828;
+  border-color: #f8e2b8;
+  box-shadow: 0 4px 16px -6px rgba(239, 203, 144, 0.65);
 }
 
 .sf-stage-counter {
@@ -308,83 +361,6 @@
   background: #efcb90;
   color: #0b1625;
   border-color: #f7e1b9;
-}
-
-/* Date & Rental type bar (inspired by crisp white date fields + gold pills in reference) */
-.sf-stage-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: end;
-}
-
-.sf-stage-date-field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.sf-stage-date-field span {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: rgba(203, 217, 232, 0.84);
-}
-
-.showroom .sf-stage-date-field input {
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  padding: 7px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(239, 203, 144, 0.48);
-  background: #f8f9fb;
-  color: #0e1c2e;
-  color-scheme: light;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 4px 14px -8px rgba(0, 0, 0, 0.65);
-}
-
-.showroom .sf-stage-date-field input:focus-visible {
-  outline: 2px solid #efcb90;
-  outline-offset: 2px;
-}
-
-.sf-stage-rental-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.showroom .sf-stage-rental-btn {
-  min-height: 40px;
-  padding: 0 18px;
-  border-radius: 10px;
-  border: 1px solid rgba(239, 203, 144, 0.46);
-  background: rgba(239, 203, 144, 0.14);
-  color: #f6e0b7;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
-}
-
-.showroom .sf-stage-rental-btn:hover {
-  background: rgba(239, 203, 144, 0.24);
-  color: #fff;
-}
-
-.showroom .sf-stage-rental-btn[aria-pressed="true"] {
-  background: linear-gradient(120deg, #f8e2b8, #d8ac69);
-  color: #0d1828;
-  border-color: #f8e2b8;
-  box-shadow: 0 6px 20px -8px rgba(239, 203, 144, 0.65);
 }
 
 /* Main 2-column showcase body */
@@ -482,16 +458,11 @@
   backdrop-filter: blur(6px);
 }
 
-.sf-stage-queue-pill[data-state="free"] {
-  background: rgba(8, 49, 39, 0.92);
-  color: #8bf0cf;
-  border-color: rgba(139, 240, 207, 0.48);
-}
-
-.sf-stage-queue-pill[data-state="busy"] {
-  background: rgba(75, 22, 26, 0.92);
-  color: #ffb8bd;
-  border-color: rgba(255, 184, 189, 0.48);
+.sf-stage-queue-pill[data-state="spin"] {
+  background: linear-gradient(120deg, rgba(28, 45, 72, 0.92), rgba(12, 24, 42, 0.92));
+  color: #fae3b6;
+  border-color: rgba(248, 226, 184, 0.68);
+  box-shadow: 0 0 14px -4px rgba(239, 203, 144, 0.55);
 }
 
 .sf-stage-desc {
@@ -532,11 +503,6 @@
   font-size: 12px;
   line-height: 1.45;
   color: #93acc4;
-}
-
-.sf-stage-price-sub strong {
-  color: #8fdcd2;
-  font-weight: 600;
 }
 
 .sf-stage-card-pills {
@@ -592,10 +558,21 @@
   place-items: center;
   border-radius: 20px;
   overflow: hidden;
-  min-height: 300px;
+  min-height: 310px;
   aspect-ratio: 16 / 9;
   background: transparent;
   isolation: isolate;
+}
+
+.sf-stage-viewport.has-360 {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sf-stage-viewport.has-360.is-dragging {
+  cursor: grabbing;
 }
 
 .sf-stage-viewport::before {
@@ -622,6 +599,9 @@
   object-fit: cover;
   object-position: center 54%;
   display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
   transform: scale(1.02);
   transition: opacity 220ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
   -webkit-mask-image: radial-gradient(ellipse 84% 78% at 50% 54%, #000 56%, rgba(0, 0, 0, 0.55) 78%, transparent 100%);
@@ -681,11 +661,107 @@
   font-size: 11.5px;
   font-weight: 500;
   backdrop-filter: blur(8px);
+  pointer-events: none;
 }
 
 .sf-stage-caption b {
   color: #efcb90;
   font-weight: 600;
+}
+
+/* 360° Turntable HUD */
+.sf-stage-360-badge {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(16, 32, 54, 0.86), rgba(7, 17, 31, 0.86));
+  border: 1px solid rgba(239, 203, 144, 0.56);
+  color: #fae5be;
+  font-size: 11.5px;
+  font-weight: 600;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px -10px rgba(239, 203, 144, 0.5);
+  pointer-events: none;
+}
+
+.sf-stage-360-badge[hidden],
+.sf-stage-spin-bar[hidden] {
+  display: none;
+}
+
+.sf-stage-360-icon {
+  display: inline-block;
+  color: #efcb90;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.sf-stage-spin-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 20px);
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: rgba(7, 17, 31, 0.78);
+  border: 1px solid rgba(239, 203, 144, 0.34);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.85);
+}
+
+.showroom .sf-stage-spin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #d6e2ef;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.showroom .sf-stage-spin-btn:hover {
+  background: rgba(239, 203, 144, 0.16);
+  color: #fff;
+}
+
+.showroom .sf-stage-spin-btn[aria-pressed="true"] {
+  background: rgba(239, 203, 144, 0.24);
+  border-color: rgba(239, 203, 144, 0.6);
+  color: #fae5be;
+}
+
+.showroom .sf-stage-spin-btn--auto {
+  background: rgba(239, 203, 144, 0.16);
+  border-color: rgba(239, 203, 144, 0.44);
+  color: #f8e2b8;
+  padding: 0 11px;
+}
+
+.showroom .sf-stage-spin-btn--auto[aria-pressed="true"] {
+  background: linear-gradient(120deg, #f8e2b8, #d8ac69);
+  border-color: #f8e2b8;
+  color: #0d1828;
 }
 
 /* Primary & Secondary CTA Buttons below stage */
@@ -865,7 +941,7 @@ body.showroom .bcal-showcase-btn:hover {
   }
 
   .sf-stage-viewport {
-    min-height: 210px;
+    min-height: 220px;
   }
 }
 
@@ -880,36 +956,81 @@ body.showroom .bcal-showcase-btn:hover {
   }
 
   .sf-stage-topbar {
-    padding-bottom: 8px;
+    padding-bottom: 10px;
+    gap: 8px;
   }
 
   .sf-stage-title {
     font-size: 17px;
   }
 
-  .sf-stage-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+  .sf-stage-subtitle {
+    display: none;
+  }
+
+  .sf-stage-top-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
   }
 
   .sf-stage-rental-switch {
-    grid-column: 1 / -1;
+    flex: 1 1 auto;
   }
 
-  .sf-stage-date-field input {
-    min-height: 38px;
-    font-size: 13px;
-    padding: 6px 9px;
+  .showroom .sf-stage-rental-btn {
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
   }
 
   .sf-stage-viewport {
     min-height: 0;
+    aspect-ratio: 16 / 10;
+    padding-bottom: 36px;
+  }
+
+  .sf-stage-viewport:not(.has-360) {
     aspect-ratio: 16 / 9;
+    padding-bottom: 0;
   }
 
   .sf-stage-image {
     object-fit: contain;
     transform: scale(1);
+  }
+
+  .sf-stage-caption {
+    left: 8px;
+    top: 8px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+
+  .sf-stage-360-badge {
+    right: 8px;
+    top: 8px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+
+  .sf-stage-spin-bar {
+    bottom: 4px;
+    gap: 3px;
+    padding: 3px 4px;
+    max-width: calc(100% - 8px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sf-stage-spin-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .showroom .sf-stage-spin-btn {
+    min-height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
   }
 
   .sf-stage-actions {
@@ -973,36 +1094,33 @@ body.showroom .bcal-showcase-btn:hover {
 
   .sf-stage-topbar {
     padding-bottom: 6px;
+    flex-wrap: nowrap;
   }
 
   .sf-stage-title {
     font-size: 16px;
   }
 
+  .sf-stage-subtitle {
+    display: none;
+  }
+
+  .sf-stage-top-actions {
+    width: auto;
+    margin-left: auto;
+    gap: 8px;
+  }
+
+  .showroom .sf-stage-rental-btn {
+    min-height: 28px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
   .showroom .sf-stage-close {
     width: 32px;
     height: 32px;
     font-size: 15px;
-  }
-
-  .sf-stage-controls {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    gap: 8px;
-  }
-
-  .sf-stage-rental-switch {
-    grid-column: auto;
-  }
-
-  .sf-stage-date-field span {
-    display: none;
-  }
-
-  .showroom .sf-stage-date-field input,
-  .showroom .sf-stage-rental-btn {
-    min-height: 34px;
-    font-size: 12.5px;
-    padding: 4px 10px;
   }
 
   .sf-stage-grid {
@@ -1049,13 +1167,26 @@ body.showroom .bcal-showcase-btn:hover {
 
   .sf-stage-viewport {
     min-height: 0;
-    max-height: 190px;
+    max-height: 215px;
     aspect-ratio: 16 / 9;
+    padding-bottom: 0;
   }
 
   .sf-stage-image {
     object-fit: contain;
     transform: scale(1);
+  }
+
+  .sf-stage-spin-bar {
+    bottom: 5px;
+    gap: 3px;
+    padding: 2px 4px;
+  }
+
+  .showroom .sf-stage-spin-btn {
+    min-height: 24px;
+    padding: 0 6px;
+    font-size: 10.5px;
   }
 
   .sf-stage-actions {
@@ -1076,7 +1207,8 @@ body.showroom .bcal-showcase-btn:hover {
   .sf-stage-image,
   .sf-stage-nav,
   .sf-stage-btn,
-  .sf-stage-model-btn {
+  .sf-stage-model-btn,
+  .sf-stage-spin-btn {
     transition: none;
   }
 
