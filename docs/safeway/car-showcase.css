@@ -1,4 +1,4 @@
-/* Safeway Car Rentals · Premium Showroom Showcase Modal (Clean Header + 360° Pilot) */
+/* Safeway Car Rentals · Premium Showroom Showcase & Availability Calendar Modal */
 .sf-stage-backdrop {
   position: fixed;
   inset: 0;
@@ -32,8 +32,8 @@
 
 .sf-stage-dialog {
   position: relative;
-  width: min(1140px, 100%);
-  max-height: calc(100dvh - clamp(16px, 4vw, 48px));
+  width: min(1160px, 100%);
+  max-height: calc(100dvh - clamp(16px, 4vw, 44px));
   display: grid;
   grid-template-columns: 184px minmax(0, 1fr);
   border-radius: 26px;
@@ -244,8 +244,8 @@
 .sf-stage-main {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px 24px 22px;
+  gap: 14px;
+  padding: 18px 22px 20px;
   overflow-y: auto;
   min-width: 0;
   background:
@@ -257,7 +257,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
   padding-bottom: 12px;
   border-bottom: 1px solid rgba(239, 203, 144, 0.16);
@@ -273,38 +273,41 @@
 
 .sf-stage-title {
   margin: 0;
-  font-size: clamp(18px, 2vw, 22px);
+  font-size: clamp(18px, 1.9vw, 22px);
   font-weight: 600;
   color: #fff;
   letter-spacing: -0.015em;
 }
 
 .sf-stage-subtitle {
-  font-size: 12.5px;
-  color: rgba(239, 203, 144, 0.88);
+  font-size: 12px;
+  color: rgba(239, 203, 144, 0.86);
 }
 
 .sf-stage-top-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex: none;
   margin-left: auto;
+  flex-wrap: wrap;
 }
 
+.sf-stage-mode-switch,
 .sf-stage-rental-switch {
   display: inline-grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: 3px;
   padding: 3px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(239, 203, 144, 0.28);
 }
 
+.showroom .sf-stage-mode-btn,
 .showroom .sf-stage-rental-btn {
   min-height: 30px;
-  padding: 0 14px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
@@ -318,11 +321,13 @@
   transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
 }
 
+.showroom .sf-stage-mode-btn:hover,
 .showroom .sf-stage-rental-btn:hover {
   background: rgba(239, 203, 144, 0.14);
   color: #fff;
 }
 
+.showroom .sf-stage-mode-btn[aria-pressed="true"],
 .showroom .sf-stage-rental-btn[aria-pressed="true"] {
   background: linear-gradient(120deg, #f8e2b8, #d8ac69);
   color: #0d1828;
@@ -366,7 +371,7 @@
 /* Main 2-column showcase body */
 .sf-stage-grid {
   display: grid;
-  grid-template-columns: minmax(252px, 310px) minmax(0, 1fr);
+  grid-template-columns: minmax(248px, 300px) minmax(0, 1fr);
   gap: 18px;
   align-items: stretch;
 }
@@ -543,12 +548,12 @@
   border-color: rgba(239, 203, 144, 0.56);
 }
 
-/* Right Hero Showroom Pedestal Stage */
+/* Right Hero Showroom Pedestal Stage & Calendar Container */
 .sf-stage-hero {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -562,6 +567,11 @@
   aspect-ratio: 16 / 9;
   background: transparent;
   isolation: isolate;
+}
+
+.sf-stage-viewport[hidden],
+.sf-cal-panel[hidden] {
+  display: none;
 }
 
 .sf-stage-viewport.has-360 {
@@ -764,10 +774,458 @@
   color: #0d1828;
 }
 
-/* Primary & Secondary CTA Buttons below stage */
+/* Right-Side Luxury Availability Calendar Panel */
+.sf-cal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(16, 31, 52, 0.84), rgba(8, 17, 30, 0.94));
+  border: 1px solid rgba(239, 203, 144, 0.36);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 241, 214, 0.14),
+    0 18px 40px -24px rgba(0, 0, 0, 0.82);
+  min-width: 0;
+}
+
+.sf-cal-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  background: rgba(7, 15, 28, 0.72);
+  border: 1px solid rgba(239, 203, 144, 0.2);
+}
+
+.sf-cal-slot {
+  min-width: 0;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.sf-cal-slot[data-active="true"] {
+  border-color: rgba(239, 203, 144, 0.65);
+  background: rgba(239, 203, 144, 0.11);
+}
+
+.sf-cal-slot-label {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(196, 211, 228, 0.74);
+  line-height: 1.25;
+}
+
+.sf-cal-slot-value {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f8e2b8;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sf-cal-slot-value.is-placeholder {
+  font-weight: 500;
+  color: rgba(189, 208, 227, 0.68);
+}
+
+.sf-cal-range-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.sf-cal-range-arrow {
+  font-size: 13px;
+  color: rgba(239, 203, 144, 0.78);
+  line-height: 1;
+}
+
+.sf-cal-days-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #f8e2b8, #d8ac69);
+  color: #0b1625;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.showroom .sf-cal-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 203, 144, 0.42);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f4dfba;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.showroom .sf-cal-reset-btn:hover {
+  background: rgba(239, 203, 144, 0.16);
+  border-color: rgba(239, 203, 144, 0.78);
+  color: #fff;
+}
+
+.sf-cal-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sf-cal-step {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e8f0f8;
+  line-height: 1.4;
+}
+
+.sf-cal-estimate {
+  margin: 0;
+  font-size: 12px;
+  color: #efcb90;
+  line-height: 1.4;
+}
+
+.sf-cal-months {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sf-cal-months::-webkit-scrollbar {
+  display: none;
+}
+
+.showroom .sf-cal-month-chip {
+  flex: 0 0 auto;
+  min-height: 29px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 203, 144, 0.24);
+  background: rgba(255, 255, 255, 0.03);
+  color: #c5d6e8;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.showroom .sf-cal-month-chip:hover {
+  border-color: rgba(239, 203, 144, 0.56);
+  color: #fff;
+}
+
+.showroom .sf-cal-month-chip[aria-pressed="true"] {
+  background: linear-gradient(120deg, #f8e2b8, #d8ac69);
+  border-color: #f8e2b8;
+  color: #0b1625;
+  font-weight: 700;
+}
+
+.sf-cal-nav {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.sf-cal-period {
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.showroom .sf-cal-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 203, 144, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  color: #ebdab8;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.showroom .sf-cal-nav-btn:hover:not(:disabled) {
+  background: rgba(239, 203, 144, 0.16);
+  border-color: rgba(239, 203, 144, 0.65);
+  color: #fff;
+}
+
+.showroom .sf-cal-nav-btn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+.sf-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(239, 203, 144, 0.8);
+}
+
+.sf-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.sf-cal-blank {
+  min-height: 44px;
+}
+
+.showroom .sf-cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 44px;
+  padding: 3px 2px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 179, 208, 0.18);
+  background: rgba(255, 255, 255, 0.03);
+  color: #d6e2ef;
+  font: inherit;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.sf-cal-cell strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.sf-cal-cell small {
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.showroom .sf-cal-cell[data-state="free"] {
+  background: rgba(16, 185, 129, 0.13);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #a7f3d0;
+}
+
+.showroom .sf-cal-cell[data-state="free"]:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: #6ee7b7;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.showroom .sf-cal-cell[data-state="inquiry"] {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: rgba(239, 203, 144, 0.34);
+  color: #e4eef8;
+}
+
+.showroom .sf-cal-cell[data-state="inquiry"]:hover:not(:disabled) {
+  background: rgba(239, 203, 144, 0.18);
+  border-color: rgba(239, 203, 144, 0.72);
+  color: #fff;
+}
+
+.showroom .sf-cal-cell[data-state="busy"],
+.showroom .sf-cal-cell[data-state="busy"]:disabled {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #fca5a5;
+  cursor: not-allowed;
+}
+
+.showroom .sf-cal-cell[data-state="past"],
+.showroom .sf-cal-cell[data-state="past"]:disabled {
+  background: rgba(255, 255, 255, 0.015);
+  border-color: rgba(148, 179, 208, 0.1);
+  color: rgba(148, 179, 208, 0.36);
+  cursor: default;
+}
+
+.showroom .sf-cal-cell[data-state="loading"],
+.showroom .sf-cal-cell[data-state="unknown"] {
+  background: rgba(255, 255, 255, 0.03);
+  border-style: dashed;
+  border-color: rgba(148, 179, 208, 0.22);
+  color: rgba(189, 208, 227, 0.62);
+  cursor: default;
+}
+
+.showroom .sf-cal-cell[data-in-range="true"] {
+  background: rgba(239, 203, 144, 0.22);
+  border-color: rgba(239, 203, 144, 0.56);
+  color: #fff5e0;
+}
+
+.showroom .sf-cal-cell[data-state="pickup"],
+.showroom .sf-cal-cell[data-state="return"],
+.showroom .sf-cal-cell[aria-pressed="true"] {
+  background: linear-gradient(125deg, #f8e2b8, #d8ac69);
+  border-color: #fae7c3;
+  color: #0b1625;
+  box-shadow: 0 6px 16px -8px rgba(239, 203, 144, 0.75);
+}
+
+.showroom .sf-cal-cell[data-today="true"] {
+  box-shadow: inset 0 -3px 0 #efcb90;
+}
+
+.showroom .sf-cal-cell[data-today="true"][aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 #0b1625, 0 6px 16px -8px rgba(239, 203, 144, 0.75);
+}
+
+.sf-cal-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(239, 203, 144, 0.14);
+}
+
+.sf-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 11.5px;
+  color: #b7cadc;
+}
+
+.sf-cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sf-cal-legend-item[hidden] {
+  display: none;
+}
+
+.sf-cal-legend-item i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+  border: 1px solid transparent;
+}
+
+.sf-cal-legend-item i[data-state="free"] {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.7);
+}
+
+.sf-cal-legend-item i[data-state="busy"] {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(248, 113, 113, 0.7);
+}
+
+.sf-cal-legend-item i[data-state="selected"] {
+  background: linear-gradient(125deg, #f8e2b8, #d8ac69);
+  border-color: #fae7c3;
+}
+
+.sf-cal-legend-item i[data-state="inquiry"] {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(239, 203, 144, 0.6);
+}
+
+.sf-cal-legend-item i[data-state="today"] {
+  background: transparent;
+  border-color: rgba(148, 179, 208, 0.45);
+  box-shadow: inset 0 -3px 0 #efcb90;
+}
+
+.sf-cal-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sf-cal-status {
+  margin: 0;
+  font-size: 12px;
+  color: #c5d6e8;
+  line-height: 1.45;
+}
+
+.sf-cal-status:empty {
+  display: none;
+}
+
+.showroom .sf-cal-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 203, 144, 0.56);
+  background: rgba(239, 203, 144, 0.14);
+  color: #fae5be;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Primary & Secondary CTA Buttons below right panel */
 .sf-stage-actions {
   display: grid;
-  grid-template-columns: 1fr 1.18fr;
+  grid-template-columns: 1fr 1.24fr;
   gap: 12px;
 }
 
@@ -777,10 +1235,10 @@
   justify-content: center;
   gap: 8px;
   min-height: 46px;
-  padding: 0 20px;
+  padding: 0 18px;
   border-radius: 999px;
   font: inherit;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 650;
   line-height: 1.2;
   text-decoration: none;
@@ -940,6 +1398,60 @@ body.showroom .bcal-showcase-btn:hover {
     gap: 10px;
   }
 
+  /* In calendar mode on tablet/mobile portrait, show compact car strip above calendar */
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-hero {
+    order: 0;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "thumb head price";
+    align-items: center;
+    gap: 10px 12px;
+    padding: 10px 12px;
+    border-radius: 14px;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-thumb-wrap {
+    grid-area: thumb;
+    aspect-ratio: 16 / 10;
+    border-radius: 9px;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-queue-pill,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-check,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-desc,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-sub,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card-pills {
+    display: none;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card-head {
+    grid-area: head;
+    min-width: 0;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card-name {
+    font-size: 14.5px;
+    margin-top: 2px;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-box {
+    grid-area: price;
+    padding: 6px 10px;
+    text-align: right;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-main {
+    justify-content: flex-end;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-main strong {
+    font-size: 16px;
+  }
+
   .sf-stage-viewport {
     min-height: 220px;
   }
@@ -955,13 +1467,18 @@ body.showroom .bcal-showcase-btn:hover {
     border-radius: 18px;
   }
 
+  .sf-stage-main {
+    padding: 12px 12px 14px;
+    gap: 10px;
+  }
+
   .sf-stage-topbar {
-    padding-bottom: 10px;
+    padding-bottom: 8px;
     gap: 8px;
   }
 
   .sf-stage-title {
-    font-size: 17px;
+    font-size: 16.5px;
   }
 
   .sf-stage-subtitle {
@@ -971,17 +1488,146 @@ body.showroom .bcal-showcase-btn:hover {
   .sf-stage-top-actions {
     width: 100%;
     margin-left: 0;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .sf-stage-mode-switch {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .sf-stage-rental-switch {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
   }
 
+  .sf-stage-counter {
+    display: none;
+  }
+
+  .showroom .sf-stage-mode-btn,
   .showroom .sf-stage-rental-btn {
-    min-height: 32px;
-    padding: 0 12px;
+    min-height: 30px;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+
+  .showroom .sf-stage-close {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+    flex: 0 0 34px;
+  }
+
+  /* Compact horizontal car header in mobile calendar mode */
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card {
+    grid-template-columns: 68px minmax(0, 1fr);
+    grid-template-areas:
+      "thumb head"
+      "thumb price";
+    gap: 4px 10px;
+    padding: 8px 10px;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card-kicker {
+    font-size: 10.5px;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card-name {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-box {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    text-align: left;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-main {
+    justify-content: flex-start;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-main strong {
+    font-size: 14.5px;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-main span {
+    font-size: 11.5px;
+  }
+
+  /* Mobile-balanced calendar panel */
+  .sf-cal-panel {
+    padding: 10px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+
+  .sf-cal-range {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    padding: 7px 8px;
+    gap: 5px;
+  }
+
+  .sf-cal-slot {
+    padding: 4px 6px;
+  }
+
+  .sf-cal-slot-value {
     font-size: 12.5px;
+  }
+
+  .showroom .sf-cal-reset-btn {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 30px;
+  }
+
+  .sf-cal-step {
+    font-size: 12px;
+  }
+
+  .sf-cal-estimate {
+    font-size: 11.5px;
+  }
+
+  .sf-cal-period {
+    font-size: 14px;
+  }
+
+  .showroom .sf-cal-nav-btn {
+    min-height: 30px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  .sf-cal-weekdays {
+    gap: 3px;
+    font-size: 11px;
+  }
+
+  .sf-cal-grid {
+    gap: 3px;
+  }
+
+  .sf-cal-blank {
+    min-height: 44px;
+  }
+
+  .showroom .sf-cal-cell {
+    min-height: 44px;
+    padding: 2px 1px;
+    border-radius: 8px;
+  }
+
+  .sf-cal-cell strong {
+    font-size: 13px;
+  }
+
+  .sf-cal-cell small {
+    font-size: 8.5px;
   }
 
   .sf-stage-viewport {
@@ -1038,9 +1684,15 @@ body.showroom .bcal-showcase-btn:hover {
     gap: 8px;
   }
 
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-actions {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+
   .showroom .sf-stage-btn {
-    min-height: 44px;
-    font-size: 14.5px;
+    min-height: 42px;
+    font-size: 13.5px;
+    padding: 0 12px;
   }
 
   .showroom .sf-stage-nav {
@@ -1065,6 +1717,18 @@ body.showroom .bcal-showcase-btn:hover {
     align-items: center;
     justify-content: center;
     text-align: center;
+  }
+}
+
+@media (max-width: 374px) {
+  .showroom .sf-stage-mode-btn,
+  .showroom .sf-stage-rental-btn {
+    padding: 0 3px;
+    font-size: 10px;
+  }
+
+  .sf-stage-top-actions {
+    gap: 3px;
   }
 }
 
@@ -1098,57 +1762,90 @@ body.showroom .bcal-showcase-btn:hover {
   }
 
   .sf-stage-title {
-    font-size: 16px;
+    font-size: 15.5px;
   }
 
-  .sf-stage-subtitle {
+  .sf-stage-subtitle,
+  .sf-stage-counter {
     display: none;
   }
 
   .sf-stage-top-actions {
     width: auto;
     margin-left: auto;
-    gap: 8px;
+    gap: 6px;
+    flex-wrap: nowrap;
   }
 
+  .sf-stage-mode-switch,
+  .sf-stage-rental-switch {
+    flex: none;
+  }
+
+  .showroom .sf-stage-mode-btn,
   .showroom .sf-stage-rental-btn {
     min-height: 28px;
-    padding: 0 11px;
-    font-size: 12px;
+    padding: 0 10px;
+    font-size: 11.5px;
   }
 
   .showroom .sf-stage-close {
-    width: 32px;
-    height: 32px;
-    font-size: 15px;
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
   }
 
   .sf-stage-grid {
-    grid-template-columns: minmax(225px, 275px) minmax(0, 1fr);
+    grid-template-columns: minmax(215px, 260px) minmax(0, 1fr);
     gap: 12px;
-    align-items: stretch;
+    align-items: start;
   }
 
-  .sf-stage-hero {
+  .sf-stage-hero,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-hero {
     order: 0;
     gap: 8px;
   }
 
-  .sf-stage-card {
+  .sf-stage-card,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card {
+    display: flex;
+    flex-direction: column;
     padding: 10px 12px;
     gap: 7px;
   }
 
-  .sf-stage-thumb-wrap {
+  .sf-stage-thumb-wrap,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-thumb-wrap {
     display: none;
   }
 
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-desc,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-card-pills {
+    display: grid;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-desc {
+    display: block;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-box {
+    padding: 8px 10px;
+    background: rgba(7, 15, 28, 0.72);
+    border: 1px solid rgba(239, 203, 144, 0.2);
+    text-align: left;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-price-main {
+    justify-content: flex-start;
+  }
+
   .sf-stage-card-name {
-    font-size: 15px;
+    font-size: 14.5px;
   }
 
   .sf-stage-desc {
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.4;
   }
 
@@ -1157,12 +1854,39 @@ body.showroom .bcal-showcase-btn:hover {
   }
 
   .sf-stage-price-main strong {
-    font-size: 18px;
+    font-size: 17px;
   }
 
   .showroom .sf-stage-mini-btn {
-    min-height: 32px;
-    font-size: 11.5px;
+    min-height: 30px;
+    font-size: 11px;
+  }
+
+  .sf-cal-panel {
+    padding: 9px 10px;
+    gap: 6px;
+  }
+
+  .sf-cal-range {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    padding: 5px 8px;
+  }
+
+  .sf-cal-blank {
+    min-height: 34px;
+  }
+
+  .showroom .sf-cal-cell {
+    min-height: 34px;
+    padding: 2px 1px;
+  }
+
+  .sf-cal-cell strong {
+    font-size: 12px;
+  }
+
+  .sf-cal-cell small {
+    font-size: 8.5px;
   }
 
   .sf-stage-viewport {
@@ -1189,14 +1913,15 @@ body.showroom .bcal-showcase-btn:hover {
     font-size: 10.5px;
   }
 
-  .sf-stage-actions {
+  .sf-stage-actions,
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-actions {
     grid-template-columns: 1fr 1.18fr;
     gap: 8px;
   }
 
   .showroom .sf-stage-btn {
     min-height: 38px;
-    font-size: 13.5px;
+    font-size: 13px;
     padding: 0 12px;
   }
 }
@@ -1208,7 +1933,10 @@ body.showroom .bcal-showcase-btn:hover {
   .sf-stage-nav,
   .sf-stage-btn,
   .sf-stage-model-btn,
-  .sf-stage-spin-btn {
+  .sf-stage-mode-btn,
+  .sf-stage-rental-btn,
+  .sf-stage-spin-btn,
+  .sf-cal-cell {
     transition: none;
   }
 

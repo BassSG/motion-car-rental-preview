@@ -413,6 +413,14 @@
   document.addEventListener('click', async (event) => {
     const link = event.target.closest('[data-calendar-vehicle]');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const id = link.dataset.calendarVehicle;
+    if (window.SafewayShowcase && typeof window.SafewayShowcase.canHandle === 'function' && window.SafewayShowcase.canHandle(id)) {
+      event.preventDefault();
+      if (!window.SafewayShowcase.isOpen()) {
+        window.SafewayShowcase.open(id, { mode: 'calendar', trigger: link });
+      }
+      return;
+    }
     event.preventDefault();
     await bridge.ready;
     if (!openCalendar(link)) showCalendarUnavailable(link.href);
@@ -508,6 +516,10 @@
     }
     extra.closest('section').hidden = !extra.childElementCount;
     if (!requestedCar || selected) return;
+    if (window.SafewayShowcase && typeof window.SafewayShowcase.canHandle === 'function' && window.SafewayShowcase.canHandle(requestedCar)) {
+      if (window.SafewayShowcase.isOpen()) calendar.hidden = true;
+      return;
+    }
     const link = [...document.querySelectorAll('[data-calendar-vehicle]')]
       .find((item) => item.dataset.calendarVehicle === requestedCar);
     if (link && openCalendar(link)) return;
