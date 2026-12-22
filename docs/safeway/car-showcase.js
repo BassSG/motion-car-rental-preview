@@ -4,7 +4,7 @@
 
   const COROLLA_SPIN_FRAMES = Object.freeze([
     'assets/stage-corolla-cross.webp',
-    ...Array.from({ length: 47 }, (_, i) => `assets/spin-corolla-cross-360/f${String(i + 1).padStart(2, '0')}.webp`),
+    ...Array.from({ length: 95 }, (_, i) => `assets/spin-corolla-cross-360/f${String(i + 1).padStart(2, '0')}.webp`),
   ]);
 
   const FLEET = Object.freeze([
@@ -20,10 +20,10 @@
       spinFrames: COROLLA_SPIN_FRAMES,
       spinAngles: Object.freeze({
         frontLeft: 0,
-        front: 8,
-        sideRight: 19,
-        rear: 30,
-        sideLeft: 43,
+        front: 16,
+        sideRight: 38,
+        rear: 60,
+        sideLeft: 86,
       }),
       desc: 'SUV ไฮบริดที่ร้านแนะนำสำหรับเดินทางในเมืองและออกทริปต่างจังหวัด ขับนุ่ม ประหยัดน้ำมัน',
       containThumb: false,
@@ -248,7 +248,7 @@
   let lastTrigger = null;
   let switchTimer = 0;
 
-  // Smooth 48-frame 360° turntable state
+  // Smooth 96-frame 24fps 360° turntable state
   let spinIndex = 0;
   let spinPos = 0;
   let hasSpunOnce = false;
@@ -265,8 +265,10 @@
   const spinPreloadedIds = new Set();
   const spinImageCache = new Map();
   const spinLoadedCounts = new Map();
-  const DRAG_PX_PER_FRAME = 7;
-  const AUTO_SPIN_FPS = 12; // 48 frames / 12 fps = smooth 4.0s full revolution
+  const SPIN_CANVAS_W = 960;
+  const SPIN_CANVAS_H = 540;
+  const DRAG_PX_PER_FRAME = 3.5; // 96 * 3.5 = 336px per full 360° drag
+  const AUTO_SPIN_FPS = 24; // 96 frames / 24 fps = cinema-smooth 4.0s full revolution
   const REDUCED_MOTION_MQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   // Availability calendar state
@@ -338,7 +340,7 @@
   }
 
   function getSpinSectorLabel(car, idx) {
-    const len = hasSpin(car) ? car.spinFrames.length : 48;
+    const len = hasSpin(car) ? car.spinFrames.length : 96;
     const a = getSpinAngles(car);
     const sectors = [
       { idx: a.frontLeft, label: 'หน้าเฉียงซ้าย' },
@@ -362,19 +364,32 @@
     return best.label;
   }
 
+  function getReadySpinImage(car, idx) {
+    const frames = car.spinFrames;
+    const len = frames.length;
+    const exact = spinImageCache.get(frames[idx]);
+    if (exact && exact.complete && exact.naturalWidth > 0) return exact;
+    for (let step = 1; step <= 2; step += 1) {
+      const next = spinImageCache.get(frames[wrapIndex(idx + step, len)]);
+      if (next && next.complete && next.naturalWidth > 0) return next;
+      const prev = spinImageCache.get(frames[wrapIndex(idx - step, len)]);
+      if (prev && prev.complete && prev.naturalWidth > 0) return prev;
+    }
+    return null;
+  }
+
   function drawSpinCanvas(car, idx) {
     if (!els.stageCanvas || !hasSpin(car)) return false;
-    const url = car.spinFrames[idx];
-    const cached = spinImageCache.get(url);
-    if (!cached || !cached.complete || !(cached.naturalWidth > 0)) return false;
+    const cached = getReadySpinImage(car, idx);
+    if (!cached) return false;
     const ctx = els.stageCanvas.getContext('2d');
     if (!ctx) return false;
-    if (els.stageCanvas.width !== cached.naturalWidth || els.stageCanvas.height !== cached.naturalHeight) {
-      els.stageCanvas.width = cached.naturalWidth;
-      els.stageCanvas.height = cached.naturalHeight;
+    if (els.stageCanvas.width !== SPIN_CANVAS_W || els.stageCanvas.height !== SPIN_CANVAS_H) {
+      els.stageCanvas.width = SPIN_CANVAS_W;
+      els.stageCanvas.height = SPIN_CANVAS_H;
     }
-    ctx.clearRect(0, 0, els.stageCanvas.width, els.stageCanvas.height);
-    ctx.drawImage(cached, 0, 0, els.stageCanvas.width, els.stageCanvas.height);
+    ctx.clearRect(0, 0, SPIN_CANVAS_W, SPIN_CANVAS_H);
+    ctx.drawImage(cached, 0, 0, SPIN_CANVAS_W, SPIN_CANVAS_H);
     els.stageCanvas.hidden = false;
     return true;
   }
@@ -402,13 +417,19 @@
         if (idx === spinIndex) {
           drawSpinCanvas(car, spinIndex);
         }
-        if (loaded === car.spinFrames.length || loaded % 6 === 0) {
+        if (loaded === car.spinFrames.length || loaded % 8 === 0) {
           renderSpinHud();
         }
       }
     };
 
-    car.spinFrames.forEach((url, idx) => {
+    // Two-pass progressive preload: even frames first (instant 48-angle coverage), then odd frames (full 96-frame 24fps)
+    const loadOrder = [];
+    for (let i = 0; i < car.spinFrames.length; i += 2) loadOrder.push(i);
+    for (let i = 1; i < car.spinFrames.length; i += 2) loadOrder.push(i);
+
+    loadOrder.forEach((idx) => {
+      const url = car.spinFrames[idx];
       const existing = spinImageCache.get(url);
       if (existing) {
         if (existing.complete && existing.naturalWidth > 0) {
@@ -469,6 +490,7 @@
     const dt = spinLastTick ? Math.min(64, Math.max(0, now - spinLastTick)) : 16.67;
     spinLastTick = now;
 
+    const minVel = 0.002 * (len / 48);
     if (spinTween) {
       const t = Math.min(1, (now - spinTween.startTime) / spinTween.duration);
       const eased = 1 - Math.pow(1 - t, 3);
@@ -489,21 +511,21 @@
       if (nextIdx !== spinIndex) {
         applySpinFrame(nextIdx, { fromInteraction: true, fromLoop: true });
       }
-    } else if (Math.abs(inertiaVelocity) > 0.002) {
+    } else if (Math.abs(inertiaVelocity) > minVel) {
       spinPos = wrapFloat(spinPos + inertiaVelocity * dt, len);
       inertiaVelocity *= Math.pow(0.91, dt / 16.67);
       const nextIdx = wrapIndex(Math.round(spinPos), len);
       if (nextIdx !== spinIndex) {
         applySpinFrame(nextIdx, { fromInteraction: true, fromLoop: true });
       }
-      if (Math.abs(inertiaVelocity) <= 0.002) {
+      if (Math.abs(inertiaVelocity) <= minVel) {
         inertiaVelocity = 0;
         spinPos = spinIndex;
         applySpinFrame(spinIndex, { fromInteraction: true, fromLoop: false });
       }
     }
 
-    if (spinTween || autoSpinActive || Math.abs(inertiaVelocity) > 0.002) {
+    if (spinTween || autoSpinActive || Math.abs(inertiaVelocity) > minVel) {
       spinRaf = window.requestAnimationFrame(tickSpinLoop);
     } else {
       spinLastTick = 0;
@@ -563,7 +585,7 @@
       return;
     }
 
-    const duration = Math.min(580, Math.max(220, Math.abs(delta) * 26));
+    const duration = Math.min(580, Math.max(220, Math.abs(delta) * (26 * 48 / len)));
     spinTween = {
       startPos: spinPos,
       delta,
@@ -597,12 +619,13 @@
       els.spinBadgeText.textContent = '360° · ลากหมุนดูรอบคัน';
     }
 
+    const angleTol = Math.max(3, Math.round(len * 0.0625));
     els.angleBtns.forEach((btn) => {
       const key = btn.dataset.sfAngleKey || '';
       const target = key && key in angles ? angles[key] : Number(btn.dataset.sfAngle || 0);
-      let active = circularDistance(spinIndex, target, len) <= 3;
+      let active = circularDistance(spinIndex, target, len) <= angleTol;
       if (!active && key === 'sideRight') {
-        active = circularDistance(spinIndex, angles.sideLeft, len) <= 3;
+        active = circularDistance(spinIndex, angles.sideLeft, len) <= angleTol;
       }
       btn.setAttribute('aria-pressed', String(active));
     });
@@ -640,8 +663,10 @@
     dragPointerId = null;
     els.viewport.classList.remove('is-dragging');
     const car = getCurrentCar();
-    if (withInertia && hasSpin(car) && viewMode === 'stage' && !prefersReducedMotion() && Math.abs(dragVelocity) > 0.004) {
-      inertiaVelocity = Math.max(-0.08, Math.min(0.08, dragVelocity));
+    const scale = hasSpin(car) ? (car.spinFrames.length / 48) : 1;
+    if (withInertia && hasSpin(car) && viewMode === 'stage' && !prefersReducedMotion() && Math.abs(dragVelocity) > 0.004 * scale) {
+      const maxVel = 0.08 * scale;
+      inertiaVelocity = Math.max(-maxVel, Math.min(maxVel, dragVelocity));
       dragVelocity = 0;
       ensureSpinLoop();
     } else {
@@ -735,15 +760,15 @@
                 </span>
                 <button type="button" class="sf-stage-nav sf-stage-nav--prev" data-sf-prev aria-label="รุ่นก่อนหน้า">‹</button>
                 <img class="sf-stage-image" data-sf-stage-img src="" alt="" width="1280" height="720" draggable="false">
-                <canvas class="sf-stage-canvas" data-sf-stage-canvas width="1280" height="720" aria-hidden="true" hidden></canvas>
+                <canvas class="sf-stage-canvas" data-sf-stage-canvas width="960" height="540" aria-hidden="true" hidden></canvas>
                 <button type="button" class="sf-stage-nav sf-stage-nav--next" data-sf-next aria-label="รุ่นถัดไป">›</button>
 
                 <div class="sf-stage-spin-bar" data-sf-spin-bar role="group" aria-label="ควบคุมมุมมอง 360 องศา" hidden>
                   <button type="button" class="sf-stage-spin-btn sf-stage-spin-btn--auto" data-sf-autospin aria-pressed="false">▶ หมุน 360°</button>
                   <button type="button" class="sf-stage-spin-btn" data-sf-angle-key="frontLeft" data-sf-angle="0" aria-pressed="true">หน้าเฉียง</button>
-                  <button type="button" class="sf-stage-spin-btn" data-sf-angle-key="front" data-sf-angle="8" aria-pressed="false">หน้าตรง</button>
-                  <button type="button" class="sf-stage-spin-btn" data-sf-angle-key="sideRight" data-sf-angle="19" aria-pressed="false">ด้านข้าง</button>
-                  <button type="button" class="sf-stage-spin-btn" data-sf-angle-key="rear" data-sf-angle="30" aria-pressed="false">ด้านท้าย</button>
+                  <button type="button" class="sf-stage-spin-btn" data-sf-angle-key="front" data-sf-angle="16" aria-pressed="false">หน้าตรง</button>
+                  <button type="button" class="sf-stage-spin-btn" data-sf-angle-key="sideRight" data-sf-angle="38" aria-pressed="false">ด้านข้าง</button>
+                  <button type="button" class="sf-stage-spin-btn" data-sf-angle-key="rear" data-sf-angle="60" aria-pressed="false">ด้านท้าย</button>
                 </div>
               </div>
 
