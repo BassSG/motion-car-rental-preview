@@ -268,7 +268,8 @@
   const SPIN_CANVAS_W = 960;
   const SPIN_CANVAS_H = 540;
   const DRAG_PX_PER_FRAME = 3.5; // 96 * 3.5 = 336px per full 360° drag
-  const AUTO_SPIN_FPS = 24; // 96 frames / 24 fps = cinema-smooth 4.0s full revolution
+  const AUTO_SPIN_FPS = 8; // 96 frames / 8 fps = serene 12.0s showroom turntable revolution (3x slower than 24 fps)
+  const AUTO_SPIN_BLEND_START = 0.55; // Hold crisp frame first, then smoothstep-blend last 45% into next angle
   const REDUCED_MOTION_MQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   // Availability calendar state
@@ -378,7 +379,7 @@
     return null;
   }
 
-  function drawSpinCanvas(car, idx) {
+  function drawSpinCanvas(car, idx, blendAlpha = 0) {
     if (!els.stageCanvas || !hasSpin(car)) return false;
     const cached = getReadySpinImage(car, idx);
     if (!cached) return false;
@@ -388,8 +389,18 @@
       els.stageCanvas.width = SPIN_CANVAS_W;
       els.stageCanvas.height = SPIN_CANVAS_H;
     }
+    ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, SPIN_CANVAS_W, SPIN_CANVAS_H);
     ctx.drawImage(cached, 0, 0, SPIN_CANVAS_W, SPIN_CANVAS_H);
+    if (blendAlpha > 0.01) {
+      const nextIdx = wrapIndex(idx + 1, car.spinFrames.length);
+      const nextImg = spinImageCache.get(car.spinFrames[nextIdx]);
+      if (nextImg && nextImg !== cached && nextImg.complete && nextImg.naturalWidth > 0) {
+        ctx.globalAlpha = blendAlpha;
+        ctx.drawImage(nextImg, 0, 0, SPIN_CANVAS_W, SPIN_CANVAS_H);
+        ctx.globalAlpha = 1;
+      }
+    }
     els.stageCanvas.hidden = false;
     return true;
   }
@@ -423,7 +434,7 @@
       }
     };
 
-    // Two-pass progressive preload: even frames first (instant 48-angle coverage), then odd frames (full 96-frame 24fps)
+    // Two-pass progressive preload: even frames first for broad angle coverage, then odd frames for the full 96-angle turntable.
     const loadOrder = [];
     for (let i = 0; i < car.spinFrames.length; i += 2) loadOrder.push(i);
     for (let i = 1; i < car.spinFrames.length; i += 2) loadOrder.push(i);
@@ -461,10 +472,18 @@
   }
 
   function stopSpinMotion() {
+    const wasAutoSpin = autoSpinActive;
     autoSpinActive = false;
     inertiaVelocity = 0;
     spinTween = null;
     cancelSpinRaf();
+    if (wasAutoSpin) {
+      const car = getCurrentCar();
+      if (isOpenState && viewMode === 'stage' && hasSpin(car)) {
+        spinPos = spinIndex;
+        drawSpinCanvas(car, spinIndex, 0);
+      }
+    }
     if (els.autoSpin) {
       els.autoSpin.setAttribute('aria-pressed', 'false');
       els.autoSpin.textContent = '▶ หมุน 360°';
@@ -507,9 +526,19 @@
       }
     } else if (autoSpinActive) {
       spinPos = wrapFloat(spinPos + (AUTO_SPIN_FPS * dt) / 1000, len);
-      const nextIdx = wrapIndex(Math.floor(spinPos), len);
+      const basePos = Math.floor(spinPos);
+      const nextIdx = wrapIndex(basePos, len);
+      const frac = spinPos - basePos;
+      let blendAlpha = 0;
+      if (frac > AUTO_SPIN_BLEND_START) {
+        const t = (frac - AUTO_SPIN_BLEND_START) / (1 - AUTO_SPIN_BLEND_START);
+        blendAlpha = t * t * (3 - 2 * t);
+      }
       if (nextIdx !== spinIndex) {
         applySpinFrame(nextIdx, { fromInteraction: true, fromLoop: true });
+      }
+      if (blendAlpha > 0.01) {
+        drawSpinCanvas(car, spinIndex, blendAlpha);
       }
     } else if (Math.abs(inertiaVelocity) > minVel) {
       spinPos = wrapFloat(spinPos + inertiaVelocity * dt, len);
@@ -585,7 +614,7 @@
       return;
     }
 
-    const duration = Math.min(580, Math.max(220, Math.abs(delta) * (26 * 48 / len)));
+    const duration = Math.min(920, Math.max(360, Math.abs(delta) * (40 * 48 / len)));
     spinTween = {
       startPos: spinPos,
       delta,
