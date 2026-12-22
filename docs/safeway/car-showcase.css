@@ -602,6 +602,7 @@
 }
 
 .sf-stage-image {
+  grid-area: 1 / 1;
   position: relative;
   z-index: 1;
   width: 100%;
@@ -621,6 +622,26 @@
 .sf-stage-image.is-switching {
   opacity: 0.28;
   transform: scale(0.99);
+}
+
+.sf-stage-canvas {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  transform: scale(1.02);
+  -webkit-mask-image: radial-gradient(ellipse 84% 78% at 50% 54%, #000 56%, rgba(0, 0, 0, 0.55) 78%, transparent 100%);
+  mask-image: radial-gradient(ellipse 84% 78% at 50% 54%, #000 56%, rgba(0, 0, 0, 0.55) 78%, transparent 100%);
+}
+
+.sf-stage-canvas[hidden] {
+  display: none;
 }
 
 .showroom .sf-stage-nav {
@@ -710,6 +731,15 @@
   color: #efcb90;
   font-size: 13px;
   line-height: 1;
+}
+
+.sf-stage-360-badge[data-spinning="true"] .sf-stage-360-icon {
+  animation: sfSpinIcon 2.4s linear infinite;
+}
+
+@keyframes sfSpinIcon {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .sf-stage-spin-bar {
@@ -1641,7 +1671,8 @@ body.showroom .bcal-showcase-btn:hover {
     padding-bottom: 0;
   }
 
-  .sf-stage-image {
+  .sf-stage-image,
+  .sf-stage-canvas {
     object-fit: contain;
     transform: scale(1);
   }
@@ -1687,6 +1718,13 @@ body.showroom .bcal-showcase-btn:hover {
   .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-actions {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 8px;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 6px 0 calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(239, 203, 144, 0.2);
+    background: rgba(7, 17, 31, 0.98);
+    box-shadow: 0 -8px 16px rgba(4, 10, 18, 0.7);
   }
 
   .showroom .sf-stage-btn {
@@ -1896,7 +1934,8 @@ body.showroom .bcal-showcase-btn:hover {
     padding-bottom: 0;
   }
 
-  .sf-stage-image {
+  .sf-stage-image,
+  .sf-stage-canvas {
     object-fit: contain;
     transform: scale(1);
   }
@@ -1917,6 +1956,16 @@ body.showroom .bcal-showcase-btn:hover {
   .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-actions {
     grid-template-columns: 1fr 1.18fr;
     gap: 8px;
+  }
+
+  .sf-stage-dialog[data-sf-mode="calendar"] .sf-stage-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 5px 0 calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid rgba(239, 203, 144, 0.2);
+    background: rgba(7, 17, 31, 0.98);
+    box-shadow: 0 -8px 16px rgba(4, 10, 18, 0.7);
   }
 
   .showroom .sf-stage-btn {
@@ -1940,7 +1989,8 @@ body.showroom .bcal-showcase-btn:hover {
     transition: none;
   }
 
-  .sf-stage-viewport::before {
+  .sf-stage-viewport::before,
+  .sf-stage-360-badge[data-spinning="true"] .sf-stage-360-icon {
     animation: none;
   }
 }
