@@ -448,6 +448,7 @@
         ${price}
         ${range.valid && vehicle.available && total > 0 ? `<span class="vehicle-card-total">รวม ${units} ${escapeHtml(unitLabel)} ≈ ${Store.money(total)} บ.</span>` : ''}
         ${flowHint}
+        <button type="button" class="vehicle-card-showcase-btn" data-open-showcase="${escapeHtml(vehicle.id)}">ดูโชว์รูม</button>
       </span>
     </label>`;
   }
@@ -1479,6 +1480,7 @@
   form.addEventListener('change', handleFormEdited);
   if (vehicleGrid) {
     vehicleGrid.addEventListener('click', (event) => {
+      if (event.target instanceof Element && event.target.closest('[data-open-showcase]')) return;
       if (event.target instanceof HTMLInputElement && event.target.name === 'vehicle-choice') return;
       const card = event.target instanceof Element ? event.target.closest('[data-vehicle-card]') : null;
       if (!card) return;
@@ -2153,6 +2155,31 @@
   });
   document.addEventListener('safeway:save-booking-draft', saveBookingDraft);
   document.addEventListener('safeway:api-status', updateSummary);
+  document.addEventListener('safeway:showcase-apply', (event) => {
+    const detail = event && event.detail ? event.detail : null;
+    if (!detail) return;
+    if (detail.rentalType === 'monthly' || detail.rentalType === 'daily') {
+      const radio = form.querySelector('input[name="rental-type"][value="' + detail.rentalType + '"]');
+      if (radio) {
+        radio.checked = true;
+        paintSegmented(radio.closest('.segmented'));
+      }
+    }
+    const todayNow = todayInBangkok();
+    if (isIsoDate(detail.pickup) && detail.pickup >= todayNow) {
+      pickup.value = detail.pickup;
+    }
+    if (isIsoDate(detail.returnDate) && detail.returnDate >= todayNow && (!pickup.value || detail.returnDate > pickup.value)) {
+      returnDate.value = detail.returnDate;
+    }
+    if (detail.vehicleId) {
+      chooseVehicle(detail.vehicleId, { userInitiated: false });
+    }
+    syncDateLimits(form);
+    updateSummary();
+    void refreshAvailability();
+    void renderBookingCalendar();
+  });
   restoreBookingDraft();
   const restoredLineSession = LineBridge && typeof LineBridge.getSession === 'function' ? LineBridge.getSession() : null;
   if (restoredLineSession) applyLineSession(restoredLineSession);
