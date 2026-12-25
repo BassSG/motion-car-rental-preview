@@ -15,7 +15,7 @@
 
   const DEFAULT_API = 'https://safeway-line-api.bass1135.workers.dev';
   const LIFF_SDK_URL = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
-  const VERSION = '8.0.0';
+  const VERSION = '8.1.0';
   const DEFAULT_TIMEOUT_MS = 12000;
   const publicOnly = document.currentScript?.hasAttribute('data-public-only');
   const fixedApi = document.currentScript?.hasAttribute('data-fixed-api');
@@ -301,6 +301,9 @@
       transferSuperAdmin: (body) => request('/api/admin/roles/transfer-super', { method: 'POST', json: body || {}, admin: true }),
       flexCatalog: () => request('/api/admin/flex-catalog', { admin: true }),
       bookingAction: (id, body) => request('/api/admin/bookings/' + encodeURIComponent(cleanText(id)) + '/action', { method: 'POST', json: body || {}, admin: true }),
+      uploadHandoverPhotos: (id, body) => request('/api/admin/bookings/' + encodeURIComponent(cleanText(id)) + '/handover-photos', { method: 'POST', json: body || {}, admin: true }),
+      deleteHandoverPhoto: (id, photoId) => request('/api/admin/bookings/' + encodeURIComponent(cleanText(id)) + '/handover-photos/' + encodeURIComponent(cleanText(photoId)), { method: 'DELETE', admin: true }),
+      syncAdminRichMenu: (richMenuId) => request('/api/admin/line/sync-admin-richmenu', { method: 'POST', json: richMenuId ? { richMenuId: cleanText(richMenuId) } : {}, admin: true }),
       createManualBooking: (body) => request('/api/admin/bookings', { method: 'POST', json: body || {}, admin: true }),
       updateSettings: (body) => request('/api/admin/settings', { method: 'PUT', json: body || {}, admin: true }),
       testFlex: (templateId) => request('/api/admin/line/test-flex', { method: 'POST', json: { templateId: cleanText(templateId) }, admin: true }),
@@ -331,6 +334,9 @@
     transferSuperAdmin: api.admin.transferSuperAdmin,
     flexCatalog: api.admin.flexCatalog,
     bookingAction: api.admin.bookingAction,
+    uploadHandoverPhotos: api.admin.uploadHandoverPhotos,
+    deleteHandoverPhoto: api.admin.deleteHandoverPhoto,
+    syncAdminRichMenu: api.admin.syncAdminRichMenu,
     createManualBooking: api.admin.createManualBooking,
     updateSettings: api.admin.updateSettings,
     testFlex: api.admin.testFlex,

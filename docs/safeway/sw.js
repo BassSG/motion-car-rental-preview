@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v42-showcase-slow-turntable';
+const CACHE = CACHE_PREFIX + 'v43-handover-photos';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',

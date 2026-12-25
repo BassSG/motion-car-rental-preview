@@ -418,7 +418,7 @@
   function requestedStepFromLocation() {
     const params = new URLSearchParams(location.search);
     const stepParam = clean(params.get('step')).toLowerCase();
-    if (['deposit', 'sign', 'documents', 'overview'].includes(stepParam)) return stepParam;
+    if (['deposit', 'sign', 'documents', 'overview', 'handover'].includes(stepParam)) return stepParam;
     return viewFromHash();
   }
 
@@ -427,6 +427,7 @@
     if (hash === 'slip' || hash === 'deposit') return 'deposit';
     if (hash === 'sign') return 'sign';
     if (hash === 'documents') return 'documents';
+    if (hash === 'handover-photos' || hash === 'handover') return 'handover';
     if (['overview', 'timeline', 'portal-timeline', 'contact'].includes(hash)) return 'overview';
     return '';
   }
@@ -496,8 +497,15 @@
     return { status, approved, cancelled, zeroDeposit, depositStatus, depositReview, depositRejected, signedAt, signDone, documentsDone, currentKey, steps, contractDoc, invoiceDoc };
   }
 
+  function handoverPhotosList() {
+    const b = (state.data && state.data.booking) || {};
+    const list = Array.isArray(b.handoverPhotos) ? b.handoverPhotos : [];
+    return list.filter((p) => p && p.url && (clean(p.stage, 'handover') === 'handover'));
+  }
+
   function isWorkflowViewAllowed(view, info = workflowInfo()) {
     if (view === 'overview') return true;
+    if (view === 'handover') return handoverPhotosList().length > 0;
     const step = info.steps.find((item) => item.key === view);
     return Boolean(step && step.unlocked);
   }
@@ -509,6 +517,7 @@
   }
 
   function workflowLockedNotice(view) {
+    if (view === 'handover') return 'รูปสภาพรถตอนรับจะแสดงที่นี่เมื่อถึงเวลารับรถและร้านส่งมอบรถเรียบร้อยแล้ว';
     if (view === 'deposit') return 'ขั้นที่ 1 ยังไม่เปิดให้ทำในขณะนี้ · รอแอดมินอนุมัติคำขอจองก่อน';
     if (view === 'sign') return 'ขั้นที่ 2 ยังล็อกอยู่ · กรุณาทำขั้นที่ 1 โอนมัดจำและรอร้านยืนยันก่อน';
     if (view === 'documents') return 'ขั้นที่ 3 ยังล็อกอยู่ · กรุณาทำขั้นก่อนหน้าให้เสร็จก่อน';
@@ -518,10 +527,10 @@
   function syncWorkflowUrl(view) {
     try {
       const url = new URL(location.href);
-      if (['deposit', 'sign', 'documents', 'overview'].includes(view)) url.searchParams.set('step', view);
+      if (['deposit', 'sign', 'documents', 'overview', 'handover'].includes(view)) url.searchParams.set('step', view);
       else url.searchParams.delete('step');
-      url.hash = '';
-      history.replaceState(history.state, '', url.pathname + url.search);
+      url.hash = view === 'handover' ? '#handover-photos' : '';
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
     } catch (error) { /* history unavailable: wizard still works in-page */ }
   }
 
@@ -590,9 +599,14 @@
       </button>`;
     }).join('');
     const overviewActive = state.activeView === 'overview';
+    const handoverPhotos = handoverPhotosList();
+    const handoverActive = state.activeView === 'handover';
     nav.innerHTML = `<div class="portal-wf-head">
         <div><p class="eyebrow">ขั้นตอนหลังอนุมัติ · 3 STEPS</p><h2 id="workflow-title">ทำทีละขั้นให้ครบ</h2></div>
-        <button type="button" class="portal-wf-overview${overviewActive ? ' is-active' : ''}" data-workflow-tab="overview"${overviewActive ? ' aria-current="page"' : ''}>สรุปการจอง &amp; ประวัติ</button>
+        <div class="portal-wf-head-actions">
+          ${handoverPhotos.length ? `<button type="button" class="portal-wf-overview portal-wf-handover${handoverActive ? ' is-active' : ''}" data-workflow-tab="handover"${handoverActive ? ' aria-current="page"' : ''}>รูปสภาพรถตอนรับ (${handoverPhotos.length} รูป)</button>` : ''}
+          <button type="button" class="portal-wf-overview${overviewActive ? ' is-active' : ''}" data-workflow-tab="overview"${overviewActive ? ' aria-current="page"' : ''}>สรุปการจอง &amp; ประวัติ</button>
+        </div>
       </div>
       <div class="portal-wf-steps" role="group" aria-labelledby="workflow-title">${stepHtml}</div>`;
   }
@@ -640,18 +654,34 @@
       renderSign();
       return;
     }
+    if (view === 'handover') {
+      host.innerHTML = `<div class="portal-step-page" data-workflow-panel="handover" data-step-panel="handover">
+        <section class="portal-card portal-handover-card" id="handover-photos" aria-labelledby="handover-photos-title">
+          <div class="portal-card-head"><div><p class="eyebrow">หลักฐานรับรถ · HANDOVER CONDITION</p><h2 id="handover-photos-title">สภาพรถตอนรับรถ &amp; กำหนดคืนรถ</h2></div></div>
+          <div id="handover-photos-body"></div>
+        </section>
+      </div>`;
+      renderHandoverView();
+      return;
+    }
     if (view === 'documents') {
+      const hasPhotos = handoverPhotosList().length > 0;
       host.innerHTML = `<div class="portal-step-page" data-workflow-panel="documents" data-step-panel="documents">
         <header class="portal-step-head">
           <span class="portal-step-kicker">ขั้นที่ 3/3</span>
           <h2>ใบแจ้งหนี้ &amp; เอกสารฉบับสมบูรณ์</h2>
           <p>ลงนามครบแล้ว ระบบออกใบแจ้งหนี้/ใบเสร็จและสัญญาฉบับสมบูรณ์ให้อัตโนมัติ เปิดดูหรือบันทึกเป็น PDF A4 ได้ทันที</p>
         </header>
+        ${hasPhotos ? `<section class="portal-card portal-handover-card" id="handover-photos" aria-labelledby="handover-photos-title">
+          <div class="portal-card-head"><div><p class="eyebrow">หลักฐานรับรถ · HANDOVER CONDITION</p><h2 id="handover-photos-title">สภาพรถตอนรับรถ &amp; กำหนดคืนรถ</h2></div></div>
+          <div id="handover-photos-body"></div>
+        </section>` : ''}
         <section class="portal-card" id="documents" aria-labelledby="documents-title">
           <div class="portal-card-head"><div><p class="eyebrow">เอกสารการจอง · DOCUMENTS</p><h2 id="documents-title">ใบแจ้งหนี้ / ใบเสร็จ และสัญญาเช่า</h2></div></div>
           <div id="documents-body"></div>
         </section>
       </div>`;
+      if (hasPhotos) renderHandoverView();
       renderDocuments();
       return;
     }
@@ -676,6 +706,132 @@
     void info;
   }
 
+  function renderHandoverView() {
+    const node = $('#handover-photos-body');
+    if (!node || !state.data) return;
+    const d = state.data;
+    const b = d.booking || {};
+    const v = d.vehicle || {};
+    const s = d.settings || {};
+    const photos = handoverPhotosList();
+    const vehicleName = clean(v.name || b.vehicleName || b.preferredModel, 'รถเช่าตามที่ตกลง');
+    const plate = clean(v.plate, '');
+    const pickupText = thaiDateLong(b.pickupDate) + (b.pickupTime ? ' · ' + b.pickupTime + ' น.' : '');
+    const returnText = thaiDateLong(b.returnDate) + (b.returnTime ? ' · ' + b.returnTime + ' น.' : '');
+    const returnLocation = clean(b.returnLocation || s.returnLocation || s.address, 'หน้าร้าน Safeway Car Rentals');
+    const phone = clean(s.emergencyPhone || s.phone, '081 619 9245');
+    const phoneHref = 'tel:' + phone.replace(/[^\d+]/g, '');
+    const depositHeld = num(b.depositHeld || b.insuranceDepositAmount);
+
+    const extraRows = [
+      b.handoverOdometer != null ? ['เลขไมล์ตอนรับรถ', `${Number(b.handoverOdometer).toLocaleString('th-TH')} กม.`] : null,
+      clean(b.handoverFuelLevel) ? ['ระดับแบต / น้ำมัน', clean(b.handoverFuelLevel)] : null,
+      depositHeld > 0 ? ['เงินประกันรถ (ถือไว้ระหว่างเช่า)', baht(depositHeld)] : null,
+      clean(b.handoverNote) ? ['หมายเหตุสภาพรถ', clean(b.handoverNote)] : null,
+    ].filter(Boolean);
+
+    node.innerHTML = `
+      <div class="portal-handover-return-box">
+        <div class="portal-handover-return-main">
+          <span class="portal-handover-badge">${b.status === 'returned' || b.status === 'closed' ? 'คืนรถเรียบร้อย' : 'รับรถเรียบร้อย · กำลังเช่า'} · รูปสภาพรถ ${photos.length} รูป</span>
+          <h3>${esc(vehicleName)}${plate ? ' · ทะเบียน ' + esc(plate) : ''}</h3>
+          <dl class="portal-handover-dl">
+            <div><dt>วัน-เวลารับรถ</dt><dd>${esc(pickupText)}</dd></div>
+            <div class="is-highlight"><dt>กำหนดคืนรถ</dt><dd><strong>${esc(returnText)}</strong></dd></div>
+            <div class="is-highlight"><dt>สถานที่คืนรถ</dt><dd><strong>${esc(returnLocation)}</strong></dd></div>
+            ${extraRows.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}
+          </dl>
+        </div>
+        <div class="portal-handover-return-actions">
+          <a href="${esc(phoneHref)}" class="btn btn-gold btn-sm">โทรหาร้าน (${esc(phone)})</a>
+          <a href="https://line.me/R/oaMessage/%40603cjcmq" target="_blank" rel="noopener noreferrer" class="btn btn-outline-navy btn-sm">แชต LINE ร้าน</a>
+        </div>
+      </div>
+      <div class="portal-handover-gallery" role="list" aria-label="รูปสภาพรถตอนรับรถ">
+        ${photos.map((p, idx) => `
+          <figure class="portal-handover-item" role="listitem">
+            <button type="button" class="portal-handover-thumb" data-handover-open-idx="${idx}" aria-label="ดูรูปสภาพรถรูปที่ ${idx + 1}${p.caption ? ' ' + esc(p.caption) : ''} เต็มจอ">
+              <img src="${esc(p.url)}" alt="${esc(p.caption || 'รูปสภาพรถตอนรับ ' + (idx + 1))}" loading="lazy">
+            </button>
+            <figcaption>
+              <strong>${esc(p.caption || 'มุมที่ ' + (idx + 1))}</strong>
+              ${p.createdAt ? `<small>${esc(thaiDateTime(p.createdAt))}</small>` : ''}
+            </figcaption>
+          </figure>`).join('')}
+      </div>
+      <p class="portal-handover-tip">แตะที่รูปภาพใดก็ได้เพื่อขยายดูสภาพรถเต็มหน้าจอ · ระบบจะแจ้งเตือนก่อนถึงกำหนดคืนรถ 1 ชั่วโมง (ยกเว้นกรณีคืนรถก่อนกำหนด)</p>`;
+  }
+
+  let lightboxIdx = -1;
+
+  function ensureLightboxEl() {
+    let box = $('#handover-lightbox');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'handover-lightbox';
+    box.className = 'portal-lightbox';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'ดูรูปสภาพรถเต็มจอ');
+    box.hidden = true;
+    box.innerHTML = `
+      <div class="portal-lightbox-backdrop" data-lightbox-close></div>
+      <div class="portal-lightbox-panel">
+        <div class="portal-lightbox-bar">
+          <span class="portal-lightbox-counter" id="portal-lightbox-counter">1 / 1</span>
+          <button type="button" class="portal-lightbox-close" data-lightbox-close aria-label="ปิดรูปขยาย">ปิด ✕</button>
+        </div>
+        <div class="portal-lightbox-stage">
+          <button type="button" class="portal-lightbox-nav is-prev" data-lightbox-prev aria-label="รูปก่อนหน้า">‹</button>
+          <img id="portal-lightbox-img" src="" alt="รูปสภาพรถตอนรับ">
+          <button type="button" class="portal-lightbox-nav is-next" data-lightbox-next aria-label="รูปถัดไป">›</button>
+        </div>
+        <p class="portal-lightbox-caption" id="portal-lightbox-caption"></p>
+      </div>`;
+    document.body.appendChild(box);
+    return box;
+  }
+
+  function renderLightboxImage() {
+    const photos = handoverPhotosList();
+    const box = ensureLightboxEl();
+    if (!photos.length || lightboxIdx < 0) {
+      box.hidden = true;
+      document.body.style.overflow = '';
+      return;
+    }
+    lightboxIdx = ((lightboxIdx % photos.length) + photos.length) % photos.length;
+    const item = photos[lightboxIdx];
+    const img = $('#portal-lightbox-img', box);
+    const counter = $('#portal-lightbox-counter', box);
+    const caption = $('#portal-lightbox-caption', box);
+    if (img) {
+      img.src = item.url;
+      img.alt = item.caption || `รูปสภาพรถตอนรับ ${lightboxIdx + 1}`;
+    }
+    if (counter) counter.textContent = `${lightboxIdx + 1} / ${photos.length}`;
+    if (caption) caption.textContent = [item.caption || `มุมที่ ${lightboxIdx + 1}`, item.createdAt ? thaiDateTime(item.createdAt) : ''].filter(Boolean).join(' · ');
+    const multi = photos.length > 1;
+    const prevBtn = $('[data-lightbox-prev]', box);
+    const nextBtn = $('[data-lightbox-next]', box);
+    if (prevBtn) prevBtn.hidden = !multi;
+    if (nextBtn) nextBtn.hidden = !multi;
+    box.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function openHandoverLightbox(idx) {
+    lightboxIdx = Math.max(0, Number(idx) || 0);
+    renderLightboxImage();
+  }
+
+  function closeHandoverLightbox() {
+    lightboxIdx = -1;
+    const box = $('#handover-lightbox');
+    if (box) box.hidden = true;
+    document.body.style.overflow = '';
+  }
+
   function renderOverview() {
     const d = state.data;
     const b = d.booking;
@@ -697,15 +853,21 @@
     const insuranceAmount = Math.max(0, num(b.insuranceDepositAmount));
     const paidAmount = Math.max(0, num(b.paidAmount));
     const pickupBalance = num(b.pickupBalance ?? b.balanceDueOnPickup);
+    const handoverPhotos = handoverPhotosList();
+    const returnLocation = clean(b.returnLocation || (d.settings && (d.settings.returnLocation || d.settings.address)), '');
+    const handoverBanner = handoverPhotos.length
+      ? `<div class="portal-notice portal-notice--handover"><p><strong>รูปสภาพรถตอนรับรถ (${handoverPhotos.length} รูป) พร้อมให้ตรวจสอบแล้ว</strong>${returnLocation ? ' · จุดคืนรถ: ' + esc(returnLocation) : ''}</p><button type="button" class="btn btn-gold btn-sm" data-workflow-tab="handover">เปิดดูรูปสภาพรถ</button></div>`
+      : '';
     const rows = [
       ['เลขอ้างอิงการจอง', clean(b.ref, '—')],
       ['รถที่จัดให้', vehicleName],
       ['วันรับรถ', thaiDateLong(b.pickupDate) + (b.pickupTime ? ' · ' + b.pickupTime + ' น.' : '')],
       ['วันคืนรถ', thaiDateLong(b.returnDate) + (b.returnTime ? ' · ' + b.returnTime + ' น.' : '')],
+      ...(returnLocation ? [['สถานที่คืนรถ', returnLocation]] : []),
       ['จังหวัดปลายทาง', clean(b.destinationProvinceName, '—') + (clean(b.destinationZoneLabel, '') ? ' · ' + clean(b.destinationZoneLabel, '') : '')],
       ['ผู้จอง', clean(cust.name || b.customerName, '—') + (clean(cust.phone || b.customerPhone, '') ? ' · ' + clean(cust.phone || b.customerPhone, '') : '')],
     ];
-    node.innerHTML = `${notice}
+    node.innerHTML = `${notice}${handoverBanner}
       <div class="portal-overview-grid">
         <div class="portal-overview-block">
           <h3>สรุปการเดินทาง</h3>
@@ -2651,6 +2813,36 @@
         resetIdentityImage(identityRemove.getAttribute('data-identity-remove') || 'identity');
         return;
       }
+      const openPhotoBtn = target.closest('[data-handover-open-idx]');
+      if (openPhotoBtn) {
+        event.preventDefault();
+        openHandoverLightbox(Number(openPhotoBtn.getAttribute('data-handover-open-idx') || 0));
+        return;
+      }
+      if (target.closest('[data-lightbox-close]')) {
+        event.preventDefault();
+        closeHandoverLightbox();
+        return;
+      }
+      if (target.closest('[data-lightbox-prev]')) {
+        event.preventDefault();
+        lightboxIdx -= 1;
+        renderLightboxImage();
+        return;
+      }
+      if (target.closest('[data-lightbox-next]')) {
+        event.preventDefault();
+        lightboxIdx += 1;
+        renderLightboxImage();
+        return;
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (lightboxIdx < 0) return;
+      if (event.key === 'Escape') closeHandoverLightbox();
+      else if (event.key === 'ArrowLeft') { lightboxIdx -= 1; renderLightboxImage(); }
+      else if (event.key === 'ArrowRight') { lightboxIdx += 1; renderLightboxImage(); }
     });
 
     document.addEventListener('submit', (event) => {

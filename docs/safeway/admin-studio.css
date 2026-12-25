@@ -2012,3 +2012,175 @@ button.studio-kpi:hover {
 @media (max-width: 640px) {
   .studio-role-grid { grid-template-columns: 1fr; }
 }
+
+/* Handover photo capture & inspection panel (v8.1) */
+.handover-box {
+  margin: 14px 0 18px;
+  border: 1.5px solid rgba(181, 138, 62, 0.45);
+  background: linear-gradient(180deg, rgba(181, 138, 62, 0.06), rgba(11, 27, 50, 0.02));
+  border-radius: 16px;
+  padding: 16px 18px;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+}
+.handover-box.is-spotlight {
+  border-color: #b58a3e;
+  box-shadow: 0 0 0 4px rgba(181, 138, 62, 0.28);
+}
+.handover-box-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.handover-box-head h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+}
+.handover-count-pill {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.handover-count-pill.is-req { background: #fef3c7; color: #92400e; }
+.handover-count-pill.is-ready { background: #dcfce7; color: #166534; }
+.handover-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.handover-preset-btn {
+  border: 1px solid rgba(11, 27, 50, 0.16);
+  background: #ffffff;
+  color: #0b1b32;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.handover-preset-btn:hover { border-color: #b58a3e; color: #8c6420; }
+.handover-upload-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.handover-caption-input {
+  flex: 1 1 200px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid rgba(11, 27, 50, 0.18);
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+.handover-file-btn { position: relative; overflow: hidden; cursor: pointer; }
+.handover-file-btn input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.handover-upload-msg {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0b1b32;
+}
+.handover-upload-msg.is-error { color: #b91c1c; }
+.handover-photo-empty {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1.5px dashed rgba(181, 138, 62, 0.55);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 13.5px;
+  color: #7c5b1f;
+  background: rgba(254, 249, 235, 0.65);
+}
+.handover-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 10px;
+  margin: 12px 0 14px;
+}
+.handover-photo-card {
+  margin: 0;
+  border: 1px solid rgba(11, 27, 50, 0.12);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+}
+.handover-photo-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  background: #f3f4f6;
+  cursor: pointer;
+}
+.handover-photo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.handover-photo-card figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #334155;
+}
+.handover-photo-card figcaption span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.handover-photo-del {
+  border: 0;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.handover-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.handover-timing-banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+.handover-timing-banner.is-scheduled { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; }
+.handover-timing-banner.is-now { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.handover-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.handover-lock-hint { font-size: 12.5px; color: #92400e; font-weight: 600; }
+.handover-early-return-note { margin: 0 0 8px; font-size: 13px; color: #065f46; }
+.handover-meta-line { margin: 0 0 10px; font-size: 13px; color: #475569; }
+@media (max-width: 640px) {
+  .handover-fields-grid { grid-template-columns: 1fr; }
+  .handover-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

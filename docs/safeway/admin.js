@@ -470,7 +470,10 @@
   // the URL into sessionStorage and exposes hadAdminToken; only then does Admin unlock itself.
   function openDeepLinkedBooking() {
     try {
-      const ref = String(new URLSearchParams(location.search).get('ref') || '').trim();
+      const sp = new URLSearchParams(location.search);
+      const ref = String(sp.get('ref') || '').trim();
+      const modal = String(sp.get('modal') || '').trim().toLowerCase();
+      if (modal) state.pendingDeepLinkModal = modal;
       if (!ref) return;
       const found = findBookingByRefOrId(ref);
       try { history.replaceState(null, '', location.pathname + location.search + '#bookings'); } catch (error) { /* ignore */ }
@@ -3572,6 +3575,327 @@
     }
   }
 
+  const HANDOVER_ANGLE_PRESETS = ['ด้านหน้ารถ', 'ด้านหลังรถ', 'ข้างซ้าย', 'ข้างขวา', 'หน้าปัดไมล์/แบต', 'ภายในห้องโดยสาร'];
+
+  function handoverPhotosFor(b) {
+    if (!b || !Array.isArray(b.handoverPhotos)) return [];
+    return b.handoverPhotos.filter((p) => p && p.url && (p.stage || 'handover') === 'handover');
+  }
+
+  function bookingPickupMs(b) {
+    if (!b) return NaN;
+    if (Number.isFinite(Number(b.pickupTs)) && Number(b.pickupTs) > 0) return Number(b.pickupTs);
+    const d = String(b.pickup || b.pickupDate || '').trim();
+    const t = String(b.pickupTime || '09:00').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return NaN;
+    return Date.parse(`${d}T${/^\d{2}:\d{2}$/.test(t) ? t : '09:00'}:00+07:00`);
+  }
+
+  function focusHandoverSection(noticeText) {
+    const sec = el.bookingBody ? el.bookingBody.querySelector('[data-handover-section]') : null;
+    if (sec) {
+      sec.classList.remove('is-spotlight');
+      void sec.offsetWidth;
+      sec.classList.add('is-spotlight');
+      try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (error) { /* ignore */ }
+    }
+    if (noticeText) {
+      showBookingActionMsg(noticeText, 'danger');
+      toast(noticeText);
+    }
+  }
+
+  function compressHandoverImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('อ่านไฟล์รูปไม่สำเร็จ'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('ไฟล์นี้ไม่ใช่รูปภาพที่รองรับ'));
+        img.onload = () => {
+          const maxSide = 1400;
+          let w = img.naturalWidth || img.width || 1200;
+          let h = img.naturalHeight || img.height || 900;
+          if (w > maxSide || h > maxSide) {
+            const ratio = Math.min(maxSide / w, maxSide / h);
+            w = Math.max(1, Math.round(w * ratio));
+            h = Math.max(1, Math.round(h * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) { resolve(String(reader.result || '')); return; }
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function handoverSectionHtml(b) {
+    if (!b || !['confirmed', 'picked_up', 'returned', 'closed'].includes(b.status)) return '';
+    const photos = handoverPhotosFor(b);
+    const count = photos.length;
+    const isConfirmed = b.status === 'confirmed';
+    const isPickedUp = b.status === 'picked_up';
+    const defaultReturnLoc = String(b.returnLocation || (lineState.bootstrap && lineState.bootstrap.settings && lineState.bootstrap.settings.returnLocation) || (state.db.settings && state.db.settings.returnLocation) || (state.db.settings && state.db.settings.address) || '').trim();
+    const pickupMs = bookingPickupMs(b);
+    const beforePickup = Number.isFinite(pickupMs) && Date.now() < pickupMs;
+    const pickupTimeLabel = `${thaiDateLong(b.pickup)}${b.pickupTime ? ' เวลา ' + b.pickupTime + ' น.' : ''}`;
+
+    const galleryHtml = count
+      ? `<div class="handover-photo-grid">${photos.map((p, idx) => `
+          <figure class="handover-photo-card" data-handover-photo-id="${esc(p.id || String(idx))}">
+            <button type="button" class="handover-photo-thumb" data-open-image-preview data-image-url="${esc(p.url)}" data-image-title="รูปสภาพรถตอนรับ #${idx + 1}${p.caption ? ' · ' + esc(p.caption) : ''}" data-image-meta="${esc(b.ref + (p.createdAt ? ' · ' + thaiDateTime(p.createdAt) : ''))}">
+              <img src="${esc(p.url)}" alt="${esc(p.caption || 'รูปสภาพรถตอนรับ ' + (idx + 1))}" loading="lazy">
+            </button>
+            <figcaption>
+              <span>${esc(p.caption || 'มุมที่ ' + (idx + 1))}</span>
+              ${isConfirmed ? `<button type="button" class="handover-photo-del" data-delete-handover-photo="${esc(p.id || '')}" aria-label="ลบรูปที่ ${idx + 1}">ลบ</button>` : ''}
+            </figcaption>
+          </figure>`).join('')}</div>`
+      : `<div class="handover-photo-empty">ยังไม่มีรูปสภาพรถก่อนส่งมอบ — ถ่ายอย่างน้อย 1 รูป (รอบคัน / หน้าปัดไมล์ / ภายใน) เพื่อปลดล็อกปุ่มส่งมอบรถ</div>`;
+
+    if (isConfirmed) {
+      const canConfirm = count >= 1;
+      const timingBanner = beforePickup
+        ? `<div class="handover-timing-banner is-scheduled"><strong>ส่งหาลูกค้าตรงเวลานัดอัตโนมัติ:</strong> แอดมินถ่ายรูปและกดยืนยันล่วงหน้าได้ทันที ระบบจะส่งการ์ดรับรถพร้อมรูปให้ลูกค้าอัตโนมัติในวันที่ <strong>${esc(pickupTimeLabel)}</strong></div>`
+        : `<div class="handover-timing-banner is-now"><strong>ถึงเวลานัดรับรถแล้ว:</strong> เมื่อกดยืนยัน ระบบจะส่งการ์ดรับรถพร้อมรูปสภาพรถและกำหนดคืนให้ลูกค้าทาง LINE ทันที</div>`;
+
+      return `<section class="detail-box handover-box" id="booking-handover-section" data-handover-section>
+        <div class="handover-box-head">
+          <div>
+            <p class="eyebrow">ขั้นตอนส่งมอบรถ · HANDOVER INSPECTION</p>
+            <h3>ถ่ายรูปสภาพรถก่อนส่งมอบ <span class="handover-count-pill ${canConfirm ? 'is-ready' : 'is-req'}">${count} / 10 รูป · ${canConfirm ? 'พร้อมส่งมอบ' : 'บังคับขั้นต่ำ 1 รูป'}</span></h3>
+          </div>
+        </div>
+        <div class="handover-upload-bar">
+          <div class="handover-presets" role="group" aria-label="เลือกมุมถ่ายด่วน">
+            ${HANDOVER_ANGLE_PRESETS.map((lbl) => `<button type="button" class="handover-preset-btn" data-handover-angle="${esc(lbl)}">${esc(lbl)}</button>`).join('')}
+          </div>
+          <div class="handover-upload-controls">
+            <input type="text" class="handover-caption-input" id="handover-caption-input" maxlength="120" placeholder="คำบรรยายมุมถ่าย (ไม่บังคับ) เช่น ด้านหน้ารถ">
+            <label class="btn btn-gold btn-sm handover-file-btn">
+              <span>ถ่ายรูปด้วยกล้อง</span>
+              <input type="file" accept="image/*" capture="environment" data-handover-photo-input ${count >= 10 ? 'disabled' : ''}>
+            </label>
+            <label class="btn btn-outline-navy btn-sm handover-file-btn">
+              <span>เลือกหลายรูปจากคลัง</span>
+              <input type="file" accept="image/*" multiple data-handover-photo-input ${count >= 10 ? 'disabled' : ''}>
+            </label>
+          </div>
+          <p class="handover-upload-msg" id="handover-upload-msg" role="status" hidden></p>
+        </div>
+        ${galleryHtml}
+        <form id="booking-handover-form" class="handover-confirm-form" novalidate>
+          <div class="handover-fields-grid">
+            <label class="admin-field"><span>เลขไมล์ตอนรับรถ (กม.)</span><input name="odometer" type="number" min="0" step="1" inputmode="numeric" value="${b.handoverOdometer != null ? esc(String(b.handoverOdometer)) : ''}" placeholder="เช่น 24580"></label>
+            <label class="admin-field"><span>ระดับแบต EV / น้ำมัน</span><input name="fuelLevel" type="text" maxlength="60" value="${esc(b.handoverFuelLevel || '')}" placeholder="เช่น แบต 100% หรือ เต็มถัง"></label>
+            <label class="admin-field admin-field--full"><span>สถานที่คืนรถ (แสดงใน Flex ให้ลูกค้า)</span><input name="returnLocation" type="text" maxlength="300" value="${esc(defaultReturnLoc)}" placeholder="เช่น หน้าร้าน Safeway หรือสนามบินสุวรรณภูมิ"></label>
+            <label class="admin-field admin-field--full"><span>หมายเหตุสภาพรถตอนส่งมอบ</span><input name="handoverNote" type="text" maxlength="300" value="${esc(b.handoverNote || '')}" placeholder="เช่น รอบคันปกติ ยางอะไหล่ครบ กุญแจ 1 ดอก"></label>
+          </div>
+          ${timingBanner}
+          <div class="handover-confirm-actions">
+            <button type="submit" class="btn btn-gold" id="btn-confirm-handover" data-confirm-handover ${canConfirm ? '' : 'disabled'}>ยืนยันส่งมอบรถให้ลูกค้า (${count} รูป)</button>
+            ${canConfirm ? '' : '<span class="handover-lock-hint">กรุณาถ่ายหรือแนบรูปรถอย่างน้อย 1 รูปเพื่อเปิดปุ่มยืนยันส่งมอบรถ</span>'}
+          </div>
+        </form>
+      </section>`;
+    }
+
+    const deliveryStatusText = b.customerHandoverSentAt
+      ? `ส่งการ์ดรับรถพร้อมรูปให้ลูกค้าแล้ว · ${thaiDateTime(b.customerHandoverSentAt)}`
+      : (isPickedUp ? `บันทึกส่งมอบแล้ว · รอส่งการ์ดรับรถพร้อมรูปให้ลูกค้าอัตโนมัติเวลา ${pickupTimeLabel}` : 'เสร็จสิ้นขั้นตอนรับ–คืนรถแล้ว');
+    const metaBits = [
+      b.handoverOdometer != null ? `เลขไมล์ ${Number(b.handoverOdometer).toLocaleString('th-TH')} กม.` : '',
+      b.handoverFuelLevel ? `พลังงาน ${b.handoverFuelLevel}` : '',
+      defaultReturnLoc ? `จุดคืนรถ: ${defaultReturnLoc}` : '',
+      b.handoverNote ? `หมายเหตุ: ${b.handoverNote}` : '',
+    ].filter(Boolean);
+
+    return `<section class="detail-box handover-box handover-box--done" id="booking-handover-section" data-handover-section>
+      <div class="handover-box-head">
+        <div>
+          <p class="eyebrow">หลักฐานสภาพรถตอนส่งมอบ · ${count} รูป</p>
+          <h3>${esc(deliveryStatusText)}</h3>
+        </div>
+        ${isPickedUp ? `<button type="button" class="btn btn-gold btn-sm" ${b.serverSynced ? `data-line-booking-action="return_car" data-booking-id="${esc(b.id)}"` : 'data-status-action="returned"'}>ยืนยันรับรถคืนแล้ว</button>` : ''}
+      </div>
+      ${isPickedUp ? '<p class="handover-early-return-note">หากลูกค้าคืนรถก่อนกำหนด กด “ยืนยันรับรถคืนแล้ว” ได้ทันที ระบบจะยกเลิกแจ้งเตือนก่อนคืนรถ 1 ชม. ให้ลูกค้าอัตโนมัติ</p>' : ''}
+      ${metaBits.length ? `<p class="handover-meta-line">${esc(metaBits.join(' · '))}</p>` : ''}
+      ${galleryHtml}
+    </section>`;
+  }
+
+  async function handleHandoverPhotoUpload(input) {
+    const files = Array.from(input.files || []);
+    input.value = '';
+    if (!files.length) return;
+    const b = bookingById(state.openBookingId);
+    if (!b) return;
+    const msgEl = $('#handover-upload-msg', el.bookingBody);
+    const setMsg = (text, tone) => {
+      if (!msgEl) return;
+      msgEl.hidden = !text;
+      msgEl.textContent = text || '';
+      msgEl.className = 'handover-upload-msg' + (tone ? ' is-' + tone : '');
+    };
+    const existingCount = handoverPhotosFor(b).length;
+    const room = Math.max(0, 10 - existingCount);
+    if (room <= 0) {
+      setMsg('แนบรูปครบสูงสุด 10 รูปแล้ว หากต้องการเพิ่มกรุณาลบรูปเก่าออกก่อน', 'error');
+      return;
+    }
+    const chosen = files.slice(0, room);
+    const captionInput = $('#handover-caption-input', el.bookingBody);
+    const caption = captionInput ? String(captionInput.value || '').trim() : '';
+    setMsg(`กำลังย่อและอัปโหลดรูปสภาพรถ ${chosen.length} รูป…`, 'info');
+    let compressed;
+    try {
+      compressed = [];
+      for (const file of chosen) {
+        const dataUrl = await compressHandoverImage(file);
+        compressed.push({ imageBase64: dataUrl, caption });
+      }
+    } catch (error) {
+      setMsg((error && error.message) || 'ไม่สามารถประมวลผลไฟล์รูปภาพได้', 'error');
+      return;
+    }
+
+    if (b.serverSynced && LineBridge && LineBridge.enabled && LineBridge.hasAdminKey()) {
+      const target = b.serverRef || b.ref;
+      let res;
+      try {
+        res = await LineBridge.uploadHandoverPhotos(target, { stage: 'handover', photos: compressed });
+      } catch (error) {
+        res = { ok: false, error: 'อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่' };
+      }
+      if (!res || !res.ok) {
+        setMsg((res && res.error) || 'อัปโหลดรูปไม่สำเร็จ กรุณาลองใหม่', 'error');
+        toast((res && res.error) || 'อัปโหลดรูปไม่สำเร็จ');
+        return;
+      }
+      b.handoverPhotos = Array.isArray(res.photos) ? res.photos : [];
+      b.handoverPhotoCount = Number(res.photoCount || b.handoverPhotos.length);
+      updateBootstrapBooking({ id: b.id, ref: b.ref, handoverPhotos: b.handoverPhotos, handoverPhotoCount: b.handoverPhotoCount });
+      try { Store.save(state.db); } catch (error) { /* keep in memory */ }
+      renderBookingDetail(b.id);
+      toast(`อัปโหลดรูปสภาพรถแล้ว (${b.handoverPhotoCount} รูป)`);
+      return;
+    }
+
+    // Local preview fallback when offline
+    const now = Store.nowIso();
+    b.handoverPhotos = Array.isArray(b.handoverPhotos) ? b.handoverPhotos : [];
+    compressed.forEach((item, i) => {
+      b.handoverPhotos.push({
+        id: 'local-hp-' + Date.now().toString(36) + '-' + i,
+        stage: 'handover',
+        mimeType: 'image/jpeg',
+        caption: item.caption || '',
+        createdAt: now,
+        url: item.imageBase64,
+      });
+    });
+    b.handoverPhotoCount = handoverPhotosFor(b).length;
+    try { Store.save(state.db); } catch (error) { /* ignore */ }
+    renderBookingDetail(b.id);
+    toast(`แนบรูปสภาพรถในโหมดพรีวิวแล้ว (${b.handoverPhotoCount} รูป)`);
+  }
+
+  async function handleDeleteHandoverPhoto(photoId) {
+    const b = bookingById(state.openBookingId);
+    if (!b || !photoId) return;
+    if (b.serverSynced && LineBridge && LineBridge.enabled && LineBridge.hasAdminKey()) {
+      const target = b.serverRef || b.ref;
+      let res;
+      try { res = await LineBridge.deleteHandoverPhoto(target, photoId); }
+      catch (error) { res = { ok: false, error: 'ลบรูปไม่สำเร็จ' }; }
+      if (!res || !res.ok) {
+        toast((res && res.error) || 'ลบรูปไม่สำเร็จ');
+        return;
+      }
+      b.handoverPhotos = Array.isArray(res.photos) ? res.photos : [];
+      b.handoverPhotoCount = Number(res.photoCount || b.handoverPhotos.length);
+      updateBootstrapBooking({ id: b.id, ref: b.ref, handoverPhotos: b.handoverPhotos, handoverPhotoCount: b.handoverPhotoCount });
+      try { Store.save(state.db); } catch (error) { /* ignore */ }
+      renderBookingDetail(b.id);
+      toast('ลบรูปสภาพรถแล้ว');
+      return;
+    }
+    b.handoverPhotos = (b.handoverPhotos || []).filter((p) => p && String(p.id) !== String(photoId));
+    b.handoverPhotoCount = handoverPhotosFor(b).length;
+    try { Store.save(state.db); } catch (error) { /* ignore */ }
+    renderBookingDetail(b.id);
+    toast('ลบรูปสภาพรถแล้ว');
+  }
+
+  async function handleConfirmHandoverForm(form) {
+    const b = bookingById(state.openBookingId);
+    if (!b) return;
+    const photos = handoverPhotosFor(b);
+    if (photos.length < 1) {
+      focusHandoverSection('กรุณาถ่ายหรือแนบรูปรถอย่างน้อย 1 รูปก่อนยืนยันส่งมอบรถ');
+      return;
+    }
+    const val = (name) => (form.elements[name] ? String(form.elements[name].value || '').trim() : '');
+    const odometerRaw = val('odometer');
+    const odometer = odometerRaw !== '' && Number.isFinite(Number(odometerRaw)) ? Math.max(0, Math.round(Number(odometerRaw))) : null;
+    const fuelLevel = val('fuelLevel');
+    const returnLocation = val('returnLocation');
+    const handoverNote = val('handoverNote');
+
+    if (b.serverSynced && LineBridge && LineBridge.enabled && LineBridge.hasAdminKey()) {
+      const submitBtn = $('#btn-confirm-handover', form);
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'กำลังยืนยันส่งมอบรถ…'; }
+      const target = b.serverRef || b.ref;
+      let res;
+      try {
+        res = await LineBridge.bookingAction(target, {
+          action: 'handover',
+          depositHeld: true,
+          odometer,
+          fuelLevel,
+          returnLocation,
+          handoverNote,
+          note: handoverNote,
+        });
+      } catch (error) {
+        res = { ok: false, error: 'เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาลองใหม่' };
+      }
+      if (!res || !res.ok) {
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = `ยืนยันส่งมอบรถให้ลูกค้า (${photos.length} รูป)`; }
+        showBookingActionMsg((res && res.error) || 'ยืนยันส่งมอบรถไม่สำเร็จ', 'danger');
+        toast((res && res.error) || 'ยืนยันส่งมอบรถไม่สำเร็จ');
+        return;
+      }
+      if (res.booking) {
+        const updated = mergeWorkerBooking(res.booking, b);
+        updateBootstrapBooking(res.booking);
+        try { Store.save(state.db); } catch (error) { /* ignore */ }
+        renderAll();
+        if (updated) {
+          renderBookingDetail(updated.id);
+          showBookingActionMsg(res.adminReplyText || 'บันทึกส่งมอบรถเรียบร้อยแล้ว', 'success');
+        }
+      }
+      toast(res.customerHandoverScheduled ? 'บันทึกส่งมอบรถแล้ว · ระบบจะส่งการ์ดพร้อมรูปให้ลูกค้าตรงเวลานัด' : 'ส่งมอบรถและแจ้งลูกค้าพร้อมรูปเรียบร้อย');
+      return;
+    }
+
+    // Local preview fallback
+    b.handoverOdometer = odometer;
+    b.handoverFuelLevel = fuelLevel;
+    b.returnLocation = returnLocation;
+    b.handoverNote = handoverNote;
+    setBookingStatus(b.id, 'picked_up');
+  }
+
   function renderBookingDetail(id) {
     const b = bookingById(id);
     if (!b) { closeDialog(el.bookingDialog); return; }
@@ -3628,6 +3952,7 @@
         <button type="button" class="btn btn-outline-navy btn-sm" data-open-doc="contract" data-doc-booking="${esc(b.id)}">สัญญาเช่า${conCount ? ' (' + conCount + ')' : ''}</button>
       </div>
       ${lineQuickBarHtml(b, { key: 'booking' })}
+      ${handoverSectionHtml(b)}
 
       <div class="detail-grid">
         <section class="detail-box">
@@ -3882,6 +4207,10 @@
     if (!bookingById(id)) return;
     renderBookingDetail(id);
     openDialog(el.bookingDialog);
+    if (state.pendingDeepLinkModal === 'handover') {
+      state.pendingDeepLinkModal = '';
+      window.setTimeout(() => focusHandoverSection(''), 80);
+    }
   }
 
   // ---------- MANUAL BOOKING FORM ----------
@@ -4838,6 +5167,7 @@
           <label class="admin-field"><span>LINE ID ร้าน</span><input name="lineId" type="text" maxlength="60" value="${esc(s.lineId || '')}"></label>
           <label class="admin-field admin-field--full"><span>ลิงก์ Facebook</span><input name="facebook" type="url" maxlength="160" value="${esc(s.facebook || '')}"></label>
           <label class="admin-field admin-field--full"><span>ที่อยู่ร้าน (สำหรับเอกสาร)</span><textarea name="address" rows="2" maxlength="200" placeholder="เว้นว่างได้ เอกสารจะไม่แสดงที่อยู่">${esc(s.address || '')}</textarea></label>
+          <label class="admin-field admin-field--full"><span>สถานที่คืนรถเริ่มต้น (แสดงในการ์ด LINE ลูกค้า)</span><input name="returnLocation" type="text" maxlength="300" value="${esc(s.returnLocation || '')}" placeholder="เช่น หน้าร้าน Safeway หรือสนามบินสุวรรณภูมิ (เว้นว่างจะใช้ที่อยู่ร้าน)"></label>
           <label class="admin-field admin-field--full"><span>ข้อความช่องทางชำระเงิน (แสดงในบิล)</span><textarea name="paymentNote" rows="2" maxlength="240" placeholder="เช่น ชื่อบัญชี / เลขบัญชี / พร้อมเพย์ (กรอกเองก่อนใช้จริง)">${esc(s.paymentNote || '')}</textarea></label>
           <label class="admin-field"><span>เงินประกันเริ่มต้น (บาท)</span><input name="defaultDeposit" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(s.defaultDeposit) || 0}"></label>
           <label class="admin-field"><span>เวลาเตรียมรถ / บัฟเฟอร์กันคิว (นาที)</span><input name="bufferMinutes" type="number" min="0" step="5" inputmode="numeric" value="${Number(s.bufferMinutes) || 0}"></label>
@@ -4904,6 +5234,7 @@
     s.lineId = get('lineId').trim();
     s.facebook = get('facebook').trim();
     s.address = get('address').trim();
+    s.returnLocation = get('returnLocation').trim();
     s.paymentNote = get('paymentNote').trim();
     s.defaultDeposit = Math.max(0, Number(get('defaultDeposit')) || 0);
     s.bufferMinutes = Math.max(0, Math.round(buffer));
@@ -5370,6 +5701,17 @@
       insuranceDepositStatus: insuranceStatus || String(base.insuranceDepositStatus || ''),
       depositHeld: depositHeldAmount,
       depositRefundAmount,
+      handoverPhotos: Array.isArray(raw.handoverPhotos) ? raw.handoverPhotos : (Array.isArray(base.handoverPhotos) ? base.handoverPhotos : []),
+      handoverPhotoCount: Number.isFinite(Number(raw.handoverPhotoCount))
+        ? Number(raw.handoverPhotoCount)
+        : (Array.isArray(raw.handoverPhotos) ? raw.handoverPhotos.filter((p) => !p.stage || p.stage === 'handover').length : Number(base.handoverPhotoCount || 0)),
+      handoverReadyAt: raw.handoverReadyAt || base.handoverReadyAt || null,
+      customerHandoverSentAt: raw.customerHandoverSentAt || base.customerHandoverSentAt || null,
+      handoverOdometer: raw.handoverOdometer !== undefined ? raw.handoverOdometer : (base.handoverOdometer ?? null),
+      handoverFuelLevel: String(raw.handoverFuelLevel ?? base.handoverFuelLevel ?? ''),
+      handoverNote: String(raw.handoverNote ?? base.handoverNote ?? ''),
+      returnLocation: String(raw.returnLocation ?? base.returnLocation ?? ''),
+      returnNote: String(raw.returnNote ?? base.returnNote ?? ''),
     };
   }
 
@@ -5402,6 +5744,10 @@
     const serverSettings = boot.settings && typeof boot.settings === 'object' ? boot.settings : null;
     if (serverSettings && serverSettings.provincePricing) {
       state.db.settings.provincePricing = Store.normalizeProvincePricing(serverSettings.provincePricing);
+      settingsChanged = true;
+    }
+    if (serverSettings && typeof serverSettings.returnLocation === 'string') {
+      state.db.settings.returnLocation = serverSettings.returnLocation;
       settingsChanged = true;
     }
     state.db.vehicles = Array.isArray(state.db.vehicles) ? state.db.vehicles : [];
@@ -5638,6 +5984,10 @@
       return;
     }
     const linked = typeof LineBridge.getLinkedBooking === 'function' ? LineBridge.getLinkedBooking(booking.ref) : null;
+    if (actionKey === 'handover' && handoverPhotosFor(booking).length < 1) {
+      focusHandoverSection('กรุณาถ่ายหรือแนบรูปสภาพรถอย่างน้อย 1 รูปในกล่องส่งมอบรถด้านล่างก่อนยืนยัน');
+      return;
+    }
     const target = booking.serverRef || (linked && linked.serverRef) || booking.ref;
     const original = btn.textContent;
     btn.disabled = true;
@@ -5965,6 +6315,7 @@
         holdMinutes: server.holdMinutes ?? '',
         liffId: server.liffId || '',
         webBaseUrl: server.webBaseUrl || '',
+        returnLocation: server.returnLocation || local.returnLocation || '',
         paymentNote: server.paymentNote || '',
         lineBasicId: server.lineBasicId || '',
         shopName: server.shopName || '',
@@ -5981,6 +6332,7 @@
       holdMinutes: local.holdMinutes ?? '',
       liffId: '',
       webBaseUrl: '',
+      returnLocation: local.returnLocation || '',
       paymentNote: local.paymentNote || '',
       lineBasicId: '',
       shopName: local.shopName || '',
@@ -6010,6 +6362,7 @@
           <label class="admin-field"><span>เวลากันคิว (นาที)</span><input id="line-hold-minutes" name="holdMinutes" type="number" min="1" step="1" inputmode="numeric" value="${esc(String(v.holdMinutes))}"></label>
           <label class="admin-field"><span>LIFF ID (ถ้าเปิดใช้ LINE Login)</span><input id="line-liff-id" name="liffId" type="text" maxlength="160" value="${esc(v.liffId)}" placeholder="เช่น 1234567890-AbCdEfGh"></label>
           <label class="admin-field admin-field--full"><span>URL หน้าเว็บลูกค้า (ใช้สร้างลิงก์ใน Flex)</span><input id="line-web-base-url" name="webBaseUrl" type="url" maxlength="500" value="${esc(v.webBaseUrl)}" placeholder="https://basssg.github.io/motion-car-rental-preview/safeway"></label>
+          <label class="admin-field admin-field--full"><span>สถานที่คืนรถเริ่มต้น (แสดงในการ์ดรับรถและแจ้งเตือนคืนรถ)</span><input id="line-return-location" name="returnLocation" type="text" maxlength="400" value="${esc(v.returnLocation || '')}" placeholder="เช่น หน้าร้าน Safeway หรือจุดรับ-ส่งรถตามนัด"></label>
           <label class="admin-field admin-field--full"><span>หมายเหตุการโอนเงิน (แสดงใน Flex และหน้าสถานะ)</span><textarea id="line-payment-note" name="paymentNote" rows="2" maxlength="800">${esc(v.paymentNote || '')}</textarea></label>
         </div>
         <p class="line-form-msg" id="line-settings-msg" role="status" hidden></p>
@@ -6318,6 +6671,7 @@
       holdMinutes: hold,
       liffId: val('liffId'),
       webBaseUrl,
+      returnLocation: val('returnLocation'),
     };
     const submitBtn = $('#line-settings-submit');
     if (submitBtn) { submitBtn.disabled = true; submitBtn.setAttribute('aria-busy', 'true'); submitBtn.textContent = 'กำลังบันทึก…'; }
@@ -6639,10 +6993,32 @@
       openManualDialog({ bookingId: id, reopenDetail: true });
       return;
     }
+    const handoverAngleBtn = event.target.closest('[data-handover-angle]');
+    if (handoverAngleBtn) {
+      event.preventDefault();
+      const capInput = $('#handover-caption-input', el.bookingBody);
+      if (capInput) {
+        capInput.value = handoverAngleBtn.getAttribute('data-handover-angle') || '';
+        capInput.focus();
+      }
+      return;
+    }
+    const delHandoverPhotoBtn = event.target.closest('[data-delete-handover-photo]');
+    if (delHandoverPhotoBtn) {
+      event.preventDefault();
+      void handleDeleteHandoverPhoto(delHandoverPhotoBtn.getAttribute('data-delete-handover-photo') || '');
+      return;
+    }
     const statusTrigger = event.target.closest('[data-status-action]');
     if (statusTrigger) {
       event.preventDefault();
-      setBookingStatus(state.openBookingId, statusTrigger.dataset.statusAction);
+      const nextAct = statusTrigger.dataset.statusAction;
+      const curBooking = bookingById(state.openBookingId);
+      if (nextAct === 'picked_up' && curBooking && curBooking.serverSynced && handoverPhotosFor(curBooking).length < 1) {
+        focusHandoverSection('กรุณาถ่ายหรือแนบรูปสภาพรถอย่างน้อย 1 รูปในกล่องส่งมอบรถด้านล่างก่อนยืนยัน');
+        return;
+      }
+      setBookingStatus(state.openBookingId, nextAct);
       return;
     }
     const depositToggle = event.target.closest('[data-deposit-toggle]');
@@ -7106,6 +7482,17 @@
   });
   if (el.bookingDialog) {
     el.bookingDialog.addEventListener('close', () => teardownLessorPad());
+    el.bookingDialog.addEventListener('change', (event) => {
+      const photoInput = event.target && event.target.closest ? event.target.closest('[data-handover-photo-input]') : null;
+      if (photoInput) void handleHandoverPhotoUpload(photoInput);
+    });
+    el.bookingDialog.addEventListener('submit', (event) => {
+      const form = event.target;
+      if (form && form.id === 'booking-handover-form') {
+        event.preventDefault();
+        void handleConfirmHandoverForm(form);
+      }
+    });
   }
   if (el.imageDialog) {
     el.imageDialog.addEventListener('close', () => {
