@@ -4,6 +4,14 @@
   font-weight: 100 900;
   font-display: swap;
 }
+/* Latin letters and digits. Noto Sans, SIL OFL 1.1: assets/noto-sans-license.txt */
+@font-face {
+  font-family: SafewayLatin;
+  src: url(assets/noto-sans-latin.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
@@ -11,7 +19,7 @@
 .show-fleet-grid > .show-calendar, .show-two > .show-calendar { grid-column: 1 / -1; }
 /* Warm light on the fleet, cool surfaces for planning. */
 body.showroom {
-  --show-font: Arial, Bangkok, sans-serif;
+  --show-font: SafewayLatin, Bangkok, sans-serif;
   --show-bg: #f8f8f5;
   --show-card: #fff;
   --show-ink: #142538;
@@ -55,6 +63,8 @@ body.showroom {
 .showroom .show-section h2, .showroom .show-page-intro h1 { font-weight: 600; letter-spacing: -.025em; }
 .showroom .show-button { border-radius: 10px; }
 .showroom .show-header { background: #091420; border: 0; border-bottom: 1px solid #ffffff24; color: white; }
+/* โลโก้และชื่อบริษัทลูกค้า: ห้ามเปลี่ยนไฟล์ ขนาด หรือฟอนต์ */
+.show-brand, .sf-stage-brand { font-family: Arial, Bangkok, sans-serif; }
 .show-brand img { width: 42px; height: 42px; object-fit: cover; border: 1px solid #dfbe887a; flex: none; background: #2b3a67; }
 .show-header .show-brand strong, .show-header .show-brand small { display: block; margin: 0; text-transform: uppercase; letter-spacing: .16em; }
 .show-header .show-brand small { font-size: 10px; letter-spacing: .3em; color: var(--show-gold); margin-top: 4px; }
@@ -75,13 +85,13 @@ body.showroom {
   align-items:center;
   padding:48px 0 98px;
 }
-.showroom .edition { display:flex; align-items:center; gap:15px; font:600 11px Arial; letter-spacing:.27em; text-transform:uppercase; color:var(--show-accent); margin-bottom:16px }
+.showroom .edition { display:flex; align-items:center; gap:15px; font:600 11px var(--show-font); letter-spacing:.27em; text-transform:uppercase; color:var(--show-accent); margin-bottom:16px }
 .edition:before { content:''; width:38px; height:1px; background:currentColor }
 .showroom .dusk .edition,.dusk h1 span { color:var(--show-gold) }
 .showroom .dusk h1 { font-size:clamp(45px,4.7vw,78px); line-height:1.18; font-weight:600; letter-spacing:-.035em }
 .showroom .dusk-lead { margin:18px 0 26px; font-size:18px; color:#e5e7ec }
 .showroom .reserve { display:inline-flex; align-items:center; justify-content:center; gap:24px; background:linear-gradient(110deg,#f8dfb3,#ddb377); color:#101825; border-radius:32px; padding:13px 25px; font-weight:650; text-decoration:none; border:0; cursor:pointer }
-.reserve span { font:22px Arial; transition:transform .25s }
+.reserve span { font:22px var(--show-font); transition:transform .25s }
 .reserve:hover span { transform:translateX(5px) }
 /* The hero keeps the single filled gold primary action; secondary actions are outlined. */
 .dusk-link { display:inline-flex; align-items:center; justify-content:center; min-height:46px; margin-left:12px; padding:11px 22px; border:1.5px solid rgba(255,255,255,.78); border-radius:32px; font-size:15px; font-weight:600; text-decoration:none; color:#fff; }
@@ -89,7 +99,7 @@ body.showroom {
 .itinerary { position:relative; margin-top:-49px; display:grid; grid-template-columns:1fr 3fr; background:var(--show-card); border:1px solid var(--show-line); border-radius:18px; padding:23px 32px; box-shadow:0 16px 42px #0001; align-items:center }
 .itinerary form { display:grid; grid-template-columns:1fr 1fr auto; align-items:center }
 .itinerary label,.itinerary small { display:block; font-size:13px; color:var(--show-muted) }
-.itinerary label { padding:0 2vw; border-left:1px solid var(--show-line); min-width:0; }
+.itinerary :is(label,.date-slot) { padding:0 2vw; border-left:1px solid var(--show-line); min-width:0; }
 .itinerary label > span { display:block; color:var(--show-muted); font-size:13px; line-height:1.5; }
 .itinerary label > small { margin-top:3px; font-size:12px; line-height:1.45; font-weight:400; color:var(--show-muted); }
 .itinerary strong { font-weight:600 }
@@ -135,7 +145,7 @@ body.showroom {
   transition: background .2s, color .2s;
 }
 :root[data-theme=dark] .drive button { border-color: #ffffff52; }
-.drive-arrows button { width: 46px; height: 46px; font: 22px Arial; }
+.drive-arrows button { width: 46px; height: 46px; font: 22px var(--show-font); }
 .drive-arrows .drive-toggle { width: auto; padding: 0 14px; font: inherit; font-size: 14px; white-space: nowrap; }
 .drive-arrows:has(.drive-toggle:disabled) { display: none; }
 .drive-filters { margin-left: auto; }
@@ -160,11 +170,12 @@ body.showroom {
 .drive-rail a:hover img { transform: scale(1.035); }
 .drive-rail a div {
   position: relative;
-  padding: 11% 15% 5% 6%;
+  padding: calc(11% + 12px) 8% 6% 6%;
   margin-top: -11%;
   background: linear-gradient(transparent, #0a1521 39%);
 }
-.drive-rail a div:after { content: '↗'; position: absolute; right: 6%; bottom: 18%; font-size: 21px; color: var(--show-gold); }
+.drive-rail a div:after { content: 'ดูรายละเอียด  →'; display: block; margin-top: 10px; font-size: 14px; font-weight: 600; white-space: pre; color: var(--show-gold); }
+.drive-rail a:hover div:after { text-decoration: underline; text-underline-offset: 4px; }
 .drive-rail small { font-size: 13px; letter-spacing: .06em; color: var(--show-gold); }
 .drive-rail h3 { font-size: clamp(19px, 1.52vw, 26px); letter-spacing: -.03em; font-weight: 550; margin-top: 3px; }
 .drive-track { height: 2px; background: #7e827f52; margin: 22px 0 12px; }
@@ -285,7 +296,7 @@ body.showroom {
   font-size: 17px;
 }
 .show-faq summary::-webkit-details-marker { display: none; }
-.show-faq summary::after { content: '+'; color: var(--sea); font: 24px/1 Arial; }
+.show-faq summary::after { content: '+'; color: var(--sea); font: 24px/1 var(--show-font); }
 .show-faq details[open] summary::after { content: '−'; }
 .show-fleet-care {
   border-top: 1px solid var(--show-line);
@@ -560,7 +571,7 @@ body.showroom {
   border-radius: 10px;
   background: var(--show-card);
   color: var(--show-ink);
-  font: 600 20px/1 Arial, sans-serif;
+  font: 600 20px/1 var(--show-font);
   cursor: pointer;
   transition: border-color .15s ease, background-color .15s ease, color .15s ease;
 }
@@ -720,9 +731,9 @@ body.showroom {
   .dusk-link { margin-left: 10px; font-size: 14px; }
   .itinerary { display: block; margin-top: -6vw; padding: 16px; }
   [data-page=home] .drive::before { top: -119px; }
-  .itinerary > div { display: none; }
+  .itinerary > div:not(.date-pop) { display: none; }
   .itinerary form { grid-template-columns: 1fr 1fr; gap: 12px; }
-  .itinerary label { padding: 0; border: 0; }
+  .itinerary :is(label,.date-slot) { padding: 0; border: 0; }
   .itinerary .reserve { grid-column: 1/-1; }
   .showroom .drive-head h2 { font-size: 24px; }
   .drive-rail { gap: 12px; }
@@ -769,7 +780,7 @@ body.showroom {
 .showroom { line-height: 1.7; }
 .showroom p, .showroom li, .showroom dd, .showroom dt { line-height: 1.72; }
 .show-fleet-copy p { font-size: 1rem; line-height: 1.75; }
-.showroom .show-fleet-copy .show-fleet-type { font-size: 13px; font-weight: 800; letter-spacing: .015em; line-height: 1.5; }
+.showroom .show-fleet-copy .show-fleet-type { font-size: 13px; font-weight: 700; letter-spacing: .015em; line-height: 1.5; }
 .showroom .drive-rail small { font-size: 13px; font-weight: 700; letter-spacing: .04em; }
 .showroom .field-label { font-size: .95rem; font-weight: 700; line-height: 1.55; }
 .showroom .field-hint { margin-top: 5px; font-size: .86rem; line-height: 1.6; color: var(--show-muted); }
@@ -1015,7 +1026,6 @@ body.showroom[data-page="status"] .portal-hero-eyebrow { letter-spacing: .06em; 
 body.showroom[data-page="status"] .btn { border-radius: 10px; }
 body.showroom[data-page="status"] .portal-hero-card .btn-gold { background: var(--show-gold); color: #101825; border-color: transparent; }
 
-.itinerary .itinerary-help { grid-column: 1 / -1; padding: 6px 2vw 0; }
 .showroom .vehicle-card-queue {
   justify-self: start;
   padding: .25rem .55rem;
@@ -1358,7 +1368,7 @@ body.showroom[data-page="booking"] .vehicle-card-body {
 }
 body.showroom[data-page="booking"] .vehicle-card-name {
   font-size: .92rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.25;
   color: var(--show-ink);
   white-space: nowrap;
@@ -1382,7 +1392,7 @@ body.showroom[data-page="booking"] .vehicle-card-price {
 }
 body.showroom[data-page="booking"] .vehicle-card-price strong {
   font-size: .94rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.25;
   color: var(--show-ink);
 }
@@ -1931,3 +1941,84 @@ body.showroom[data-page="booking"] .vehicle-picker-grid.has-selection .vehicle-c
     display: inline;
   }
 }
+
+/* Home date strip: one line on desktop, Thai dates, shared calendar look. */
+.itinerary > div small { display: block; font-size: 13px; line-height: 1.5; }
+.itinerary > div strong { display: block; font-size: 16px; line-height: 28px; }
+.showroom .itinerary input.date-native { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.showroom .date-field { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--show-ink); font: inherit; text-align: left; cursor: pointer; }
+.date-field-label { font-size: 13px; line-height: 1.5; color: var(--show-muted); }
+.date-field-value { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; line-height: 28px; white-space: nowrap; }
+.date-field-value::before { content: ""; width: 17px; height: 17px; flex: none; background: var(--show-accent); -webkit-mask: var(--date-icon) center / contain no-repeat; mask: var(--date-icon) center / contain no-repeat; --date-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
+.date-field.is-empty .date-field-value { font-weight: 400; color: var(--show-muted); }
+.date-field.is-missing .date-field-value { color: var(--show-accent); text-decoration: underline; text-underline-offset: 5px; }
+.date-field:focus-visible, .date-pop button:focus-visible { outline: 2px solid var(--show-accent); outline-offset: 3px; }
+.itinerary.is-picking { z-index: 30; }
+.date-pop { position: absolute; top: calc(100% - 8px); left: var(--pop-x, 25%); width: 340px; padding: 14px; border: 1px solid var(--show-line); border-radius: 16px; background: var(--show-card); color: var(--show-ink); box-shadow: 0 24px 56px -18px #0009; scroll-margin: 16px; }
+.showroom .date-pop .date-pop-period { color: var(--show-ink); }
+.date-pop[hidden] { display: none; }
+.showroom .date-pop-title { margin: 0 0 8px; font-size: 14px; font-weight: 600; line-height: 1.5; }
+.date-pop-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.showroom .date-pop button { border: 1px solid transparent; border-radius: 10px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.showroom .date-pop button.date-pop-step { width: 40px; height: 40px; border-color: var(--show-line); font-size: 22px; line-height: 1; }
+.date-pop-week, .date-pop-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; }
+.date-pop-week { margin: 8px 0 4px; font-size: 12px; color: var(--show-muted); }
+.showroom .date-pop button.date-pop-day { min-height: 40px; padding: 0; font-size: 15px; }
+.showroom .date-pop button.date-pop-day:hover:enabled { border-color: var(--show-accent); }
+.showroom .date-pop button.date-pop-day.is-between { background: color-mix(in srgb, var(--show-gold) 28%, transparent); }
+.showroom .date-pop button.date-pop-day[aria-current=date] { box-shadow: inset 0 -3px 0 var(--show-accent); }
+.showroom .date-pop button.date-pop-day[aria-pressed=true] { background: var(--show-gold); color: #101825; font-weight: 700; }
+.showroom .date-pop button:disabled { opacity: .3; cursor: not-allowed; }
+@media (max-width: 800px) {
+  .showroom .date-field { padding: 8px 11px; border: 1px solid var(--show-line); border-radius: 12px; }
+  .date-field-value { font-size: 15px; gap: 7px; }
+  .date-pop { left: 12px; right: 12px; width: auto; }
+}
+@media (max-width: 360px) {
+  .showroom .date-field { padding-inline: 8px; }
+  .date-field-value { font-size: 13px; gap: 5px; }
+  .date-pop { left: 0; right: 0; padding: 10px; }
+}
+
+/* Header: the current booking button is already filled gold, so no underline. */
+.showroom .show-nav a.show-nav-book[aria-current=page] { text-decoration: none; }
+
+/* Daily and monthly cards: compact, icon beside the text. */
+#services .show-card { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon title" "icon text" "icon link"; align-content: start; column-gap: clamp(16px, 1.6vw, 26px); padding: clamp(20px, 1.8vw, 30px); }
+#services .show-card svg { grid-area: icon; width: 46px; height: 46px; margin: 2px 0 0; }
+#services .show-card h3 { grid-area: title; margin: 0; }
+#services .show-card p { grid-area: text; margin: 6px 0 12px; }
+#services .show-card a { grid-area: link; margin: 0; justify-self: start; }
+@media (max-width: 800px) {
+  #services .show-card { grid-template-areas: "icon title" "text text" "link link"; column-gap: 12px; padding: 18px; align-items: center; }
+  #services .show-card svg { width: 32px; height: 32px; margin: 0; }
+  #services .show-card p { margin: 8px 0 10px; }
+}
+
+/* Booking: compact LINE gate so car choice starts higher. */
+.showroom .show-line-gate:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "head actions" "note actions"; align-items: center; column-gap: 20px; padding: 12px 16px; }
+.show-line-gate-head { grid-area: head; }
+.showroom .show-line-gate .show-line-gate-actions { grid-area: actions; margin: 0; justify-content: flex-end; }
+.showroom .show-line-gate .show-line-gate-note { grid-area: note; margin: 2px 0 0; line-height: 1.5; }
+.show-line-gate-head span { line-height: 1.5; }
+@media (max-width: 640px) {
+  .showroom .show-line-gate:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 11px 12px; }
+  .show-line-gate-head { flex: 1 0 100%; }
+  .showroom .show-line-gate-head strong { font-size: .92rem; line-height: 1.45; }
+  .showroom .show-line-gate-head span { font-size: .8rem; }
+  .showroom .show-line-gate .show-line-gate-actions { justify-content: flex-start; }
+  .showroom .show-line-gate .show-line-gate-note { flex: 1 1 8rem; margin: 0; font-size: .78rem; }
+}
+
+/* Booking: four-step bar and the illustration note above the car list. */
+.showroom ol.booking-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 760px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: booking-step; }
+.showroom .booking-steps li { counter-increment: booking-step; display: flex; align-items: baseline; gap: 7px; padding: 8px 0 0; border-top: 2px solid var(--show-line); font-size: 13px; line-height: 1.45; color: var(--show-muted); }
+.booking-steps li::before { content: counter(booking-step); font-weight: 700; color: var(--show-accent); }
+@media (max-width: 640px) {
+  .showroom .booking-steps li { flex-direction: column; gap: 0; font-size: 12px; }
+}
+.showroom .vehicle-picker-note { margin: 2px 0 10px; font-size: .84rem; line-height: 1.55; color: var(--show-muted); }
+
+/* Very heavy weights read as a different typeface; keep headings at bold. */
+body.showroom[data-page="status"] :is(h1, h2, h3, .portal-hero-title, .badge) { font-weight: 700; }
+body.showroom[data-page="booking"] :is(h2, h3, .vehicle-card-check) { font-weight: 700; }

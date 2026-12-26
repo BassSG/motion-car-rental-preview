@@ -68,14 +68,14 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png">
   <link rel="stylesheet" href="site.css?v=showroom-1">
   <link rel="stylesheet" href="showroom.css?v=10">
-  <link rel="stylesheet" href="edition.css?v=11">
+  <link rel="stylesheet" href="edition.css?v=12">
   <link rel="stylesheet" href="car-showcase.css?v=4">
   <script src="site.js?v=ui-3" defer></script>
-  <script src="showroom.js?v=1" defer></script>
+  <script src="showroom.js?v=2" defer></script>
   <script src="line-sync.js?v=line-booking-6" data-fixed-api defer></script>
-  <script src="booking.js?v=booking-trial-3" defer></script>
+  <script src="booking.js?v=booking-trial-4" defer></script>
   <script src="booking-line.js?v=5" defer></script>
-  <script src="car-showcase.js?v=6" defer></script>
+  <script src="car-showcase.js?v=7" defer></script>
 </head>
 <body class="showroom" data-page="booking">
   <a class="show-skip" href="#main">ข้ามไปเนื้อหา</a>
@@ -98,7 +98,12 @@
   <main id="main">
     <div class="show-shell show-page-intro show-page-intro--booking">
       <h1 id="booking-title">จองรถเช่า</h1>
-      <p>เลือกรถ → เลือกวันรับ–คืน → กรอกข้อมูล → ส่งคำขอให้ร้าน</p>
+      <ol class="booking-steps" aria-label="ขั้นตอนการจอง">
+        <li>เลือกรถ</li>
+        <li>เลือกวันรับ–คืน</li>
+        <li>กรอกข้อมูล</li>
+        <li>ส่งคำขอให้ร้าน</li>
+      </ol>
     </div>
     <div class="booking-wrap">
       <div class="shell">
@@ -153,6 +158,7 @@
                   <fieldset class="field vehicle-picker" id="vehicle-picker" aria-describedby="vehicle-availability-status">
                     <legend class="field-label bstage-head"><span>เลือกรถที่ต้องการ</span> <span class="bstep-req">(จำเป็น)</span></legend>
                     <p class="vehicle-availability-status" id="vehicle-availability-status" role="status" aria-live="polite">แตะรุ่นที่สนใจเพื่อดูวันว่างในปฏิทิน</p>
+                    <p class="vehicle-picker-note">รูปเป็นภาพประกอบรุ่น สีรถจริงตามที่ระบุ หรือสอบถามร้าน</p>
                     <div class="vehicle-picker-grid" id="vehicle-grid" role="radiogroup" aria-label="เลือกรถที่ต้องการ" aria-required="true"></div>
                     <p class="vehicle-picker-msg" id="vehicle-picker-msg" role="alert" hidden></p>
                     <input type="hidden" id="selected-vehicle-id" name="vehicleId" value="">

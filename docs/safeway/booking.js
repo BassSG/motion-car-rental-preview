@@ -162,7 +162,7 @@
     { id: 'v-yaris', name: 'Toyota Yaris Ativ Premium', shortName: 'Yaris Ativ', fuel: 'น้ำมัน', imageUrl: 'assets/drive-yaris.webp', note: 'ซีดานสีเงิน เบาะหนังสีแดง เครื่องเสียง Pioneer' },
     { id: 'jaecoo', name: 'JAECOO J5', shortName: 'JAECOO J5', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-jaecoo.webp', note: 'SUV ไฟฟ้า สอบถามรุ่นย่อยและวันรับรถกับร้าน' },
     { id: 'aion-ut', name: 'AION UT', shortName: 'AION UT', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-aion.webp', note: 'แฮทช์แบ็กไฟฟ้า สอบถามค่าเช่ารายวันหรือรายเดือน' },
-    { id: 'xpeng-l03', name: 'XPENG L03', shortName: 'XPENG L03', fuel: 'ไฟฟ้า', imageUrl: 'assets/safeway-car.jpg', note: 'ฟาสต์แบ็กไฟฟ้า สอบถามรายละเอียดและค่าเช่ากับร้าน' },
+    { id: 'xpeng-l03', name: 'XPENG L03', shortName: 'XPENG L03', fuel: 'ไฟฟ้า', imageUrl: 'assets/drive-xpeng.webp', note: 'ฟาสต์แบ็กไฟฟ้า สอบถามรายละเอียดและค่าเช่ากับร้าน' },
   ]);
   for (const field of [pickupTime, returnTime]) {
     const slots = [];

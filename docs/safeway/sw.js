@@ -1,6 +1,6 @@
 /* Safeway Car Rentals v8 · offline app shell (same-origin Safeway files only) */
 const CACHE_PREFIX = 'safeway-shell-';
-const CACHE = CACHE_PREFIX + 'v43-handover-photos';
+const CACHE = CACHE_PREFIX + 'v44-premium-polish';
 const BASE = new URL('./', self.location.href).href;
 const PRECACHE = [
   '',
@@ -16,11 +16,15 @@ const PRECACHE = [
   'edition.css?v=9',
   'edition.css?v=10',
   'edition.css?v=11',
+  'edition.css?v=12',
   'car-showcase.css?v=4',
   'car-showcase.js?v=6',
+  'car-showcase.js?v=7',
   'collection.js?v=3',
   'assets/bangkok-dusk.webp',
   'assets/thai.woff2',
+  'assets/noto-sans-latin.woff2',
+  'assets/drive-xpeng.webp',
   'assets/drive-cross.webp',
   'assets/drive-v23.webp',
   'assets/drive-yaris.webp',
@@ -46,6 +50,7 @@ const PRECACHE = [
   'showroom.css?v=9',
   'showroom.css?v=10',
   'showroom.js?v=1',
+  'showroom.js?v=2',
   'car-calendar.js?v=7',
   'site.js',
   'site.js?v=ui-2',
@@ -71,6 +76,7 @@ const PRECACHE = [
   'booking.js?v=line-request-7',
   'booking.js?v=booking-trial-2',
   'booking.js?v=booking-trial-3',
+  'booking.js?v=booking-trial-4',
   'status.js',
   'status.js?v=line-oa-1',
   'status.js?v=booking-form-1',
